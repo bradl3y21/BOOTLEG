@@ -2486,6 +2486,10 @@ pub(crate) struct HostList {
     /// Title barriers can be replayed on a submission prelude when the
     /// list only records barriers and no depth-twin work or other commands.
     barrier_batches: Mutex<Vec<crate::barriers::Batch>>,
+    /// Coalesced in-list enhanced barriers queued until the next GPU action
+    /// or list close (`HostList::queue_barriers` / `flush_pending_barriers`).
+    has_pending_barriers: std::sync::atomic::AtomicBool,
+    pending_barriers: Mutex<crate::barriers::Batch>,
     /// A logically closed title recording whose worker left the native list
     /// open. Only the submitter can append commands after that handoff.
     pending_close: std::sync::atomic::AtomicBool,
@@ -7614,6 +7618,8 @@ impl Host {
                 gpu_work: std::sync::atomic::AtomicU8::new(GPU_EMPTY),
                 synced_twin: Mutex::new(None),
                 barrier_batches: Mutex::default(),
+                has_pending_barriers: std::sync::atomic::AtomicBool::new(false),
+                pending_barriers: Mutex::default(),
                 pending_close: std::sync::atomic::AtomicBool::new(false),
                 dirty: std::sync::atomic::AtomicU16::new(0),
                 _alive: Counted::new(),
@@ -7760,9 +7766,7 @@ impl Host {
                 PreludeWork::Sync => crate::barriers::sync_on(list7.expect("barrier interface for a repeated wait")),
                 PreludeWork::TitleBarriers(batches) => {
                     let list7 = list7.expect("barrier interface for title barriers");
-                    for batch in batches {
-                        batch.record(list7);
-                    }
+                    crate::barriers::record_batches(list7, &batches);
                 }
                 PreludeWork::Fills(fills) => {
                     // Adjacent fills use separate scratch allocations. Order
@@ -12095,6 +12099,7 @@ impl HostList {
     }
 
     fn prepare_close(&self) {
+        self.flush_pending_barriers();
         crate::query::close(self);
         self.card_budget_out();
         // The fills held for the close (`crate::fillclose`), on the thread
@@ -12105,6 +12110,7 @@ impl HostList {
     }
 
     fn close_native(&self) {
+        self.flush_pending_barriers();
         if self.has_gpu_work() {
             crate::cardzones::close(self);
         } else {
@@ -12212,6 +12218,9 @@ impl HostList {
         if dirty & DIRTY_BARRIER_BATCHES != 0 {
             self.barrier_batches.lock().unwrap_or_else(|e| e.into_inner()).clear();
         }
+        if self.has_pending_barriers.swap(false, Ordering::Relaxed) {
+            self.pending_barriers.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        }
         self.indirect_epoch.store(0, Ordering::Relaxed);
         {
             let mut deferred = self.deferred();
@@ -12293,9 +12302,48 @@ impl HostList {
         self.note_gpu_commands(|| false);
     }
 
+    /// Queues an enhanced barrier batch on this open list so back-to-back
+    /// barriers with no intervening GPU work coalesce into one `Barrier` call.
+    pub(crate) fn queue_barriers(
+        &self,
+        globals: &[crate::barriers::Global],
+        textures: &[crate::barriers::Texture],
+    ) {
+        let mut pending = self.pending_barriers.lock().unwrap_or_else(|e| e.into_inner());
+        if !pending.try_merge(globals, textures) {
+            pending.record(&self.list7);
+            pending.clear();
+            let _ = pending.try_merge(globals, textures);
+        }
+        self.has_pending_barriers.store(true, Ordering::Relaxed);
+    }
+
+    /// Flushes any coalesced enhanced barriers onto `self.list7` before a GPU
+    /// action, legacy barrier, timestamp query, or list close.
+    #[inline(always)]
+    pub(crate) fn flush_pending_barriers(&self) {
+        if !self.has_pending_barriers.load(Ordering::Relaxed) {
+            return;
+        }
+        self.flush_pending_barriers_slow();
+    }
+
+    #[cold]
+    fn flush_pending_barriers_slow(&self) {
+        if !self.has_pending_barriers.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        // As on a merge conflict, record synchronously while this list
+        // owns the batch. Keep both Vec allocations for its next barrier.
+        let mut pending = self.pending_barriers.lock().unwrap_or_else(|e| e.into_inner());
+        pending.record(&self.list7);
+        pending.clear();
+    }
+
     /// Only known read-only work can retain a synchronized depth region.
     #[inline(always)]
     pub(crate) fn note_gpu_commands(&self, preserves_twin: impl FnOnce() -> bool) {
+        self.flush_pending_barriers();
         let work = self.gpu_work.load(Ordering::Relaxed);
         let next = work_after_command(work, preserves_twin);
         if next != work {
@@ -12744,6 +12792,7 @@ impl HostList {
             let started = std::time::Instant::now();
             let at = self.notes.lock().unwrap_or_else(|e| e.into_inner()).len() as u32;
             if let Some((heap, _)) = self.stamps() && at < STAMPS - 1 {
+                self.flush_pending_barriers();
                 // SAFETY: an open list and our query heap.
                 unsafe { self.list.EndQuery(heap, D3D12_QUERY_TYPE_TIMESTAMP, at) };
             }
@@ -13350,6 +13399,7 @@ impl HostList {
     /// copy of the budget: common, written as a copy, then left for
     /// unordered access until the list closes ([`HostList::card_budget_out`]).
     fn zero_card_budget(&self, card: &ID3D12Resource) {
+        self.flush_pending_barriers();
         let Ok(list2) = self.list.cast::<ID3D12GraphicsCommandList2>() else {
             return;
         };
@@ -16762,6 +16812,61 @@ pub(crate) fn transition(
                 Subresource: D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
                 StateBefore: before,
                 StateAfter: after,
+            }),
+        },
+    }
+}
+
+/// Bound the work of scoping a NULL UAV wait. Repeated pieces of the
+/// same resource need one wait. Fall back to the original global wait
+/// for large sets instead of allocating or issuing a partial set.
+fn scoped_inputs<T: Copy>(inputs: impl Iterator<Item = T>, key: impl Fn(T) -> usize) -> Option<smallvec::SmallVec<[T; 8]>> {
+    let mut unique = smallvec::SmallVec::<[T; 8]>::new();
+    for input in inputs {
+        let id = key(input);
+        if unique.iter().any(|&item| key(item) == id) {
+            continue;
+        }
+        if unique.len() == unique.inline_size() {
+            return None;
+        }
+        unique.push(input);
+    }
+    (!unique.is_empty()).then_some(unique)
+}
+
+/// Orders a UAV wait on `inputs` (or all UAVs when scoped barriers are off).
+/// Adapted from @frizzynero's Whiskey v0.1.2. The inputs are borrowed
+/// from the submission, which holds the buffers or twins through execution.
+pub(crate) fn order_uav_inputs<'a>(list: &ID3D12GraphicsCommandList, inputs: impl Iterator<Item = &'a ID3D12Resource>) {
+    if crate::barriers::scoped_barriers()
+        && let Some(unique) = scoped_inputs(inputs, |resource| resource.as_raw() as usize)
+    {
+        let barriers: smallvec::SmallVec<[_; 8]> = unique.into_iter().map(uav_barrier_for).collect();
+        // SAFETY: open list, borrowed resources live through this call.
+        unsafe { list.ResourceBarrier(&barriers) };
+    } else {
+        // SAFETY: open list, NULL orders all UAVs.
+        unsafe {
+            list.ResourceBarrier(&[D3D12_RESOURCE_BARRIER {
+                Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
+                ..Default::default()
+            }]);
+        }
+    }
+}
+
+/// A resource-scoped legacy UAV barrier for `resource` (borrowing `resource`
+/// for the duration of the `ResourceBarrier` call), avoiding a full-GPU
+/// `pResource = NULL` pipeline drain.
+pub(crate) fn uav_barrier_for(resource: &ID3D12Resource) -> D3D12_RESOURCE_BARRIER {
+    D3D12_RESOURCE_BARRIER {
+        Type: D3D12_RESOURCE_BARRIER_TYPE_UAV,
+        Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
+        Anonymous: D3D12_RESOURCE_BARRIER_0 {
+            UAV: std::mem::ManuallyDrop::new(D3D12_RESOURCE_UAV_BARRIER {
+                // SAFETY: a borrowed pointer; the barrier never releases it.
+                pResource: std::mem::ManuallyDrop::new(unsafe { std::mem::transmute_copy(resource) }),
             }),
         },
     }
