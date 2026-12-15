@@ -9,6 +9,8 @@ mod census;
 mod copyback;
 #[path = "patches/first_person.rs"]
 mod first_person_fov;
+#[path = "patches/lod.rs"]
+mod lod;
 mod heap_events;
 mod hooks;
 #[path = "commands/inspect.rs"]

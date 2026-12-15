@@ -1127,12 +1127,16 @@ static PHASE_NAMES: std::sync::OnceLock<Vec<(&'static str, &'static str)>> = std
 extern "system" fn phase_invoke(phase: usize) -> u64 {
     // SAFETY: the address the detour stored, of the function's moved start.
     let original: extern "system" fn(usize) -> u64 = unsafe { std::mem::transmute(PHASE_INVOKE.load(Ordering::Acquire)) };
+    let record = || kovak_hle::modules::placement::with_recording_priority(|| original(phase));
+    if !kovak_tracy::ON {
+        return record();
+    }
     // SAFETY: the title's record of the phase, which it is about to read.
     let id = unsafe { ((phase + PHASE_ID.load(Ordering::Relaxed)) as *const u32).read_unaligned() };
     let names = PHASE_NAMES.get().and_then(|names| names.get(id as usize)).copied();
     let _zone = kovak_tracy::Zone::named(names.map_or("title records a phase", |n| n.1));
     let before = kovak_hle::cardzones::title_records(names.map(|n| n.0));
-    let result = original(phase);
+    let result = record();
     kovak_hle::cardzones::title_records(before);
     result
 }
@@ -1142,33 +1146,36 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
 /// so the zones of the card's time are grouped by the phase whose work
 /// they are. Call before the title runs.
 pub fn render_phases(blake3_hex: &str, base: usize) {
-    if !kovak_tracy::ON {
+    let priority = kovak_hle::modules::placement::recording_priority_enabled();
+    if !kovak_tracy::ON && !priority {
         return;
     }
     const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases";
     let Some(phases) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.render_phases) else {
-        tracing::warn!("hook: none for this build (render phases): {WITHOUT}");
+        tracing::warn!(priority, "hook: none for this build (render phases): {WITHOUT}");
         return;
     };
-    PHASE_ID.store(phases.id, Ordering::Relaxed);
-    let _ = PHASE_NAMES.set(
-        (0..256u32)
-            .map(|id| -> (&'static str, &'static str) {
-                let text = match phases.names.iter().find(|(n, _)| *n == id) {
-                    Some((_, name)) => format!("phase {id}: {name}"),
-                    None => format!("phase {id}"),
-                };
-                let recorded = format!("title records {text}");
-                (Box::leak(text.into_boxed_str()), Box::leak(recorded.into_boxed_str()))
-            })
-            .collect(),
-    );
+    if kovak_tracy::ON {
+        PHASE_ID.store(phases.id, Ordering::Relaxed);
+        let _ = PHASE_NAMES.set(
+            (0..256u32)
+                .map(|id| -> (&'static str, &'static str) {
+                    let text = match phases.names.iter().find(|(n, _)| *n == id) {
+                        Some((_, name)) => format!("phase {id}: {name}"),
+                        None => format!("phase {id}"),
+                    };
+                    let recorded = format!("title records {text}");
+                    (Box::leak(text.into_boxed_str()), Box::leak(recorded.into_boxed_str()))
+                })
+                .collect(),
+        );
+    }
     let f = phases.invoke;
     // SAFETY: the table is for this exact image (its hash), mapped at
     // `base`, and no title code runs yet.
     match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, phase_invoke as *const () as usize, &PHASE_INVOKE) } {
-        Ok(()) => tracing::debug!("hook: frame_render_phase_invoke at title+{:#x} (render phases)", f.rva),
-        Err(e) => tracing::warn!("hook: frame_render_phase_invoke at title+{:#x} not placed: {e}; {WITHOUT} (render phases)", f.rva),
+        Ok(()) => tracing::info!(priority, "hook: frame_render_phase_invoke at title+{:#x} (render phases)", f.rva),
+        Err(e) => tracing::warn!(priority, "hook: frame_render_phase_invoke at title+{:#x} not placed: {e}; {WITHOUT} (render phases)", f.rva),
     }
 }
 
@@ -2307,6 +2314,33 @@ pub fn settings(blake3_hex: &str, base: usize) {
         }
     }
     kovak_hle::settings::hooked(m, live);
+}
+
+/// Holds the title's world LOD scale at the value the layer's `lod_scale`
+/// option asks for (larpcity/larp#1937): the title's LOD start-up stores
+/// 1.0 over it and a subsystem init 0.0, and its per-frame consumer
+/// divides by it. Call before the title runs.
+pub fn lod_scale(blake3_hex: &str, base: usize) {
+    const WITHOUT: &str = "the title's LOD start-up wins after it runs";
+    let Some(r) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.lod_scale.as_ref()) else {
+        tracing::warn!("hook: none for this build (lod scale hold): {WITHOUT}");
+        return;
+    };
+    kovak_hle::settings::lod_scale_at(base + r.scale);
+    if kovak_hle::settings::live() {
+        tracing::info!("settings: object detail distance held each frame (larpcity/larp#1937)");
+        return;
+    }
+    tracing::info!("settings: the update's condition is not watched: object detail distance held by a thread");
+    let started = std::thread::Builder::new().name("kovak-lod".to_owned()).spawn(|| {
+        loop {
+            kovak_hle::settings::lod_scale_once();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
+    if let Err(error) = started {
+        tracing::warn!("settings: object detail distance is not held, its thread did not start: {error}");
+    }
 }
 
 /// Leaves out the darker vignette when aiming or moving fast in the image at `base` when the

@@ -14,6 +14,15 @@
     // whole console wave's with no exchange.
     (0x804b342cb4b9d1e9, Rule::LanePairs),
 
+    // From VODKA v0.7.2 (paired-lane shadow routes, adapted from @frizzynero /
+    // Whitskey v0.1.1): CS_ShadowRenderTiledCascadesAlphaCB and
+    // CS_ShadowRenderTiledCascadesCB, two of the six #432 routes, run as paired
+    // lanes like the ten tile writers below: the sun's tiled shadows. The
+    // stripped form meets at 144 group barriers a pass (128 threads); paired
+    // lanes at 1 (64 threads, two console lanes each).
+    (0x922e1d0ee1e19a85, Rule::LanePairs), // CS_ShadowRenderTiledCascadesAlphaCB
+    (0xbe6ce5d849d51127, Rule::LanePairs), // CS_ShadowRenderTiledCascadesCB
+
     // These ten unreplaced tile writers have independent console waves and no guest LDS.
     // Keep paired lanes for their 64-lane ballots without block-wide rendezvous.
     // Preserve the guarded stripped fallback if pairing is ever refused. The six
@@ -250,7 +259,8 @@
     // classifier of the constant-cost RT local shadows (`rt_local_shadows` medium and above), one
     // thread per 2 x 2 tiles (16 x 16 render pixels). Without a rule it comes out in the per-half-wave
     // form on 32-lane hosts (its waterfall reads at 0x2510-0x252c fail the allocation-idiom check).
-    (0x2620_6188_6907_2a85, Rule::WaveWide),
+    // Paired lanes as of VODKA v0.7.2 (reversible via LARP_PAIRED_SHADOWS=0 there).
+    (0x2620_6188_6907_2a85, Rule::LanePairs),
     // CS_TraceShadowRays_ScreenSpaceOnlyFullRes (8 x 8 threads: one 8 x 8-pixel tile per console
     // wave), same path. 0x1308-0x1330: `s_bcnt1_i32_b64` of VCC choose the whole tile's path ("some
     // pixel needs a ray", "every pixel is below the cut-off"); a half-wave would choose for its four

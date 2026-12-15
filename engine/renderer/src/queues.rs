@@ -202,20 +202,23 @@ static UNTOLD: [[std::sync::atomic::AtomicU64; 2]; 2] = [const { [const { std::s
 /// [`WHY_UNTOLD`] asked by a send of the layer's, by the send's kind (the
 /// `SEND_` places).
 #[cfg(feature = "diagnostics")]
-static UNTOLD_SENDS: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
+static UNTOLD_SENDS: [std::sync::atomic::AtomicU64; 7] = [const { std::sync::atomic::AtomicU64::new(0) }; 7];
 
 /// The kinds of the layer's sends to the graphics queue that go behind the
 /// compute flights (`crate::host::Host::graphics_send`): the readback
 /// objects' bytes, the texture events' uploads, the mip handles' copies,
 /// the uploads into title texture objects, the sends to copies in the
-/// card's memory with the card copies between host copies, and the tile
-/// mappings of reserved buffers taken out (`crate::sparse`).
+/// card's memory with the card copies between host copies, the tile
+/// mappings of reserved buffers taken out (`crate::sparse`), and the
+/// layer's passes over the picture the title presents (`crate::dlss::nr`,
+/// `crate::host::Host::run_own_over_picture`).
 pub(crate) const SEND_READBACK: usize = 0;
 pub(crate) const SEND_EVENT_TEXTURES: usize = 1;
 pub(crate) const SEND_MIP_HANDLES: usize = 2;
 pub(crate) const SEND_OBJECT_TEXTURES: usize = 3;
 pub(crate) const SEND_COPIES: usize = 4;
 pub(crate) const SEND_TILES: usize = 5;
+pub(crate) const SEND_LAYER_PASSES: usize = 6;
 
 /// Diagnostics, since the last report, per host queue: of its
 /// submissions against the flights of the other queue the card may still
@@ -463,6 +466,7 @@ pub(crate) fn line(frames: f64) {
         sends[SEND_OBJECT_TEXTURES],
         sends[SEND_COPIES],
         sends[SEND_TILES],
+        sends[SEND_LAYER_PASSES],
         why(g, WHY_SETUP),
         k[0],
         k[1],
