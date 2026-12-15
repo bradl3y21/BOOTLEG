@@ -11,7 +11,7 @@
 //! Modes (unset, `1`, `on`: live exact counts by default; `0`, `off`: off):
 //! - `report`: the maxima stay live; thread 0 of each group adds its counts
 //!   to the host's report buffer (`shader::mesh_report_slot`), the host
-//!   prints them (`kovak-gpu`'s `meshreport`); programs are tallied by class
+//!   prints them (`larp-gpu`'s `meshreport`); programs are tallied by class
 //!   at translation ([`summary`]).
 //! - `verify`: `report` plus must-be-zero counters (`cut_*`, `over_max`,
 //!   `unequal`), still with the maxima live, and at translation the exact
@@ -101,10 +101,7 @@ pub(super) fn forced() -> bool {
 /// Runs `f` with lowerings on this thread in mode `m` (verify's second,
 /// exact lowering).
 pub(super) fn with_mode<R>(m: MeshExact, f: impl FnOnce() -> R) -> R {
-    let was = FORCE.replace(Some(m));
-    let r = f();
-    FORCE.set(was);
-    r
+    crate::with_translation_setting(&FORCE, Some(m), f)
 }
 
 /// Where the counts are and where the call goes.

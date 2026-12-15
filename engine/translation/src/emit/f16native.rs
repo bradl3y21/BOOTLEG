@@ -10,7 +10,7 @@
 //! The short form uses only operations whose result D3D fixes exactly:
 //! integer arithmetic, bit casts, `Round_ne` / `Round_z` (to an integer,
 //! exact by definition) and `fptoui` of an integer-valued float under 2^11.
-//! It needs no device feature beyond SM 6.6. (When Project Kovak's `FAST_FP` path is
+//! It needs no device feature beyond SM 6.6. (When VODKA's `FAST_FP` path is
 //! active, `Lower::f16_bits` keeps its 1-op `legacyF32ToF16` fast path.)
 //!
 //! Modes (unset, `1`, `on`: short exact form by default; `0`, `off`: 43-op emulation):
@@ -277,7 +277,7 @@ pub fn summary() -> Option<String> {
 }
 
 /// One line per program translated this run with a narrowing, most first
-/// (`kovak translate` prints them with the switch set).
+/// (`larp translate` prints them with the switch set).
 pub fn program_lines() -> Vec<String> {
     if f16_native() == F16Native::Off {
         return Vec::new();
@@ -614,7 +614,7 @@ mod tests {
         }
     }
 
-    /// Every f32 bit pattern, both roundings: `cargo test --release -p kovak-shader
+    /// Every f32 bit pattern, both roundings: `cargo test --release -p larp-shader
     /// -- --ignored f16_every_f32`.
     #[test]
     #[ignore = "2^32 inputs; run with --release"]

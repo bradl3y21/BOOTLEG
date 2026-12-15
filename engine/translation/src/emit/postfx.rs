@@ -3,7 +3,7 @@
 //! (`victory-shader`'s `emit`), the vignette from a VIctory-MTrv0-Ultra build (2026-11-29), per
 //! Darner's notes, and the gradient after ZiZc3's VI-Patch "No Dark Edges". The matchers are
 //! Darner's, shape for shape and constant for constant; its whole-screen overlay strip is not
-//! ported. kovak's own additions: a program a code rule by hash applies to ([`super::by_hash`])
+//! ported. larp's own additions: a program a code rule by hash applies to ([`super::by_hash`])
 //! is left as it is (the rule is keyed by the code as stored, which a strip would change), and
 //! the strips are put back when the translation unwinds.
 //!
@@ -14,7 +14,7 @@
 //! `KOVAK_DEPTH_OF_FIELD=0`: the circle of confusion each depth of field program works out is
 //! made 0), and heat haze (`heat_haze`, `KOVAK_HEAT_HAZE=0`: takes the built-in zero-heat-haze
 //! skip path in `PS_EarlyComposite_HeatHaze_*` and `CS_*ApplyDiffusionInScattering_HeatHaze`
-//! while keeping atmospheric in-scattering intact). `kovak-gpu`'s `shader_cache` takes them
+//! while keeping atmospheric in-scattering intact). `larp-gpu`'s `shader_cache` takes them
 //! from the settings and sets them around each translation ([`with_postfx_strips`]).
 //!
 //! The console code is patched before translation, and only where a program has exactly the
