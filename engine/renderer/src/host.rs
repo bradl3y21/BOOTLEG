@@ -1756,7 +1756,13 @@ pub(crate) const HITCH_SMALL_SEND: usize = 21;
 pub(crate) const HITCH_MIPS_SEND: usize = 22;
 pub(crate) const HITCH_TEXTURE_DRAIN: usize = 23;
 pub(crate) const HITCH_TEX_DUE: usize = 24;
-static HITCH_US: [std::sync::atomic::AtomicU64; 25] = [const { std::sync::atomic::AtomicU64::new(0) }; 25];
+pub(crate) const HITCH_MIPS_SUBMIT: usize = 25;
+pub(crate) const HITCH_MIPS_RESOLVE: usize = 26;
+pub(crate) const HITCH_MIPS_RECORD: usize = 27;
+pub(crate) const HITCH_MIPS_FINISH: usize = 28;
+pub(crate) const HITCH_MIPS_OPS: usize = 29;
+pub(crate) const HITCH_MIPS_SEEN: usize = 30;
+static HITCH_US: [std::sync::atomic::AtomicU64; 31] = [const { std::sync::atomic::AtomicU64::new(0) }; 31];
 static HITCH_DRAWN_PREV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[inline]
@@ -7010,7 +7016,7 @@ fn relay_worker() {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
                 let elapsed = waiting.elapsed();
-                if elapsed >= std::time::Duration::from_secs(1) {
+                if elapsed >= std::time::Duration::from_millis(250) {
                     // SAFETY: plain queries on live fences.
                     let completed = unsafe { host.fences[queue].GetCompletedValue() };
                     let copy_done = unsafe { host.copy_fence.GetCompletedValue() };
@@ -8627,11 +8633,15 @@ impl Host {
         use crate::mips::Op;
         use crate::texevents::Hosted;
         // The kept textures' look at the card's memory, once a submission.
+        let t_submit = std::time::Instant::now();
         crate::mips::submission();
+        note_hitch_us(HITCH_MIPS_SUBMIT, t_submit.elapsed().as_micros() as u64);
         let ops = crate::mips::take();
         if ops.is_empty() {
             return;
         }
+        let t_resolve = std::time::Instant::now();
+        note_hitch_us(HITCH_MIPS_OPS, ops.len() as u64);
         let _zone = kovak_tracy::zone!("mips: the handles' copies");
         crate::mips::prepare_burst(&ops);
         struct Seen {
@@ -8710,6 +8720,9 @@ impl Host {
                 }
             }
         }
+        note_hitch_us(HITCH_MIPS_SEEN, seen.len() as u64);
+        note_hitch_us(HITCH_MIPS_RESOLVE, t_resolve.elapsed().as_micros() as u64);
+        let t_record = std::time::Instant::now();
         // SAFETY: the list's last submission finished; live textures and
         // upload buffers (retired below, held until then), footprints and
         // subresources inside them.
@@ -8867,6 +8880,8 @@ impl Host {
         if let Err(e) = sent {
             fail(format_args!("the mip handles' copies could not be sent ({e})"));
         }
+        note_hitch_us(HITCH_MIPS_RECORD, t_record.elapsed().as_micros() as u64);
+        let t_finish = std::time::Instant::now();
         for s in &seen {
             s.hosted.drained();
         }
@@ -8913,6 +8928,7 @@ impl Host {
         for slot in slots {
             crate::descriptor::remake(slot, crate::descriptor::host::By::Drain);
         }
+        note_hitch_us(HITCH_MIPS_FINISH, t_finish.elapsed().as_micros() as u64);
     }
 
     /// Ahead of submission `number`'s lists: the uploads of
@@ -15386,6 +15402,12 @@ impl Meter {
                     mips_send_ms = format_args!("{:.1}", h_us[HITCH_MIPS_SEND] as f64 / 1e3),
                     tex_drain_ms = format_args!("{:.1}", h_us[HITCH_TEXTURE_DRAIN] as f64 / 1e3),
                     tex_due_ms = format_args!("{:.1}", h_us[HITCH_TEX_DUE] as f64 / 1e3),
+                    mips_submit_ms = format_args!("{:.1}", h_us[HITCH_MIPS_SUBMIT] as f64 / 1e3),
+                    mips_resolve_ms = format_args!("{:.1}", h_us[HITCH_MIPS_RESOLVE] as f64 / 1e3),
+                    mips_record_ms = format_args!("{:.1}", h_us[HITCH_MIPS_RECORD] as f64 / 1e3),
+                    mips_finish_ms = format_args!("{:.1}", h_us[HITCH_MIPS_FINISH] as f64 / 1e3),
+                    mips_ops = h_us[HITCH_MIPS_OPS],
+                    mips_seen = h_us[HITCH_MIPS_SEEN],
                     draws = frame_draws,
                     making = crate::pipeline::making(),
                     "hitch: frame interval exceeded threshold"

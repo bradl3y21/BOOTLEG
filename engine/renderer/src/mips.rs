@@ -1384,7 +1384,11 @@ pub fn landed(into: Destination, ok: bool) {
 /// The drain still resolves every reference and owns the command order.
 /// Adapted from larpcity/larp#5698, including VODKA's GPU detile ops.
 pub(crate) fn prepare_burst(ops: &[Op]) {
-    const MIN_BATCH: usize = 64;
+    // BOOTLEG: begin pre-creating textures at 8 pending ops rather than 64.
+    // Phone/UI texture bursts are often 20-50 textures; below the old gate
+    // the submission thread created them serially and mips_send stalled up
+    // to ~140 ms on the hitch lines.
+    const MIN_BATCH: usize = 8;
     if ops.len() < MIN_BATCH {
         return;
     }

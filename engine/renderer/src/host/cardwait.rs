@@ -50,7 +50,7 @@ pub(super) fn wait(event: HANDLE, what: &str, on_slow: impl FnOnce()) {
         let result = unsafe { WaitForSingleObject(event, slice) };
         if result == WAIT_OBJECT_0 {
             let elapsed = start.elapsed();
-            if elapsed >= Duration::from_secs(1) {
+            if elapsed >= Duration::from_millis(250) {
                 let figures = crate::cardmem::fresh_figures();
                 let account = crate::hostmem::now();
                 let pools = account
