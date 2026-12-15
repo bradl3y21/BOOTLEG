@@ -387,13 +387,19 @@ pub(crate) struct Twin {
     /// their depth texture that nothing ever asked for.
     #[cfg(feature = "diagnostics")]
     asked: [std::sync::atomic::AtomicBool; 2],
+    /// BOOTLEG memory telemetry: bytes of colour + plane twins + through buffer.
+    bytes: u64,
 }
 
 impl Drop for Twin {
     fn drop(&mut self) {
         TWINS[0].fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        TWIN_BYTES.fetch_sub(self.bytes, std::sync::atomic::Ordering::Relaxed);
     }
 }
+
+/// Bytes of all live depth-texture twins and their through buffers.
+pub(crate) static TWIN_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Colour twins alive, depth textures with unordered access left without
 /// one, and the copies recorded into depth textures and into twins since
@@ -514,6 +520,7 @@ fn twin_texture(
     // The buffer a stencil plane and its twin are copied through: as big
     // as the plane's mips and slices laid out for a copy (they follow the
     // depth plane's in the texture's subresources).
+    let mut through_bytes = 0u64;
     let through = if stencil {
         // SAFETY: a live texture.
         let of = unsafe { depth.GetDesc() };
@@ -532,6 +539,7 @@ fn twin_texture(
                 Some(&mut bytes),
             );
         }
+        through_bytes = bytes;
         let Some(buffer) = host.uav_buffer(crate::hostmem::Pool::Textures, bytes) else {
             TWINS[1].fetch_add(1, Relaxed);
             return None;
@@ -575,12 +583,19 @@ fn twin_texture(
         None
     };
     TWINS[0].fetch_add(1, Relaxed);
+    let colour = HostTexture::own(texture, UNORDERED_ACCESS);
+    let bytes = colour
+        .bytes
+        .saturating_add(through_bytes)
+        .saturating_add(plane.as_ref().map_or(0, |p| p.bytes));
+    TWIN_BYTES.fetch_add(bytes, Relaxed);
     Some(std::sync::Arc::new(Twin {
-        colour: std::sync::Arc::new(HostTexture::own(texture, UNORDERED_ACCESS)),
+        colour: std::sync::Arc::new(colour),
         through,
         plane,
         #[cfg(feature = "diagnostics")]
         asked: Default::default(),
+        bytes,
     }))
 }
 

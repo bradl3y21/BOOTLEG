@@ -638,6 +638,8 @@ fn summary(level: u32, pool: u64, pool_budget: u64, refused: u64, f: Figures, in
         window_refused = interval.refused,
         heaps_mb = mb(heaps),
         taken_mb = mb(taken),
+        twins_mb = mb(crate::resource::TWIN_BYTES.load(Relaxed)),
+        twins = crate::resource::TWINS[0].load(Relaxed),
         kept_mb = mb(crate::mips::kept_bytes()),
         moved,
         moved_mb = mb(moved_bytes),
