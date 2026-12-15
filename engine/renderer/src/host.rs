@@ -3427,6 +3427,7 @@ impl CardConstants {
 
 /// Order every shadow read, including fed and uploaded shadows. Only an
 /// all-zero fill has no source that could have been written by the GPU.
+#[allow(dead_code)]
 fn order_card_copy<B>(
     was_readable: bool,
     copy_len: u64,
@@ -13167,31 +13168,14 @@ impl HostList {
         let mut c = self.card_constants.lock().unwrap_or_else(|e| e.into_inner());
         let (buffer, at, was_readable) = c.alloc(host, room)?;
         let buffer = buffer.clone();
-        // Read as a constant buffer (a root view) and through a raw view (a
-        // table's constants): every read state a shader's buffer takes on this
-        // command list type (Issue #206: omit PIXEL_SHADER_RESOURCE on COMPUTE).
-        let constants = if self.compute {
-            D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER
-                | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
-        } else {
-            D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER
-                | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
-                | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE
-        };
         // Only the private Pool::Bind slab is written, never a depth twin.
         self.note_gpu_commands(|| true);
         // SAFETY: an open list; both buffers are live and the ranges inside
         // them (checked above).
         unsafe {
-            order_card_copy(
-                was_readable,
-                len,
-                || transition(&buffer, constants, D3D12_RESOURCE_STATE_COPY_DEST),
-                || uav_barrier_for(&shadow.buffer),
-                |barriers| self.list.ResourceBarrier(barriers),
-            );
+            crate::barriers::card_copy_before(self, Some(&shadow.buffer), &buffer, was_readable);
             self.list.CopyBufferRegion(&buffer, at, &shadow.buffer, offset, len);
-            self.list.ResourceBarrier(&[transition(&buffer, D3D12_RESOURCE_STATE_COPY_DEST, constants)]);
+            crate::barriers::card_copy_after(self, Some(&shadow.buffer), &buffer);
             c.readable = true;
             self.card_reads.lock().unwrap_or_else(|e| e.into_inner()).push((
                 std::ptr::from_ref(shadow) as usize,
