@@ -74,7 +74,7 @@
 
 **96% VODKA by volume**
 
-Private patched build of Project Kovak with VODKA v0.7.3/v0.7.5 performance and shader-translation ports. Supply your own game files; the project does not include game assets, saves, or proprietary SDK binaries.
+Private fork of [VODKA](https://github.com/skuza-oss/vodka) with the v0.7.3/v0.7.5 performance, shader-translation, ray-tracing and streaming ports. Supply your own game files; the project does not include game assets, saves, or proprietary SDK binaries. The original `kovak` / `KOVAK_*` binary and environment names are kept internally so existing saves, settings and launch scripts continue to work.
 ## Requirements
 
 - Windows 10 or 11 x64 and an x86-64-v3 CPU with AVX2.
@@ -118,4 +118,4 @@ Run `scripts/check.ps1` for the runtime and native launcher checks. Commit sourc
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md) for source credits and third-party notices.
+GPL-3.0-or-later. See [LICENSE](LICENSE) for license terms and third-party notices.
