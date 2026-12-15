@@ -462,12 +462,31 @@ impl Drop for ReleaseBatch {
     }
 }
 
-/// WDDM destruction can block a translator for tens of milliseconds. Defer
-/// only while there is headroom. Every fallback drops the batch off-lock.
-fn retire_heaps(heaps: Vec<(Kind, Heap)>) {
+fn heap_reaper() -> Option<&'static std::sync::mpsc::SyncSender<ReleaseBatch>> {
     use std::sync::{OnceLock, mpsc};
     const REAPER_QUEUE: usize = 8;
     static REAPER: OnceLock<Option<mpsc::SyncSender<ReleaseBatch>>> = OnceLock::new();
+    REAPER
+        .get_or_init(|| {
+            let (tx, rx) = mpsc::sync_channel(REAPER_QUEUE);
+            std::thread::Builder::new().name("larp-heap-release".into()).spawn(move || {
+                // SAFETY: lowers only this background reaper thread's priority so
+                // WDDM teardown never preempts title or list-translator threads.
+                unsafe {
+                    use windows::Win32::System::Threading::{
+                        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+                    };
+                    let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+                }
+                rx.into_iter().for_each(drop);
+            }).ok().map(|_| tx)
+        })
+        .as_ref()
+}
+
+/// WDDM destruction can block a translator for tens of milliseconds. Defer
+/// only while there is headroom. Every fallback drops the batch off-lock.
+fn retire_heaps(heaps: Vec<(Kind, Heap)>) {
     static PENDING: AtomicU64 = AtomicU64::new(0);
     let bytes = heaps.iter().map(|(_, heap)| heap.size).sum();
     let reservation = reserve_release(&PENDING, bytes, UPLOAD_SPARES.load(Ordering::Relaxed), crate::cardmem::figures());
@@ -475,21 +494,19 @@ fn retire_heaps(heaps: Vec<(Kind, Heap)>) {
     if batch.reservation.is_none() {
         return;
     }
-    let worker = REAPER.get_or_init(|| {
-        let (tx, rx) = mpsc::sync_channel(REAPER_QUEUE);
-        std::thread::Builder::new().name("larp-heap-release".into()).spawn(move || {
-            // SAFETY: lowers only this background reaper thread's priority so
-            // WDDM teardown never preempts title or list-translator threads.
-            unsafe {
-                use windows::Win32::System::Threading::{
-                    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
-                };
-                let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-            }
-            rx.into_iter().for_each(drop);
-        }).ok().map(|_| tx)
-    });
-    if let Some(tx) = worker {
+    if let Some(tx) = heap_reaper() {
+        let _ = tx.try_send(batch);
+    }
+}
+
+/// BOOTLEG: release fully empty card heaps on the background reaper even
+/// when the card is over target. `retire_heaps` intentionally falls back to
+/// synchronous destruction under pressure, which can block the submission
+/// thread for tens of milliseconds per heap; empty-heap reclamation is not
+/// urgent to the microsecond, so keep the WDDM teardown off the frame path.
+fn retire_heaps_detached(heaps: Vec<(Kind, Heap)>) {
+    let batch = ReleaseBatch { heaps, reservation: None };
+    if let Some(tx) = heap_reaper() {
         let _ = tx.try_send(batch);
     }
 }
@@ -735,10 +752,11 @@ pub(crate) fn trim_idle_card_spare() {
             released.push((kind, spare));
         }
     }
-    // This sweep only runs at or above target. Reclaim before returning,
-    // even if the next memory sample would allow deferral again.
-    for (kind, spare) in released {
-        release(kind, Some(spare));
+    // This sweep only runs at or above target. BOOTLEG hands the batch to
+    // the background reaper: synchronous WDDM destruction here showed up as
+    // avoidable frame stalls whenever several empty heaps were collected.
+    if !released.is_empty() {
+        retire_heaps_detached(released);
     }
 }
 

@@ -461,13 +461,25 @@ const EMERGENCY_WARNING_FRAMES: u64 = 5;
 
 /// Runs the emergency trim once; returns kept texture bytes dropped.
 pub(crate) fn emergency_trim() -> u64 {
-    let kept = crate::mips::drop_kept_all();
+    let started = Instant::now();
+    // Avoid taking the mips write lock (which a compaction worker may hold)
+    // when there is no kept-texture cache to drop.
+    let kept = if crate::mips::kept_bytes() != 0 {
+        crate::mips::drop_kept_all()
+    } else {
+        0
+    };
     crate::heaps::trim_idle_card_spare();
     crate::pager::reclaim_kept();
     crate::detile_gpu::trim_idle();
     let n = EMERGENCY_TRIMS.fetch_add(1, Relaxed) + 1;
     if n == 1 || n.is_multiple_of(30) {
-        tracing::info!(trims = n, kept_dropped_mb = kept >> 20, "BOOTLEG memory guard: emergency trim");
+        tracing::info!(
+            trims = n,
+            kept_dropped_mb = kept >> 20,
+            took_ms = format_args!("{:.2}", started.elapsed().as_secs_f64() * 1e3),
+            "BOOTLEG memory guard: emergency trim"
+        );
     }
     kept
 }

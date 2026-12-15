@@ -1740,7 +1740,17 @@ pub(crate) const HITCH_REFLEX: usize = 6;
 pub(crate) const HITCH_FRAME_WAIT: usize = 7;
 pub(crate) const HITCH_HEAPFEED: usize = 8;
 pub(crate) const HITCH_PSO_WAIT: usize = 9;
-static HITCH_US: [std::sync::atomic::AtomicU64; 10] = [const { std::sync::atomic::AtomicU64::new(0) }; 10];
+// BOOTLEG slow-submission-prep breakdown, in microseconds.
+pub(crate) const HITCH_PREP_EARLY: usize = 10;
+pub(crate) const HITCH_PREP_ASK: usize = 11;
+pub(crate) const HITCH_PREP_LISTS: usize = 12;
+pub(crate) const HITCH_PREP_SNAPSHOTS: usize = 13;
+pub(crate) const HITCH_PREP_PIECES: usize = 14;
+pub(crate) const HITCH_PREP_TEXTURE: usize = 15;
+pub(crate) const HITCH_PREP_HEAP: usize = 16;
+pub(crate) const HITCH_PREP_LATE: usize = 17;
+pub(crate) const HITCH_PREP_CARD: usize = 18;
+static HITCH_US: [std::sync::atomic::AtomicU64; 19] = [const { std::sync::atomic::AtomicU64::new(0) }; 19];
 static HITCH_DRAWN_PREV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[inline]
@@ -11123,6 +11133,20 @@ impl Host {
         // wait for the card and the copy-back have their own places on the
         // frame line (one run showed them twice, "preparing" 250 ms for 135).
         let mut settled = std::time::Duration::ZERO;
+        let mut prep_phase = started;
+        macro_rules! prep_mark {
+            ($slot:expr) => {{
+                let now = std::time::Instant::now();
+                note_hitch_us($slot, now.duration_since(prep_phase).as_micros() as u64);
+                prep_phase = now;
+            }};
+        }
+        macro_rules! prep_mark_last {
+            ($slot:expr) => {{
+                let now = std::time::Instant::now();
+                note_hitch_us($slot, now.duration_since(prep_phase).as_micros() as u64);
+            }};
+        }
         // Drain the heap while the CPU is still preparing. The late drain
         // covers writes announced during preparation. It can share the copy
         // fence with this drain if neither needs an early graphics wait.
@@ -11140,6 +11164,7 @@ impl Host {
             }
             self.signal_copies();
         }
+        prep_mark!(HITCH_PREP_EARLY);
         crate::submitzones::to(crate::submitzones::Place::AskOnce);
         crate::vmcalls::set(crate::vmcalls::Phase::AskOnce);
         // One write-watch asking for everything the submission refreshes
@@ -11219,6 +11244,7 @@ impl Host {
             }
             SUBMIT_RANGES.set(ranges);
         }
+        prep_mark!(HITCH_PREP_ASK);
         crate::vmcalls::set(crate::vmcalls::Phase::Refresh);
         let mut noted = PreludeNotes::default();
         // Where groups of `lists` end ([`Host::send_groups`]).
@@ -11338,6 +11364,7 @@ impl Host {
         }
         crate::submitzones::to(crate::submitzones::Place::Flush);
         batch.flush();
+        prep_mark!(HITCH_PREP_LISTS);
         crate::submitzones::to(crate::submitzones::Place::Snapshots);
         crate::watch::ask_once_end();
         crate::vmcalls::set(crate::vmcalls::Phase::Snapshot);
@@ -11351,6 +11378,7 @@ impl Host {
             #[cfg(feature = "diagnostics")]
             crate::copystat::add(crate::copystat::C::SnapshotUs, snapshots.elapsed().as_micros() as u64);
         }
+        prep_mark_last!(HITCH_PREP_SNAPSHOTS);
         crate::vmcalls::set(crate::vmcalls::Phase::CardBefore);
         // Copies in the card's memory: what changed on their CPU side goes
         // up ahead of the lists, and a compare of what the shaders may
@@ -11367,8 +11395,10 @@ impl Host {
         }
         // The pieces' uploads (`crate::pieces`): ahead of everything of
         // this submission.
+        prep_phase = std::time::Instant::now();
         crate::submitzones::to(crate::submitzones::Place::PiecesSend);
         self.pieces_send(this_submission);
+        prep_mark!(HITCH_PREP_PIECES);
         // Textures of the title's events (`crate::texevents`): their copies
         // ahead of this submission's lists, then the slots the events wrote.
         // Flush alias-pool tile mappings first in case any texture target is
@@ -11376,6 +11406,7 @@ impl Host {
         crate::poolheap::send(self);
         crate::submitzones::to(crate::submitzones::Place::TextureSend);
         self.texture_send(this_submission, prelude_sends.as_mut());
+        prep_mark!(HITCH_PREP_TEXTURE);
         // Buffer objects (`crate::bufobj`, diagnostics): the lists that used
         // one while a write lock on it was open, against the lock now; and
         // the check's sweep, once a frame.
@@ -11429,6 +11460,7 @@ impl Host {
         if crate::heapfeed::queued() {
             self.heap_send(this_submission, prelude_sends.as_mut());
         }
+        prep_mark!(HITCH_PREP_HEAP);
         // `KOVAK_HEAP_DIRECT` / `KOVAK_OBJECT_DIRECT`: past the last take of
         // queued heap copies and object uploads, cut this submission so writes
         // in place decided before it land before the GPU sees it.
@@ -11446,6 +11478,7 @@ impl Host {
         // Tile mappings of the alias pool's reserved copies (`crate::poolheap`),
         // likewise ahead of the lists (upstream project#5693).
         crate::poolheap::send(self);
+        prep_mark!(HITCH_PREP_LATE);
         crate::submitzones::to(crate::submitzones::Place::CardBefore);
         let back = declared_writes(runs);
         let card = self.card_before(&back, flown, tail.as_ref(), prelude_sends.as_mut());
@@ -11462,6 +11495,7 @@ impl Host {
             self.sends_signal(&mut submitted, late);
             false
         };
+        prep_mark_last!(HITCH_PREP_CARD);
         let prepared = std::time::Instant::now();
         // What the lists touch, kept with the flight for the other queue's
         // work while they may run; the lists behind the other queue's
@@ -15292,6 +15326,15 @@ impl Meter {
                     copies_mb = format_args!("{:.2}", copies[1] as f64 / 1e6),
                     copyback_ms = format_args!("{:.1}", back[0] as f64 / 1e3),
                     copyback_mb = format_args!("{:.2}", back[1] as f64 / 1e6),
+                    prep_early_ms = format_args!("{:.1}", h_us[HITCH_PREP_EARLY] as f64 / 1e3),
+                    prep_ask_ms = format_args!("{:.1}", h_us[HITCH_PREP_ASK] as f64 / 1e3),
+                    prep_lists_ms = format_args!("{:.1}", h_us[HITCH_PREP_LISTS] as f64 / 1e3),
+                    prep_snap_ms = format_args!("{:.1}", h_us[HITCH_PREP_SNAPSHOTS] as f64 / 1e3),
+                    prep_pieces_ms = format_args!("{:.1}", h_us[HITCH_PREP_PIECES] as f64 / 1e3),
+                    prep_tex_ms = format_args!("{:.1}", h_us[HITCH_PREP_TEXTURE] as f64 / 1e3),
+                    prep_heap_ms = format_args!("{:.1}", h_us[HITCH_PREP_HEAP] as f64 / 1e3),
+                    prep_late_ms = format_args!("{:.1}", h_us[HITCH_PREP_LATE] as f64 / 1e3),
+                    prep_card_ms = format_args!("{:.1}", h_us[HITCH_PREP_CARD] as f64 / 1e3),
                     draws = frame_draws,
                     making = crate::pipeline::making(),
                     "hitch: frame interval exceeded threshold"
