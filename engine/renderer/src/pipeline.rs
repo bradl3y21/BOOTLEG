@@ -1271,6 +1271,7 @@ pub fn drawn_shaders_to_prepare() -> std::collections::HashSet<String> {
 }
 
 pub(crate) use make::set_glass_safe_device;
+pub(crate) use make::avail_memory_headroom;
 
 /// Whether to omit the glass prepass for this program hash (16 hex digits)
 /// under the same AMD driver policy used during live pipeline creation.
@@ -1483,3 +1484,4 @@ mod shed_tests {
         rebalance(u.translated().unwrap());
     }
 }
+
