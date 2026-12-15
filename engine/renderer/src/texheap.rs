@@ -308,23 +308,17 @@ pub(crate) fn relocate(host: &crate::host::Host, old: &ID3D12Resource) -> Option
 
 /// Whether the pools' heaps hold enough free space for their textures to be
 /// moved together ([`sparse`], `crate::mips` `compact`): `heaps` bytes of
-/// heaps, `taken` of them in pieces. Normally past [`COMPACT_SLACK_BLOCKS`]
-/// heaps' worth and a quarter of the heaps, the free space is stranded in
-/// heaps that hold a few textures each. BOOTLEG: once the card is past its
-/// target (`card_over`), a single block's worth of free space is enough to
-/// compact; with 128 MiB streaming blocks the stock three-block gate left
-/// ~375 MiB stranded for the whole run, just under the 384 MiB threshold.
+/// heaps, `taken` of them in pieces. Past [`COMPACT_SLACK_BLOCKS`] heaps'
+/// worth and a quarter of the heaps, the free space is stranded in heaps
+/// that hold a few textures each. With the card past its target
+/// (`card_over`), the quarter is not waited for: the streaming pressure
+/// thins textures then. BOOTLEG: 64 MiB blocks on tight budgets make the
+/// three-block gate 192 MiB instead of 384 MiB, so stranded space is still
+/// reclaimable without compacting on every streaming fluctuation.
 /// (upstream project PR #5691: heap compaction.)
 pub(crate) fn compaction_wanted(heaps: u64, taken: u64, block: u64, card_over: bool) -> bool {
     let free = heaps.saturating_sub(taken);
-    if block == 0 {
-        return false;
-    }
-    if card_over {
-        free >= block
-    } else {
-        free >= block * COMPACT_SLACK_BLOCKS && free * 4 >= heaps
-    }
+    block != 0 && free >= block * COMPACT_SLACK_BLOCKS && (card_over || free * 4 >= heaps)
 }
 
 /// [`compaction_wanted`]'s free space, in heaps. (upstream project PR #5691.)
@@ -421,10 +415,8 @@ mod tests {
         let (heaps, taken) = (31 * B, 31 * B - (182 << 20));
         assert!(!super::compaction_wanted(heaps, taken, B, false));
         assert!(super::compaction_wanted(heaps, taken, B, true));
-        // BOOTLEG: over target, one block's worth of free space is enough;
-        // below one block there is no block to reclaim.
-        assert!(super::compaction_wanted(40 * B, 38 * B, B, true));
-        assert!(!super::compaction_wanted(40 * B, 39 * B + B / 2, B, true));
+        // The allocator's own slack is never moved for.
+        assert!(!super::compaction_wanted(40 * B, 38 * B, B, true));
         assert!(!super::compaction_wanted(10 * B, 0, 0, true));
     }
 
@@ -537,10 +529,9 @@ mod tests {
         let block = select_block_size(None, Some(launch));
         assert_eq!(block, BLOCK);
         assert!(compaction_wanted(1408 << 20, 1033 << 20, block, true));
-        // BOOTLEG: even with 128 MiB blocks, 375 MiB free past the target is
-        // enough to start packing instead of stranding just under 3 blocks.
-        assert!(compaction_wanted(1408 << 20, 1033 << 20, BLOCK_STREAMING, true));
-        assert!(!compaction_wanted(1408 << 20, 1033 << 20, BLOCK_STREAMING, false));
+        // BOOTLEG's tight-budget blocks are 64 MiB, so the three-block gate
+        // is 192 MiB; the old 128 MiB streaming block stayed just below 384.
+        assert!(!compaction_wanted(1408 << 20, 1033 << 20, BLOCK_STREAMING, true));
     }
 
     #[test]

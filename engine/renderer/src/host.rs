@@ -7009,7 +7009,28 @@ fn relay_worker() {
                 if waited.is_err() {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
-                RELAY_STATS[2].fetch_add(waiting.elapsed().as_micros() as u64, Ordering::Relaxed);
+                let elapsed = waiting.elapsed();
+                if elapsed >= std::time::Duration::from_secs(1) {
+                    // SAFETY: plain queries on live fences.
+                    let completed = unsafe { host.fences[queue].GetCompletedValue() };
+                    let copy_done = unsafe { host.copy_fence.GetCompletedValue() };
+                    let copy_sent = host.copy_sent.load(Ordering::Acquire);
+                    let line_len = line().line.len();
+                    let figures = crate::cardmem::fresh_figures();
+                    tracing::warn!(
+                        queue,
+                        target,
+                        completed,
+                        copy_sent,
+                        copy_done,
+                        line_len,
+                        ms = elapsed.as_millis() as u64,
+                        used_mb = figures.map_or(0, |f| f.used >> 20),
+                        budget_mb = figures.map_or(0, |f| f.budget >> 20),
+                        "relay fence wait ended"
+                    );
+                }
+                RELAY_STATS[2].fetch_add(elapsed.as_micros() as u64, Ordering::Relaxed);
             }
         }
     }

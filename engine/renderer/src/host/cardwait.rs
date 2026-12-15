@@ -51,7 +51,25 @@ pub(super) fn wait(event: HANDLE, what: &str, on_slow: impl FnOnce()) {
         if result == WAIT_OBJECT_0 {
             let elapsed = start.elapsed();
             if elapsed >= Duration::from_secs(1) {
-                tracing::warn!(what, ms = elapsed.as_millis() as u64, "card wait ended");
+                let figures = crate::cardmem::fresh_figures();
+                let account = crate::hostmem::now();
+                let pools = account
+                    .largest(crate::hostmem::Place::Card)
+                    .iter()
+                    .take(5)
+                    .map(|(pool, bytes)| format!("{pool:?} {}", bytes >> 20))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                tracing::warn!(
+                    what,
+                    ms = elapsed.as_millis() as u64,
+                    used_mb = figures.map_or(0, |f| f.used >> 20),
+                    budget_mb = figures.map_or(0, |f| f.budget >> 20),
+                    target_mb = figures.map_or(0, |f| f.target() >> 20),
+                    free_heaps_mb = account.free[crate::hostmem::Place::Card as usize] >> 20,
+                    pools = %pools,
+                    "card wait ended"
+                );
             }
             return;
         }

@@ -2753,12 +2753,11 @@ fn try_trim(mips: &RwLock<Option<Mips>>, last: &AtomicU64, frame: u64) -> bool {
 // and always forces fragmentation checks even without pressure.
 
 /// The most bytes and textures moved at one look under VRAM pressure.
-/// BOOTLEG: halved from 32 MiB / 48 textures; each relocation also remakes
-/// descriptor views on the submission thread, and the larger slice showed
-/// up as 30-40 ms `prep_tex_ms` spikes in slow frames. The same work is done
-/// a few frames later without the tail stall.
-const COMPACT_MOST_BYTES: u64 = 16 << 20;
-const COMPACT_MOST_TEXTURES: usize = 24;
+/// BOOTLEG: reduced from 32 MiB / 48 textures after wave-5 logs showed
+/// 50 ms `mips_send_ms` spikes on compaction frames. The three-block gate
+/// plus this smaller slice keeps relocations off the frame-time tail.
+const COMPACT_MOST_BYTES: u64 = 12 << 20;
+const COMPACT_MOST_TEXTURES: usize = 16;
 /// Smaller preventive work slices when VRAM is healthy (under target, level 0),
 /// keeping per-frame copy & descriptor-remake bursts off the frame-time tail.
 const COMPACT_CALM_BYTES: u64 = 8 << 20;
@@ -4363,9 +4362,8 @@ mod kept_limit_tests {
         use super::movable_pools;
         const B: u64 = 32 << 20;
         assert!(!movable_pools(8 * B, 4 * B, B, 0, true));
-        assert!(!movable_pools(8 * B, 4 * B, B, 0, false));
+        assert!(!movable_pools(8 * B, 6 * B, B, B, true));
         assert!(!movable_pools(40 * B, 37 * B, B, B, false));
-        assert!(movable_pools(8 * B, 6 * B, B, B, true));
         assert!(movable_pools(40 * B, 37 * B, B, B, true));
         assert!(movable_pools(8 * B, 4 * B, B, B, false));
     }

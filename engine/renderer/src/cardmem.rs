@@ -391,10 +391,9 @@ impl Pressure {
 static PRESSURE_LEVEL: AtomicU64 = AtomicU64::new(0);
 /// The frame the pressure was last stepped in.
 static PRESSURE_FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
-/// The pressure, cumulative refusal counts, observations since the last
-/// summary and the sustained-over-target controller.
-static PRESSURE: Mutex<(Pressure, Refusals, BudgetWindow, SustainedCardPressure)> =
-    Mutex::new((Pressure::NEW, Refusals { budget: 0, space: 0 }, BudgetWindow::EMPTY, SustainedCardPressure { over_target: 0 }));
+/// The pressure, cumulative refusal counts and observations since the last summary.
+static PRESSURE: Mutex<(Pressure, Refusals, BudgetWindow)> =
+    Mutex::new((Pressure::NEW, Refusals { budget: 0, space: 0 }, BudgetWindow::EMPTY));
 
 /// A brief spike or budget cut can be gone by the next summary (#1236, #1239).
 /// Adapted from hodenbaer's VODKA #1201 (1d8e69f1).
@@ -456,7 +455,7 @@ fn shortage(refused: u64, space: u64, budget: u64, next_budget: Option<u64>) -> 
 // the WDDM thrash/card-paging hitches seen with high/ultra profiles.
 static LAST_EMERGENCY_TRIM: AtomicU64 = AtomicU64::new(0);
 static EMERGENCY_TRIMS: AtomicU64 = AtomicU64::new(0);
-const EMERGENCY_TRIM_FRAMES: u64 = 15;
+const EMERGENCY_TRIM_FRAMES: u64 = 30;
 const EMERGENCY_WARNING_FRAMES: u64 = 5;
 
 /// Runs the emergency trim once; returns kept texture bytes dropped.
@@ -496,7 +495,7 @@ fn emergency_trim_due(frame: u64, interval: u64) -> u64 {
     }
 }
 
-/// Rate-limited emergency trim for the frame hook (at most every 15 frames).
+/// Rate-limited emergency trim for the frame hook (at most every 30 frames).
 fn emergency_trim_for_frame(frame: u64) {
     emergency_trim_due(frame, EMERGENCY_TRIM_FRAMES);
 }
@@ -506,48 +505,6 @@ fn emergency_trim_for_frame(frame: u64) {
 /// frame while the warning persists.
 pub(crate) fn emergency_trim_on_warning() -> u64 {
     emergency_trim_due(crate::frame::current(), EMERGENCY_WARNING_FRAMES)
-}
-
-// BOOTLEG anti-thrash controller: the stock pressure controller only leaves
-// level 2 (far/middle bands one mip thinner, nearest whole) once WDDM says the
-// card is actually over budget, or until Streamline returns eWarnOutOfVRAM.
-// On 16 GB-class cards with the ultra profile, use can remain above the target
-// for tens of seconds while under the hard budget; that leaves too little room
-// for driver/NGX/DLSS-G transient allocations and shows up as periodic WDDM
-// paging hitches. Escalate the card floor after sustained over-target use:
-// level 3 after ~1 s at 30 fps, and level 4 only if use is still in the last
-// half of the safety margin (near the hard budget) after ~4 s. Recovery still
-// uses the normal long calm window, so transient spikes do not bounce.
-const OVER_TARGET_LEVEL3_FRAMES: u32 = 30;
-const OVER_TARGET_LEVEL4_FRAMES: u32 = 120;
-
-#[derive(Default)]
-struct SustainedCardPressure {
-    over_target: u32,
-}
-
-impl SustainedCardPressure {
-    fn floor(&mut self, card: Option<Figures>) -> u32 {
-        let floor = card.map_or(0, |f| f.pressure_floor());
-        if floor != CARD_OVER_MOST {
-            self.over_target = 0;
-            return floor;
-        }
-        let Some(f) = card else {
-            self.over_target = 0;
-            return floor;
-        };
-        self.over_target = self.over_target.saturating_add(1);
-        let margin = f.budget.saturating_sub(f.target());
-        let near_budget = f.budget.saturating_sub(f.used) < margin / 2;
-        if self.over_target >= OVER_TARGET_LEVEL4_FRAMES && near_budget {
-            MOST_PRESSURE
-        } else if self.over_target >= OVER_TARGET_LEVEL3_FRAMES {
-            3
-        } else {
-            CARD_OVER_MOST
-        }
-    }
 }
 
 /// Steps the pressure once for the title's frame `frame`; called as the
@@ -567,11 +524,11 @@ pub(crate) fn pressure_tick(frame: u64) {
     // the sample and elastic step so two ticks cannot consume the same event.
     let Ok(mut g) = PRESSURE.try_lock() else { return };
     let Some((budget_total, space_total, used, budget)) = crate::pager::pressure_sample() else { return };
-    let (p, seen, window, sustained) = &mut *g;
+    let (p, seen, window) = &mut *g;
     let delta = seen.sample(budget_total, space_total);
     let refused = delta.budget.saturating_add(delta.space);
     let next_budget = card.and_then(|f| crate::pager::elastic_tick(f.used, texture_heap_room(), f.target(), delta.budget));
-    let card_floor = sustained.floor(card);
+    let card_floor = card.as_ref().map_or(0, Figures::pressure_floor);
     let pool_milli = if budget == 0 { 0 } else { (u128::from(used) * 1000 / u128::from(budget)) as u64 };
     let shortage = shortage(refused, delta.space, budget, next_budget);
     if let Some(level) = p.step(Sample { refused: shortage, pool_milli, card_floor }) {
@@ -1142,44 +1099,6 @@ mod tests {
             }
         }
         assert_eq!(Figures { budget: 0, system: 0, used: GIB }.pressure_floor(), 0);
-    }
-
-    #[test]
-    fn sustained_over_target_escalates_the_card_floor_without_short_spike_bounce() {
-        let f = Figures { budget: 16 * GIB, system: 16 * GIB, used: 0 };
-        let under = Figures { used: f.target(), ..f };
-        let over = Figures { used: f.target() + 1, ..f };
-        let margin = f.budget - f.target();
-        let close = Figures { used: f.budget - margin / 4, ..f };
-        let mut card = SustainedCardPressure::default();
-        assert_eq!(card.floor(Some(under)), 0);
-        // Over target but not near the hard budget: moderate level 3, never 4.
-        for _ in 0..OVER_TARGET_LEVEL3_FRAMES - 1 {
-            assert_eq!(card.floor(Some(over)), CARD_OVER_MOST);
-        }
-        assert_eq!(card.floor(Some(over)), 3);
-        for _ in 0..OVER_TARGET_LEVEL4_FRAMES {
-            assert_eq!(card.floor(Some(over)), 3);
-        }
-        // In the last half of the safety margin, sustained pressure reaches 4.
-        assert_eq!(card.floor(Some(under)), 0);
-        for _ in 0..OVER_TARGET_LEVEL3_FRAMES - 1 {
-            assert_eq!(card.floor(Some(close)), CARD_OVER_MOST);
-        }
-        assert_eq!(card.floor(Some(close)), 3);
-        for _ in 0..OVER_TARGET_LEVEL4_FRAMES - OVER_TARGET_LEVEL3_FRAMES - 1 {
-            assert_eq!(card.floor(Some(close)), 3);
-        }
-        assert_eq!(card.floor(Some(close)), MOST_PRESSURE);
-        // A return under target resets the sustained timer, so the next short
-        // spike starts at level 2 again rather than jumping straight to 4.
-        assert_eq!(card.floor(Some(under)), 0);
-        assert_eq!(card.floor(Some(over)), CARD_OVER_MOST);
-        // An actual over-budget sample is immediate, and zero/unknown budgets
-        // never request pressure.
-        assert_eq!(card.floor(Some(Figures { used: f.budget + 1, ..f })), MOST_PRESSURE);
-        assert_eq!(card.floor(Some(Figures { budget: 0, system: 0, used: GIB })), 0);
-        assert_eq!(card.floor(None), 0);
     }
 
     #[test]
