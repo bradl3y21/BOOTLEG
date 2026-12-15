@@ -1212,13 +1212,20 @@ pub(crate) fn dlssg_state() -> Option<(u32, u32, u32)> {
     let result = unsafe { (api.dlssg_get_state)(&viewport, &mut state, std::ptr::null()) };
     if dlssg_result_ok(result) {
         if result == RESULT_WARN_OUT_OF_VRAM {
+            // BOOTLEG memory guard: Streamline is already out of VRAM;
+            // immediately release cached textures/spare heaps instead of
+            // letting frame generation push WDDM into paging. The state query
+            // runs every frame while the warning persists, so the guard is
+            // throttled inside cardmem.
+            let kept = crate::cardmem::emergency_trim_on_warning();
             static WARNED_VRAM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if !WARNED_VRAM.swap(true, Relaxed) {
                 tracing::info!(
                     estimated_vram_mb = state.estimated_vram_usage_in_bytes >> 20,
                     status = format_args!("{:#x}", state.status),
                     presented = state.num_frames_actually_presented,
-                    "Streamline: slDLSSGGetState returned eWarnOutOfVRAM (39); keeping DLSS-G active with reported state"
+                    kept_dropped_mb = kept >> 20,
+                    "Streamline: slDLSSGGetState returned eWarnOutOfVRAM (39); BOOTLEG memory guard trimmed caches, keeping DLSS-G active with reported state"
                 );
             }
         }

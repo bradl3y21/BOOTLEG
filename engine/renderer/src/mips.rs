@@ -2663,6 +2663,21 @@ pub(crate) fn kept_bytes() -> u64 {
     KEPT_BYTES.load(Relaxed)
 }
 
+/// BOOTLEG memory guard: drop every cached kept mip texture right now and
+/// report the bytes dropped. Called when the card is over target; the cache
+/// is only a speed-up and will be re-created on demand.
+pub(crate) fn drop_kept_all() -> u64 {
+    let mut dropped = 0u64;
+    with_mips(|m| {
+        let frame = crate::frame::current();
+        m.store.limit = 0;
+        while let Some(bytes) = m.store.drop_oldest(frame) {
+            dropped = dropped.saturating_add(bytes);
+        }
+    });
+    dropped
+}
+
 /// The store's look at the card's memory once per frame (`Host::mips_send`,
 /// larpcity #3035): avoids acquiring the global `MIPS` mutex on every split
 /// submission within the same frame. Check the pools at most once a frame,

@@ -64,10 +64,11 @@ const HEAP: u64 = 128 << 20;
 const MOST: u64 = 32 << 20;
 /// What a buffer is placed on (`D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT`).
 const STEP: u64 = 64 << 10;
-/// Let buffers made every frame keep reusing the spare under pressure.
-const SPARE_IDLE_MS: u64 = 5_000;
-/// VGLALALA's vodka-rdna 9cd83d07: one sweep interval past the budget.
-const OVER_BUDGET_IDLE_MS: u64 = 1_000;
+/// BOOTLEG memory guard: once the card is at or past target, release every
+/// empty card heap immediately instead of keeping a warm spare. Re-making a
+/// heap on demand costs far less than leaving hundreds of MiB parked while
+/// WDDM is already under pressure.
+const CARD_PRESSURE_SPARE_IDLE_MS: u64 = 0;
 
 /// A heap's size for [`Kind::CardTilesFixed`]. Port of the standalone
 /// fixed-heap sizing of LarpCity PR #5692 (commit `15e0c686`), without the
@@ -700,11 +701,11 @@ fn release(kind: Kind, released: Option<Heap>) {
     }
 }
 
-fn card_spare_idle_ms(f: crate::cardmem::Figures, tight: bool) -> Option<u64> {
-    if f.over_budget() {
-        Some(OVER_BUDGET_IDLE_MS)
-    } else if tight && f.budget != 0 && f.used >= f.target() {
-        Some(SPARE_IDLE_MS)
+fn card_spare_idle_ms(f: crate::cardmem::Figures, _tight: bool) -> Option<u64> {
+    // BOOTLEG memory guard: release empty card heaps immediately whenever the
+    // card is at/past target, regardless of how much system RAM is installed.
+    if f.budget != 0 && (f.over_budget() || f.used >= f.target()) {
+        Some(CARD_PRESSURE_SPARE_IDLE_MS)
     } else {
         None
     }
@@ -723,18 +724,21 @@ pub(crate) fn trim_idle_card_spare() {
     let Some(f) = crate::cardmem::figures() else { return };
     let Some(idle_ms) = card_spare_idle_ms(f, crate::cardmem::tight_budget()) else { return };
     let now = crate::host::now_ms();
-    let released = CARD_KINDS.map(|kind| {
+    let mut released = Vec::new();
+    for kind in CARD_KINDS {
         let mut pool = pool(kind);
         let growth = pool.growth;
-        let spare = pool.heaps.iter_mut()
+        while let Some(spare) = pool.heaps.iter_mut()
             .find(|h| h.as_ref().is_some_and(|h| trim_card_spare(growth, h.empty(), h.empty_since, now, idle_ms)))
-            .and_then(Option::take);
-        (kind, spare)
-    });
+            .and_then(Option::take)
+        {
+            released.push((kind, spare));
+        }
+    }
     // This sweep only runs at or above target. Reclaim before returning,
     // even if the next memory sample would allow deferral again.
     for (kind, spare) in released {
-        release(kind, spare);
+        release(kind, Some(spare));
     }
 }
 
@@ -910,15 +914,17 @@ mod tests {
     }
 
     #[test]
-    fn only_over_budget_cards_use_the_short_spare_timeout() {
+    fn cards_at_or_over_target_release_empty_card_spares_immediately() {
         use crate::cardmem::Figures;
-        for (budget, tight) in [(7_u64 << 30, true), (16 << 30, false)] {
+        for (budget, tight) in [(7_u64 << 30, true), (16_u64 << 30, false)] {
             let f = Figures { budget, system: budget, used: 0 };
-            let normal = tight.then_some(SPARE_IDLE_MS);
             assert_eq!(card_spare_idle_ms(Figures { used: f.target() - 1, ..f }, tight), None);
-            assert_eq!(card_spare_idle_ms(Figures { used: f.target(), ..f }, tight), normal);
-            assert_eq!(card_spare_idle_ms(Figures { used: budget, ..f }, tight), normal);
-            assert_eq!(card_spare_idle_ms(Figures { used: budget + 1, ..f }, tight), Some(OVER_BUDGET_IDLE_MS));
+            assert_eq!(
+                card_spare_idle_ms(Figures { used: f.target(), ..f }, tight),
+                Some(CARD_PRESSURE_SPARE_IDLE_MS)
+            );
+            assert_eq!(card_spare_idle_ms(Figures { used: budget, ..f }, tight), Some(0));
+            assert_eq!(card_spare_idle_ms(Figures { used: budget + 1, ..f }, tight), Some(0));
         }
         assert_eq!(card_spare_idle_ms(Figures { budget: 0, system: 0, used: 1 }, true), None);
     }
@@ -928,7 +934,7 @@ mod tests {
         for kind in [Kind::Card, Kind::Upload, Kind::ReadBack, Kind::Shared, Kind::CardTilesFixed] {
             assert_eq!(CARD_KINDS.contains(&kind), kind.on_card());
         }
-        for idle in [SPARE_IDLE_MS, OVER_BUDGET_IDLE_MS] {
+        for idle in [1_000, 5_000] {
             let cold = 1_000 + idle;
             let trim = |growth, empty, since, now| trim_card_spare(growth, empty, since, now, idle);
             assert!(!trim(Growth::Ready, true, None, 20_000));
@@ -941,6 +947,17 @@ mod tests {
             assert!(!trim(Growth::RetryAfter(cold + 1), true, Some(1_000), cold));
             assert!(trim(Growth::RetryAfter(cold), true, Some(1_000), cold));
         }
+        // BOOTLEG's immediate card-pressure sweep still requires a heap that
+        // was observed empty and a pool that can grow again.
+        let immediate = |growth, empty, since, now| {
+            trim_card_spare(growth, empty, since, now, CARD_PRESSURE_SPARE_IDLE_MS)
+        };
+        assert!(!immediate(Growth::Ready, true, None, 20_000));
+        assert!(immediate(Growth::Ready, true, Some(1_000), 999));
+        assert!(!immediate(Growth::Ready, false, Some(1_000), 999));
+        assert!(!immediate(Growth::Unsupported, true, Some(1_000), 999));
+        assert!(!immediate(Growth::RetryAfter(1_000), true, Some(1_000), 999));
+        assert!(immediate(Growth::RetryAfter(999), true, Some(1_000), 999));
     }
 
     #[test]
