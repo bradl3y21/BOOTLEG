@@ -112,13 +112,33 @@ const CARD_KINDS: [Kind; 2] = [Kind::Card, Kind::CardTilesFixed];
 /// heap empty sooner, and the spare kept empty is half as large.
 /// (LarpCity PR #5691.)
 const SMALL_CARD_HEAP: u64 = 64 << 20;
-const SMALL_CARD: u64 = 10 << 30;
+const SMALL_CARD: u64 = 16 << 30;
 
 /// The heap size for a card of `dedicated` bytes of its own memory (0:
 /// unknown).
 /// (LarpCity PR #5691.)
 fn heap_size_for(dedicated: u64) -> u64 {
-    if dedicated != 0 && dedicated < SMALL_CARD { SMALL_CARD_HEAP } else { HEAP }
+    if dedicated != 0 && dedicated <= SMALL_CARD { SMALL_CARD_HEAP } else { HEAP }
+}
+
+/// BOOTLEG: card buffer heaps for a tight graphics budget. A 128 MiB heap
+/// can strand up to ~120 MiB of free tail while the card sits over target;
+/// 64 MiB heaps halve that slack and empty sooner under pressure.
+fn card_heap_size_for(budget: Option<u64>, dedicated: u64) -> u64 {
+    if budget.is_some_and(|b| b != 0 && b <= 17 << 30) {
+        SMALL_CARD_HEAP
+    } else {
+        heap_size_for(dedicated)
+    }
+}
+
+fn card_heap_size_auto() -> u64 {
+    static SIZE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let Some(host) = crate::host::host() else { return HEAP };
+    *SIZE.get_or_init(|| {
+        let budget = host.video_memory().map(|v| v[0]);
+        card_heap_size_for(budget, host.adapter_memory())
+    })
 }
 
 /// The heaps' size for the run, by the adapter's memory at the first heap.
@@ -169,7 +189,11 @@ fn heap_size_of(kind: Kind) -> u64 {
     } else {
         None
     };
-    selected_heap_size(kind, heap_size, card)
+    selected_heap_size(
+        kind,
+        || if kind == Kind::Card { card_heap_size_auto() } else { heap_size() },
+        card,
+    )
 }
 
 impl Kind {
@@ -1083,10 +1107,18 @@ mod tests {
 
     #[test]
     fn small_cards_get_smaller_buffer_heaps_that_still_hold_the_largest_buffer() {
-        // (LarpCity PR #5691.)
+        // (LarpCity PR #5691; BOOTLEG extends 64 MiB heaps through 16 GiB.)
         assert_eq!(heap_size_for(6 << 30), SMALL_CARD_HEAP);
-        assert_eq!(heap_size_for(12 << 30), HEAP);
+        assert_eq!(heap_size_for(12 << 30), SMALL_CARD_HEAP);
+        assert_eq!(heap_size_for(16 << 30), SMALL_CARD_HEAP);
+        assert_eq!(heap_size_for(24 << 30), HEAP);
         assert_eq!(heap_size_for(0), HEAP);
+        // A tight live graphics budget also selects 64 MiB heaps even when
+        // the adapter reports more dedicated memory.
+        assert_eq!(card_heap_size_for(Some(14500 << 20), 24 << 30), SMALL_CARD_HEAP);
+        assert_eq!(card_heap_size_for(Some(20 << 30), 12 << 30), SMALL_CARD_HEAP);
+        assert_eq!(card_heap_size_for(Some(24 << 30), 24 << 30), HEAP);
+        assert_eq!(card_heap_size_for(None, 6 << 30), SMALL_CARD_HEAP);
         assert!(SMALL_CARD_HEAP >= 2 * MOST);
         assert_eq!(SMALL_CARD_HEAP % STEP, 0);
     }

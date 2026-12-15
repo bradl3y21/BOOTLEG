@@ -1750,7 +1750,13 @@ pub(crate) const HITCH_PREP_TEXTURE: usize = 15;
 pub(crate) const HITCH_PREP_HEAP: usize = 16;
 pub(crate) const HITCH_PREP_LATE: usize = 17;
 pub(crate) const HITCH_PREP_CARD: usize = 18;
-static HITCH_US: [std::sync::atomic::AtomicU64; 19] = [const { std::sync::atomic::AtomicU64::new(0) }; 19];
+pub(crate) const HITCH_OBJECT_SEND: usize = 19;
+pub(crate) const HITCH_HEAP_SEND: usize = 20;
+pub(crate) const HITCH_SMALL_SEND: usize = 21;
+pub(crate) const HITCH_MIPS_SEND: usize = 22;
+pub(crate) const HITCH_TEXTURE_DRAIN: usize = 23;
+pub(crate) const HITCH_TEX_DUE: usize = 24;
+static HITCH_US: [std::sync::atomic::AtomicU64; 25] = [const { std::sync::atomic::AtomicU64::new(0) }; 25];
 static HITCH_DRAWN_PREV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[inline]
@@ -8445,10 +8451,15 @@ impl Host {
         let _zone = kovak_tracy::zone!("texture_send");
         // The mip handles' first: a handle's slots are made again after its
         // texture's copies, under the same holds.
+        let t = std::time::Instant::now();
         self.mips_send(number, coalesce.as_deref_mut());
+        note_hitch_us(HITCH_MIPS_SEND, t.elapsed().as_micros() as u64);
         if let Some(drained) = crate::texevents::take() {
+            let t = std::time::Instant::now();
             self.texture_drain(number, drained, coalesce);
+            note_hitch_us(HITCH_TEXTURE_DRAIN, t.elapsed().as_micros() as u64);
         }
+        let t = std::time::Instant::now();
         let due = crate::texevents::due();
         if !due.is_empty() {
             let began = std::time::Instant::now();
@@ -8474,6 +8485,7 @@ impl Host {
                 crate::texevents::nulled();
             }
         }
+        note_hitch_us(HITCH_TEX_DUE, t.elapsed().as_micros() as u64);
     }
 
     /// [`Host::texture_send`]'s drain of what the events queued.
@@ -11097,7 +11109,11 @@ impl Host {
         // Uploads into title texture objects at the title's events
         // (`crate::texevents`, the video planes): on the queue ahead of
         // every list of this submission.
-        self.object_send(this_submission, prelude_sends.as_mut());
+        {
+            let t = std::time::Instant::now();
+            self.object_send(this_submission, prelude_sends.as_mut());
+            note_hitch_us(HITCH_OBJECT_SEND, t.elapsed().as_micros() as u64);
+        }
         // The ranges shaders write are counted for it (with the relay).
         crate::shadow::preparing(this_submission);
         let started = std::time::Instant::now();
@@ -11152,7 +11168,9 @@ impl Host {
         // fence with this drain if neither needs an early graphics wait.
         if crate::heapfeed::queued() {
             crate::submitzones::to(crate::submitzones::Place::SmallSend);
+            let t = std::time::Instant::now();
             self.heap_send(this_submission, prelude_sends.as_mut());
+            note_hitch_us(HITCH_HEAP_SEND, t.elapsed().as_micros() as u64);
         }
         if !own {
             // Drain any already-queued piece and owned buffer uploads early and
@@ -11160,7 +11178,9 @@ impl Host {
             // (OceanDrive 58d4718b8b).
             self.pieces_send(this_submission);
             if crate::shadow::owned_sends_waiting() {
+                let t = std::time::Instant::now();
                 self.small_send(this_submission, prelude_sends.as_mut());
+                note_hitch_us(HITCH_SMALL_SEND, t.elapsed().as_micros() as u64);
             }
             self.signal_copies();
         }
@@ -11453,12 +11473,16 @@ impl Host {
         // (`crate::shadow::owned_sends`): up ahead of everything.
         crate::submitzones::to(crate::submitzones::Place::SmallSend);
         if crate::shadow::owned_sends_waiting() {
+            let t = std::time::Instant::now();
             self.small_send(this_submission, prelude_sends.as_mut());
+            note_hitch_us(HITCH_SMALL_SEND, t.elapsed().as_micros() as u64);
         }
         // Drain the fed-heap writes announced during preparation. The
         // submission's lists run behind both the scatter and copy queues.
         if crate::heapfeed::queued() {
+            let t = std::time::Instant::now();
             self.heap_send(this_submission, prelude_sends.as_mut());
+            note_hitch_us(HITCH_HEAP_SEND, t.elapsed().as_micros() as u64);
         }
         prep_mark!(HITCH_PREP_HEAP);
         // `KOVAK_HEAP_DIRECT` / `KOVAK_OBJECT_DIRECT`: past the last take of
@@ -15335,6 +15359,12 @@ impl Meter {
                     prep_heap_ms = format_args!("{:.1}", h_us[HITCH_PREP_HEAP] as f64 / 1e3),
                     prep_late_ms = format_args!("{:.1}", h_us[HITCH_PREP_LATE] as f64 / 1e3),
                     prep_card_ms = format_args!("{:.1}", h_us[HITCH_PREP_CARD] as f64 / 1e3),
+                    object_send_ms = format_args!("{:.1}", h_us[HITCH_OBJECT_SEND] as f64 / 1e3),
+                    heap_send_ms = format_args!("{:.1}", h_us[HITCH_HEAP_SEND] as f64 / 1e3),
+                    small_send_ms = format_args!("{:.1}", h_us[HITCH_SMALL_SEND] as f64 / 1e3),
+                    mips_send_ms = format_args!("{:.1}", h_us[HITCH_MIPS_SEND] as f64 / 1e3),
+                    tex_drain_ms = format_args!("{:.1}", h_us[HITCH_TEXTURE_DRAIN] as f64 / 1e3),
+                    tex_due_ms = format_args!("{:.1}", h_us[HITCH_TEX_DUE] as f64 / 1e3),
                     draws = frame_draws,
                     making = crate::pipeline::making(),
                     "hitch: frame interval exceeded threshold"

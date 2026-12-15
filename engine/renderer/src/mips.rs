@@ -2753,8 +2753,12 @@ fn try_trim(mips: &RwLock<Option<Mips>>, last: &AtomicU64, frame: u64) -> bool {
 // and always forces fragmentation checks even without pressure.
 
 /// The most bytes and textures moved at one look under VRAM pressure.
-const COMPACT_MOST_BYTES: u64 = 32 << 20;
-const COMPACT_MOST_TEXTURES: usize = 48;
+/// BOOTLEG: halved from 32 MiB / 48 textures; each relocation also remakes
+/// descriptor views on the submission thread, and the larger slice showed
+/// up as 30-40 ms `prep_tex_ms` spikes in slow frames. The same work is done
+/// a few frames later without the tail stall.
+const COMPACT_MOST_BYTES: u64 = 16 << 20;
+const COMPACT_MOST_TEXTURES: usize = 24;
 /// Smaller preventive work slices when VRAM is healthy (under target, level 0),
 /// keeping per-frame copy & descriptor-remake bursts off the frame-time tail.
 const COMPACT_CALM_BYTES: u64 = 8 << 20;

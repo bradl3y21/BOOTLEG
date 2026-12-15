@@ -112,7 +112,10 @@ fn select_block_size(override_mb: Option<&str>, figures: Option<crate::cardmem::
         Some(f) if f.budget < 10 << 30 || f.target().saturating_sub(f.used) < 4 << 30 => {
             BLOCK_COMPACT
         }
-        Some(f) if f.budget > 12 << 30 => BLOCK_STREAMING,
+        // BOOTLEG: keep 64 MiB blocks on 12-16 GiB budgets. 128 MiB blocks
+        // leave up to ~120 MiB stranded per pool and made compaction reclaim
+        // coarser chunks; 16 GiB-class cards with ultra profiles are tight.
+        Some(f) if f.budget > 16 << 30 => BLOCK_STREAMING,
         _ => BLOCK,
     }
 }
@@ -511,8 +514,10 @@ mod tests {
         assert_eq!(select_block_size(None, card(10 * GIB - 1, 0)), BLOCK_COMPACT);
         assert_eq!(select_block_size(None, card(10 * GIB, 0)), BLOCK);
         assert_eq!(select_block_size(None, card(12 * GIB, 0)), BLOCK);
-        assert_eq!(select_block_size(None, card(12 * GIB + 1, 0)), BLOCK_STREAMING);
-        for (budget, expected) in [(11 * GIB, BLOCK), (16 * GIB, BLOCK_STREAMING)] {
+        assert_eq!(select_block_size(None, card(12 * GIB + 1, 0)), BLOCK);
+        assert_eq!(select_block_size(None, card(16 * GIB, 0)), BLOCK);
+        assert_eq!(select_block_size(None, card(16 * GIB + 1, 0)), BLOCK_STREAMING);
+        for (budget, expected) in [(11 * GIB, BLOCK), (16 * GIB, BLOCK), (24 * GIB, BLOCK_STREAMING)] {
             let used = card(budget, 0).unwrap().target() - 4 * GIB;
             assert_eq!(select_block_size(None, card(budget, used)), expected);
             assert_eq!(select_block_size(None, card(budget, used + 1)), BLOCK_COMPACT);
@@ -541,7 +546,7 @@ mod tests {
     #[test]
     fn explicit_block_size_takes_precedence_over_budget() {
         let small = Some(crate::cardmem::Figures { budget: 5 << 30, used: 0, system: 16 << 30 });
-        let roomy = Some(crate::cardmem::Figures { budget: 16 << 30, used: 0, system: 16 << 30 });
+        let roomy = Some(crate::cardmem::Figures { budget: 24 << 30, used: 0, system: 24 << 30 });
         assert_eq!(select_block_size(Some(" 8 "), roomy), 8 << 20);
         assert_eq!(select_block_size(Some("256"), small), 256 << 20);
         assert_eq!(select_block_size(Some("128"), None), BLOCK_STREAMING);

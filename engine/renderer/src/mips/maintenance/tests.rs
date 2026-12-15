@@ -271,7 +271,7 @@ fn per_look_limits_include_abandoned_placements_but_exclude_unsupported_formats(
     };
     let allocate = |bytes| Attempt::Placed(Hosted::for_compaction_test(9), 1, bytes);
     assert_eq!(place(order(), |_| allocate(1)).len(), COMPACT_MOST_TEXTURES);
-    assert_eq!(place(order(), |_| allocate(20 << 20)).len(), 1);
+    assert_eq!(place(order(), |_| allocate(COMPACT_MOST_BYTES - 1)).len(), 1);
     assert!(place(order(), |_| allocate(COMPACT_MOST_BYTES + 1)).is_empty());
     assert_eq!(
         place(order(), |_| allocate(COMPACT_MOST_BYTES / 2)).len(),
