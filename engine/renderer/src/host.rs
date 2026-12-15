@@ -1762,7 +1762,19 @@ pub(crate) const HITCH_MIPS_RECORD: usize = 27;
 pub(crate) const HITCH_MIPS_FINISH: usize = 28;
 pub(crate) const HITCH_MIPS_OPS: usize = 29;
 pub(crate) const HITCH_MIPS_SEEN: usize = 30;
-static HITCH_US: [std::sync::atomic::AtomicU64; 31] = [const { std::sync::atomic::AtomicU64::new(0) }; 31];
+pub(crate) const HITCH_MIPS_CLOSE: usize = 31;
+pub(crate) const HITCH_MIPS_EXEC: usize = 32;
+pub(crate) const HITCH_MIPS_COPY_CALLS: usize = 33;
+pub(crate) const HITCH_MIPS_BARRIER_CALLS: usize = 34;
+pub(crate) const HITCH_MIPS_UPLOAD_OPS: usize = 35;
+pub(crate) const HITCH_MIPS_GPU_OPS: usize = 36;
+pub(crate) const HITCH_MIPS_COPY_OPS: usize = 37;
+pub(crate) const HITCH_MIPS_SHOW_OPS: usize = 38;
+pub(crate) const HITCH_HEAP_COPY: usize = 39;
+pub(crate) const HITCH_HEAP_COPIES: usize = 40;
+pub(crate) const HITCH_SMALL_COPY: usize = 41;
+pub(crate) const HITCH_SMALL_READBACK: usize = 42;
+static HITCH_US: [std::sync::atomic::AtomicU64; 43] = [const { std::sync::atomic::AtomicU64::new(0) }; 43];
 static HITCH_DRAWN_PREV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[inline]
@@ -8059,7 +8071,9 @@ impl Host {
                 })
                 .collect();
             self.copies_behind_tiles();
+            let t = std::time::Instant::now();
             self.copy_send(number, &copies);
+            note_hitch_us(HITCH_SMALL_COPY, t.elapsed().as_micros() as u64);
             // Until this submission has finished (it is counted started),
             // whose queue runs behind the copies: the copies they go into,
             // and the upload buffers of their own (an arena's piece is kept
@@ -8071,7 +8085,9 @@ impl Host {
                 retire(send.copy);
             }
         }
+        let t = std::time::Instant::now();
         self.readback_up_send(number, owned, coalesce);
+        note_hitch_us(HITCH_SMALL_READBACK, t.elapsed().as_micros() as u64);
     }
 
     fn readback_up_send(&self, number: u64, owned: Vec<crate::shadow::OwnedSend>, coalesce: Option<&mut PreludeSends>) {
@@ -8154,8 +8170,13 @@ impl Host {
     /// queue dependencies. Keep the ordering of the two drains even when one
     /// scatters on graphics and the other uploads on the copy queue.
     fn heap_send(&self, number: u64, mut prelude: Option<&mut PreludeSends>) {
+        let copy_us = std::cell::Cell::new(0u64);
+        let copies_sent = std::cell::Cell::new(0u64);
         crate::heapfeed::send(number, |copies| {
+            copies_sent.set(copies.len() as u64);
+            let t = std::time::Instant::now();
             if self.heap_scatter_send(number, copies, prelude.as_deref_mut()) {
+                copy_us.set(t.elapsed().as_micros() as u64);
                 return;
             }
             if let Some(batch) = prelude
@@ -8167,7 +8188,10 @@ impl Host {
                 scatter.before_heap_copy(self);
             }
             self.copy_send(number, copies);
+            copy_us.set(t.elapsed().as_micros() as u64);
         });
+        note_hitch_us(HITCH_HEAP_COPY, copy_us.get());
+        note_hitch_us(HITCH_HEAP_COPIES, copies_sent.get());
     }
 
     /// Keeps the surviving, disjoint bytes from the normal copy plan and
@@ -8691,15 +8715,21 @@ impl Host {
             Copy { op_idx: usize, from: usize, into: usize },
         }
         let mut resolved: Vec<ResolvedOp> = Vec::with_capacity(ops.len());
+        let mut upload_ops = 0u64;
+        let mut gpu_ops = 0u64;
+        let mut copy_ops = 0u64;
+        let mut show_ops = 0u64;
         for (op_idx, op) in ops.iter().enumerate() {
             match op {
                 Op::Upload { into, buffer, .. } => {
+                    upload_ops += 1;
                     buffers.push(buffer.clone());
                     if let Some(i) = find(&mut seen, &mut seen_idx, into) {
                         resolved.push(ResolvedOp::Upload { op_idx, into: i });
                     }
                 }
                 Op::GpuUpload { into, prepared, .. } => {
+                    gpu_ops += 1;
                     buffers.push(prepared.raw.clone());
                     gpu_holds.push((prepared.output.clone(), prepared.scratch_hold()));
                     if let Some(i) = find(&mut seen, &mut seen_idx, into) {
@@ -8707,6 +8737,7 @@ impl Host {
                     }
                 }
                 Op::Copy { from, into, .. } => {
+                    copy_ops += 1;
                     if let (Some(f), Some(i)) = (
                         find(&mut seen, &mut seen_idx, from),
                         find(&mut seen, &mut seen_idx, into),
@@ -8715,14 +8746,21 @@ impl Host {
                     }
                 }
                 Op::Shows { handle, hosted } => {
+                    show_ops += 1;
                     let _ = find(&mut seen, &mut seen_idx, hosted);
                     shows.push((*handle, hosted.clone()));
                 }
             }
         }
         note_hitch_us(HITCH_MIPS_SEEN, seen.len() as u64);
+        note_hitch_us(HITCH_MIPS_UPLOAD_OPS, upload_ops);
+        note_hitch_us(HITCH_MIPS_GPU_OPS, gpu_ops);
+        note_hitch_us(HITCH_MIPS_COPY_OPS, copy_ops);
+        note_hitch_us(HITCH_MIPS_SHOW_OPS, show_ops);
         note_hitch_us(HITCH_MIPS_RESOLVE, t_resolve.elapsed().as_micros() as u64);
         let t_record = std::time::Instant::now();
+        let copy_calls = std::cell::Cell::new(0u64);
+        let barrier_calls = std::cell::Cell::new(0u64);
         // SAFETY: the list's last submission finished; live textures and
         // upload buffers (retired below, held until then), footprints and
         // subresources inside them.
@@ -8746,6 +8784,7 @@ impl Host {
                         }
                     }
                     if !barriers.is_empty() {
+                        barrier_calls.set(barrier_calls.get() + 1);
                         list.ResourceBarrier(barriers);
                         barriers.clear();
                     }
@@ -8764,6 +8803,7 @@ impl Host {
                                             Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
                                             Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: footprint },
                                         };
+                                        copy_calls.set(copy_calls.get() + 1);
                                         list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
                                     }
                                 }
@@ -8783,9 +8823,11 @@ impl Host {
                                         Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
                                         Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: prepared.footprint },
                                     };
+                                    copy_calls.set(copy_calls.get() + 1);
                                     list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
                                     // The arena can hold another mip in this list or a
                                     // later submission; each segment starts in common.
+                                    barrier_calls.set(barrier_calls.get() + 1);
                                     list.ResourceBarrier(&[transition(
                                         &prepared.output,
                                         D3D12_RESOURCE_STATE_COPY_SOURCE,
@@ -8806,6 +8848,7 @@ impl Host {
                                             Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
                                             Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: source },
                                         };
+                                        copy_calls.set(copy_calls.get() + 1);
                                         list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
                                     }
                                 }
@@ -8862,18 +8905,20 @@ impl Host {
                     move_to(&mut seen, i, rest, &mut barriers);
                 }
                 if !barriers.is_empty() {
+                    barrier_calls.set(barrier_calls.get() + 1);
                     list.ResourceBarrier(&barriers);
                 }
                 crate::cardzones::layer_close(&list);
-                crate::submitzones::host(|| -> windows::core::Result<()> {
-                    list.Close()?;
-                    if let Some(batch) = coalesce.as_deref_mut() {
-                        batch.push(list.cast()?);
-                    } else {
-                        crate::residency::execute(&self.queues[crate::queues::GRAPHICS], &[Some(list.cast()?)]);
-                    }
-                    Ok(())
-                })?;
+                let t_close = std::time::Instant::now();
+                list.Close()?;
+                note_hitch_us(HITCH_MIPS_CLOSE, t_close.elapsed().as_micros() as u64);
+                let t_exec = std::time::Instant::now();
+                if let Some(batch) = coalesce.as_deref_mut() {
+                    batch.push(list.cast()?);
+                } else {
+                    crate::residency::execute(&self.queues[crate::queues::GRAPHICS], &[Some(list.cast()?)]);
+                }
+                note_hitch_us(HITCH_MIPS_EXEC, t_exec.elapsed().as_micros() as u64);
                 Ok(())
             })()
         };
@@ -8881,6 +8926,8 @@ impl Host {
             fail(format_args!("the mip handles' copies could not be sent ({e})"));
         }
         note_hitch_us(HITCH_MIPS_RECORD, t_record.elapsed().as_micros() as u64);
+        note_hitch_us(HITCH_MIPS_COPY_CALLS, copy_calls.get());
+        note_hitch_us(HITCH_MIPS_BARRIER_CALLS, barrier_calls.get());
         let t_finish = std::time::Instant::now();
         for s in &seen {
             s.hosted.drained();
@@ -15408,6 +15455,18 @@ impl Meter {
                     mips_finish_ms = format_args!("{:.1}", h_us[HITCH_MIPS_FINISH] as f64 / 1e3),
                     mips_ops = h_us[HITCH_MIPS_OPS],
                     mips_seen = h_us[HITCH_MIPS_SEEN],
+                    mips_close_ms = format_args!("{:.1}", h_us[HITCH_MIPS_CLOSE] as f64 / 1e3),
+                    mips_exec_ms = format_args!("{:.1}", h_us[HITCH_MIPS_EXEC] as f64 / 1e3),
+                    mips_copy_calls = h_us[HITCH_MIPS_COPY_CALLS],
+                    mips_barrier_calls = h_us[HITCH_MIPS_BARRIER_CALLS],
+                    mips_uploads = h_us[HITCH_MIPS_UPLOAD_OPS],
+                    mips_gpu_uploads = h_us[HITCH_MIPS_GPU_OPS],
+                    mips_copies = h_us[HITCH_MIPS_COPY_OPS],
+                    mips_shows = h_us[HITCH_MIPS_SHOW_OPS],
+                    heap_copy_ms = format_args!("{:.1}", h_us[HITCH_HEAP_COPY] as f64 / 1e3),
+                    heap_copies = h_us[HITCH_HEAP_COPIES],
+                    small_copy_ms = format_args!("{:.1}", h_us[HITCH_SMALL_COPY] as f64 / 1e3),
+                    small_readback_ms = format_args!("{:.1}", h_us[HITCH_SMALL_READBACK] as f64 / 1e3),
                     draws = frame_draws,
                     making = crate::pipeline::making(),
                     "hitch: frame interval exceeded threshold"

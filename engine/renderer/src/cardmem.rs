@@ -139,7 +139,14 @@ impl Figures {
         if self.over_budget() {
             MOST_PRESSURE
         } else if self.budget != 0 && self.used > self.target() {
-            CARD_OVER_MOST
+            // BOOTLEG: within the last third of the safety margin before the
+            // hard budget, allow level 3 (near band one mip lower) to start
+            // freeing streamed texture memory before WDDM pages. Normal over-
+            // target stays at stock level 2 so nearest-band visual quality is
+            // preserved away from the budget edge.
+            let headroom = self.budget.saturating_sub(self.used);
+            let margin = self.budget.saturating_sub(self.target());
+            if headroom < margin / 3 { 3 } else { CARD_OVER_MOST }
         } else {
             0
         }
@@ -1088,11 +1095,13 @@ mod tests {
     fn only_usage_past_a_valid_budget_can_thin_near_bands_without_refusals() {
         for budget in [EIGHT_GB_BUDGET, 16 * GIB] {
             let f = Figures { budget, system: budget, used: 0 };
+            let margin = f.budget - f.target();
             for (used, floor) in [
                 (0, 0),
                 (f.target(), 0),
                 (f.target() + 1, 2),
-                (budget, 2),
+                (f.budget - margin / 4, 3),
+                (budget, 3),
                 (budget + 1, 4),
             ] {
                 assert_eq!(Figures { used, ..f }.pressure_floor(), floor);
@@ -1114,8 +1123,8 @@ mod tests {
             }
             assert!(run(&mut p, over, 10_000).is_empty());
             let margin = Sample { card_floor: Figures { used: f.budget, ..f }.pressure_floor(), ..CALM };
-            assert_eq!(run(&mut p, margin, LOWER_FRAMES * 3), [3, 2]);
-            assert_eq!(run(&mut p, CALM, LOWER_FRAMES * 2), [1, 0]);
+            assert_eq!(run(&mut p, margin, LOWER_FRAMES), [3]);
+            assert_eq!(run(&mut p, CALM, LOWER_FRAMES * 3), [2, 1, 0]);
         }
     }
 
