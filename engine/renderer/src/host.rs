@@ -2480,9 +2480,9 @@ pub(crate) struct HostList {
     /// recorded since the list opened. Empty / state-only lists are skipped
     /// at `ExecuteCommandLists` (`Host::submit`).
     gpu_work: std::sync::atomic::AtomicU8,
-    /// What the last depth copy made equal when `gpu_work` is
-    /// GPU_TWIN_SYNCED. The list holds both sides for the recording.
-    synced_twin: Mutex<Option<TwinSync>>,
+    /// What depth/twin copies made equal on this list when `gpu_work` is
+    /// GPU_TWIN_SYNCED (tracks up to 8 concurrent pairs under `KOVAK_TWIN_VERSIONING`).
+    synced_twin: Mutex<TwinSyncTracker>,
     /// Title barriers can be replayed on a submission prelude when the
     /// list only records barriers and no depth-twin work or other commands.
     barrier_batches: Mutex<Vec<crate::barriers::Batch>>,
@@ -2868,6 +2868,7 @@ impl PlanePass {
 /// nothing of the title's after it, or has the title's state set again
 /// (`HostList::pass_state_left`).
 fn record_plane_pass(
+    range: [u32; 6],
     list: &ID3D12GraphicsCommandList,
     depth: &ID3D12Resource,
     plane: &ID3D12Resource,
@@ -2905,8 +2906,8 @@ fn record_plane_pass(
         );
     }
     let mut last_dims: (u32, u32) = (0, 0);
-    for slice in 0..slice_count {
-        for mip in 0..mip_count {
+    for slice in range[2]..range[2] + range[3] {
+        for mip in range[0]..range[0] + range[1] {
             let slot = pass.next.fetch_add(1, Ordering::Relaxed) % PLANE_VIEWS;
             let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
                 Format: DXGI_FORMAT(if steps { 57 } else { 41 }),
@@ -3061,6 +3062,13 @@ fn record_twin_copy(
             None,
         );
     }
+    let Some(range) = plane_range(sub, [mips, slices, 2]) else { return false };
+    let selected = |i: usize| {
+        let mip = i as u32 % mips;
+        let slice = i as u32 / mips;
+        (range[0]..range[0] + range[1]).contains(&mip)
+            && (range[2]..range[2] + range[3]).contains(&slice)
+    };
     let (first_from, first_to) = if colour { (planes, 0) } else { (0, planes) };
     let placed = |row: &D3D12_PLACED_SUBRESOURCE_FOOTPRINT| D3D12_TEXTURE_COPY_LOCATION {
         // SAFETY: as above.
@@ -3080,13 +3088,17 @@ fn record_twin_copy(
     unsafe {
         list.ResourceBarrier(&[transition(through, common, dest)]);
         for (i, row) in rows.iter().enumerate() {
-            let index = first_from + i as u32;
-            list.CopyTextureRegion(&placed(row), 0, 0, 0, &subresource(from, index), None);
+            if selected(i) {
+                let index = first_from + i as u32;
+                list.CopyTextureRegion(&placed(row), 0, 0, 0, &subresource(from, index), None);
+            }
         }
         list.ResourceBarrier(&[transition(through, dest, source)]);
         for (i, row) in rows.iter().enumerate() {
-            let index = first_to + i as u32;
-            list.CopyTextureRegion(&subresource(to, index), 0, 0, 0, &placed(row), None);
+            if selected(i) {
+                let index = first_to + i as u32;
+                list.CopyTextureRegion(&subresource(to, index), 0, 0, 0, &placed(row), None);
+            }
         }
         list.ResourceBarrier(&[transition(through, source, common)]);
     }
@@ -7616,7 +7628,7 @@ impl Host {
                 refresh_epoch: std::sync::atomic::AtomicU64::new(0),
                 indirect_epoch: std::sync::atomic::AtomicU64::new(0),
                 gpu_work: std::sync::atomic::AtomicU8::new(GPU_EMPTY),
-                synced_twin: Mutex::new(None),
+                synced_twin: Mutex::new(TwinSyncTracker::default()),
                 barrier_batches: Mutex::default(),
                 has_pending_barriers: std::sync::atomic::AtomicBool::new(false),
                 pending_barriers: Mutex::default(),
@@ -12213,7 +12225,7 @@ impl HostList {
         self.gpu_work.store(GPU_EMPTY, Ordering::Relaxed);
         let dirty = self.dirty.swap(0, Ordering::Relaxed);
         if dirty & DIRTY_SYNCED_TWIN != 0 {
-            *self.synced_twin.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            self.synced_twin.lock().unwrap_or_else(|e| e.into_inner()).clear();
         }
         if dirty & DIRTY_BARRIER_BATCHES != 0 {
             self.barrier_batches.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -12348,6 +12360,9 @@ impl HostList {
         let next = work_after_command(work, preserves_twin);
         if next != work {
             self.gpu_work.store(next, Ordering::Relaxed);
+            if work == GPU_TWIN_SYNCED && self.has_dirty(DIRTY_SYNCED_TWIN) {
+                self.synced_twin.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            }
         }
     }
 
@@ -12360,6 +12375,28 @@ impl HostList {
         if self.gpu_work.load(Ordering::Relaxed) == GPU_TWIN_SYNCED {
             self.gpu_work.store(GPU_COMMANDS, Ordering::Relaxed);
         }
+        if self.has_dirty(DIRTY_SYNCED_TWIN) {
+            self.synced_twin.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        }
+    }
+
+    /// Invalidates tracked depth/twin sync proofs touching `tex_raw` while
+    /// preserving synchronized proofs of unrelated depth/twin pairs (`KOVAK_TWIN_VERSIONING`).
+    pub(crate) fn invalidate_twin_for(&self, tex_raw: usize) {
+        if !self.has_dirty(DIRTY_SYNCED_TWIN) {
+            return;
+        }
+        let mut tracker = self.synced_twin.lock().unwrap_or_else(|e| e.into_inner());
+        tracker.invalidate_resource(tex_raw);
+        if tracker.is_empty() && self.gpu_work.load(Ordering::Relaxed) == GPU_TWIN_SYNCED {
+            self.gpu_work.store(GPU_COMMANDS, Ordering::Relaxed);
+        }
+    }
+
+    fn note_twin_write(&self, dest: usize) {
+        self.note_gpu_commands(|| {
+            self.synced_twin.lock().unwrap_or_else(|e| e.into_inner()).retain_after_write(dest, twin_versioning())
+        });
     }
 
     /// Tracks a title barrier call while the list can still be folded.
@@ -12408,7 +12445,14 @@ impl HostList {
     #[cfg_attr(feature = "diagnostics", track_caller)]
     pub(crate) fn uses(&self, resource: crate::object::This, copy: &std::sync::Arc<crate::resource::HostTexture>, wanted: u32) -> bool {
         let write = wanted & WRITE_STATES != 0;
-        self.note_gpu_commands(|| !write);
+        if write && twin_versioning() {
+            // Preserve synchronized depth/twin pairs of unrelated resources;
+            // only invalidate pairs that reference the written texture itself.
+            self.note_gpu_commands(|| true);
+            self.invalidate_twin_for(copy.texture.as_raw() as usize);
+        } else {
+            self.note_gpu_commands(|| !write);
+        }
         let legal = legal_for(copy.flags(), wanted);
         let copy_ptr = std::sync::Arc::as_ptr(copy) as usize;
         let cacheable = !cfg!(feature = "diagnostics") && copy.rest().is_none() && !crate::copyback::writes(legal);
@@ -12647,18 +12691,22 @@ impl HostList {
         const UNORDERED_ACCESS: u32 = 0x8;
         const COPY_DEST: u32 = 0x400;
         const COPY_SOURCE: u32 = 0x800;
-        if twin.through.is_some() && sub != crate::barriers::WHOLE {
-            #[cfg(feature = "diagnostics")]
-            crate::barriers::stats::add(crate::barriers::stats::TWINS_NOT, 1);
-            static SAID: std::sync::Once = std::sync::Once::new();
-            SAID.call_once(|| {
-                tracing::warn!(
-                    ?sub,
-                    "title barriers: one takes a range of a depth texture with a stencil plane into or out of \
-                     unordered access; the planes' twins are copied whole, and this one is not (said once; counted)"
-                );
-            });
-            return false;
+        if twin.through.is_some() {
+            static PARTIAL: OnceLock<bool> = OnceLock::new();
+            if sub != crate::barriers::WHOLE && !*PARTIAL.get_or_init(|| opt_flag("KOVAK_PLANE_RANGES")) {
+                return false;
+            }
+            let Some(range) = plane_range(sub, depth.shape()) else { return false };
+            if range[4] + range[5] == 1 {
+                if colour || twin.plane.is_none() { return false; }
+                self.note_twin_write(depth.texture.as_raw() as usize);
+                self.holds_twin(twin);
+                self.mark_dirty(DIRTY_NAMED);
+                self.named.lock().unwrap_or_else(|e| e.into_inner())
+                    .entry(std::sync::Arc::as_ptr(depth) as usize)
+                    .or_insert_with(|| Named::of(depth)).write = true;
+                return true;
+            }
         }
         let sync = TwinSync::for_copy(
             depth.texture.as_raw() as usize,
@@ -12667,13 +12715,30 @@ impl HostList {
             depth.shape(),
             twin.plane.is_some(),
         );
-        if let Some(sync) = sync
+        let mut known = sync;
+        let mut requested = sub;
+        if let Some(next) = sync
             && self.gpu_work.load(Ordering::Relaxed) == GPU_TWIN_SYNCED
-            && self.synced_twin.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|old| old.covers(sync))
         {
-            return false;
+            static TRIM: OnceLock<bool> = OnceLock::new();
+            let allow_strip = twin.through.is_none()
+                && depth.shape()[2] == 1
+                && *TRIM.get_or_init(|| opt_flag("KOVAK_TWIN_STRIPS"));
+            let tracker = self.synced_twin.lock().unwrap_or_else(|e| e.into_inner());
+            if tracker.covers(next) {
+                return false;
+            }
+            if allow_strip
+                && let Some((union, strip)) = tracker.extend(next)
+            {
+                known = Some(union);
+                requested = strip;
+            }
         }
-        self.note_gpu_work();
+        // Invalidate only proofs that mention the destination. This also
+        // handles an untrackable copy or a pair sharing one resource.
+        let dest = if colour { &twin.colour.texture } else { &depth.texture };
+        self.note_twin_write(dest.as_raw() as usize);
         self.holds_twin(twin);
         if !colour {
             self.mark_dirty(DIRTY_NAMED);
@@ -12682,16 +12747,19 @@ impl HostList {
         }
         crate::cardzones::own(self, "layer: depth textures and their twins");
         self.own_use(&twin.colour, if colour { COPY_DEST } else { COPY_SOURCE });
-        let sub = if sync.is_some_and(|range| range.is_whole(depth.shape())) {
+        let sub = if requested == sub && sync.is_some_and(|range| range.is_whole(depth.shape())) {
             crate::barriers::WHOLE
         } else {
-            sub
+            requested
         };
         let copied = record_twin_copy(&self.list, depth, twin, sub, colour);
         self.own_use(&twin.colour, UNORDERED_ACCESS);
-        if copied && sync.is_some() {
+        if copied
+            && let Some(entry) = known
+        {
             self.mark_dirty(DIRTY_SYNCED_TWIN);
-            *self.synced_twin.lock().unwrap_or_else(|e| e.into_inner()) = sync;
+            let mut tracker = self.synced_twin.lock().unwrap_or_else(|e| e.into_inner());
+            tracker.record(entry);
             self.gpu_work.store(GPU_TWIN_SYNCED, Ordering::Relaxed);
         }
         true
@@ -12734,11 +12802,24 @@ impl HostList {
         #[cfg(feature = "diagnostics")]
         crate::barriers::stats::add(crate::barriers::stats::TWINS_OUT, 1);
         let Some(plane) = &twin.plane else { return };
+        let Some(range) = plane_range(sub, depth.shape()) else { return };
+        if range[4] != 0 { return; }
+        if self.compute {
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            ONCE.call_once(|| {
+                tracing::warn!("depth twin plane pass skipped on a compute command list (said once)");
+            });
+            return;
+        }
         crate::query::outside(self, || {
-            let [write, back] = crate::barriers::depth_written(depth);
+            let [mut write, mut back] = crate::barriers::depth_written(depth);
+            if sub != crate::barriers::WHOLE {
+                write.sub = range;
+                back.sub = range;
+            }
             crate::barriers::record_textures(&self.list, &[write]);
             self.own_use(plane, PIXEL_SHADER_RESOURCE);
-            record_plane_pass(&self.list, &depth.texture, &plane.texture);
+            record_plane_pass(range, &self.list, &depth.texture, &plane.texture);
             self.own_use(plane, UNORDERED_ACCESS);
             crate::barriers::record_textures(&self.list, &[back]);
         });
@@ -17632,9 +17713,137 @@ impl TwinSync {
             && next.slices[1] <= self.slices[1]
     }
 
+    // A copy makes both sides equal, independent of its direction.
+    // Grow that proof only by a single adjacent or overlapping strip.
+    // A hole, an L shape or two uncovered ends requires the original copy.
+    fn extend(self, next: Self) -> Option<(Self, [u32; 6])> {
+        if self.depth != next.depth || self.colour != next.colour {
+            return None;
+        }
+        let mut union = self;
+        let mut strip = next;
+        let (old, new, span, needed) = if self.mips == next.mips {
+            (self.slices, next.slices, &mut union.slices, &mut strip.slices)
+        } else if self.slices == next.slices {
+            (self.mips, next.mips, &mut union.mips, &mut strip.mips)
+        } else {
+            return None;
+        };
+        if old[0] <= new[0] && new[0] <= old[1] && old[1] < new[1] {
+            span[1] = new[1];
+            needed[0] = old[1];
+        } else if new[0] < old[0] && old[0] <= new[1] && new[1] <= old[1] {
+            span[0] = new[0];
+            needed[1] = old[0];
+        } else {
+            return None;
+        }
+        let [m, end_m] = strip.mips;
+        let [s, end_s] = strip.slices;
+        Some((union, [m, end_m - m, s, end_s - s, 0, 1]))
+    }
+
     fn is_whole(self, [mips, slices, planes]: [u32; 3]) -> bool {
         planes == 1 && self.mips == [0, mips] && self.slices == [0, slices]
     }
+}
+
+/// Default-on runtime optimization flag (mirrors Whiskey's `optimization`).
+fn opt_flag(name: &str) -> bool {
+    std::env::var(name).map_or(true, |v| {
+        !matches!(v.trim().to_ascii_lowercase().as_str(), "off" | "0" | "false")
+    })
+}
+
+/// `KOVAK_TWIN_VERSIONING` (default on): multi-pair depth/twin sync tracking
+/// and per-resource invalidation so unrelated writes and buffer-only compute
+/// dispatches do not force redundant 4K depth/twin copies.
+pub(crate) fn twin_versioning() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| opt_flag("KOVAK_TWIN_VERSIONING"))
+}
+
+/// Tracks up to 8 simultaneously synchronized `(depth, colour)` pairs on a
+/// single command list (`KOVAK_TWIN_VERSIONING`).
+#[derive(Default, Debug, Clone)]
+struct TwinSyncTracker {
+    entries: Vec<TwinSync>,
+}
+
+impl TwinSyncTracker {
+    const CAP: usize = 8;
+
+    fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    fn covers(&self, next: TwinSync) -> bool {
+        self.entries.iter().any(|e| e.covers(next))
+    }
+
+    fn extend(&self, next: TwinSync) -> Option<(TwinSync, [u32; 6])> {
+        self.entries.iter().find_map(|e| e.extend(next))
+    }
+
+    fn record(&mut self, entry: TwinSync) {
+        if let Some(slot) = self
+            .entries
+            .iter_mut()
+            .find(|e| e.depth == entry.depth && e.colour == entry.colour)
+        {
+            *slot = entry;
+            return;
+        }
+        if self.entries.len() >= Self::CAP {
+            self.entries.remove(0);
+        }
+        self.entries.push(entry);
+    }
+
+    /// Called only while synchronized. The caller clears the tracker when
+    /// this returns false, just as it does for an arbitrary GPU command.
+    fn retain_after_write(&mut self, dest: usize, versioned: bool) -> bool {
+        if !versioned {
+            return false;
+        }
+        self.invalidate_resource(dest);
+        !self.is_empty()
+    }
+
+    fn invalidate_resource(&mut self, raw: usize) {
+        self.entries.retain(|e| e.depth != raw && e.colour != raw);
+    }
+}
+
+fn plane_range(sub: [u32; 6], [mips, slices, planes]: [u32; 3]) -> Option<[u32; 6]> {
+    let stride = mips.checked_mul(slices)?;
+    if stride == 0 || planes == 0 {
+        return None;
+    }
+    if sub == crate::barriers::WHOLE {
+        return Some([0, mips, 0, slices, 0, planes]);
+    }
+    if sub[1] == 0 {
+        let index = sub[0];
+        return (index / stride < planes).then_some([
+            index % mips,
+            1,
+            index % stride / mips,
+            1,
+            index / stride,
+            1,
+        ]);
+    }
+    for (range, end) in sub.chunks_exact(2).zip([mips, slices, planes]) {
+        if range[1] == 0 || range[0].checked_add(range[1])? > end {
+            return None;
+        }
+    }
+    Some(sub)
 }
 
 fn queue_barriers<T>(work: &mut Vec<PreludeWork<T>>, batches: Vec<crate::barriers::Batch>) {

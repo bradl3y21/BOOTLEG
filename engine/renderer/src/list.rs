@@ -2947,14 +2947,9 @@ static NEWER_THIN_FUNCTIONS: Table<160> = Table(thin::table(true));
 
 mod thin;
 
-/// Configured Windows priority of the list translators, without starting them
-/// (the level `KOVAK_THIN_PRIORITY` asks: `normal` is 0, else above normal 1).
+/// Configured Windows priority of the list translators, without starting them.
 pub fn translator_priority() -> i32 {
-    let normal = matches!(
-        std::env::var("KOVAK_THIN_PRIORITY").ok().as_deref().map(str::trim),
-        Some("0" | "normal" | "off" | "NORMAL" | "OFF")
-    );
-    if normal { 0 } else { 1 }
+    thin::priority()
 }
 
 /// Whether list calls are written down and translated by threads of ours
