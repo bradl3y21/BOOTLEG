@@ -112,6 +112,10 @@ const CARD_KINDS: [Kind; 2] = [Kind::Card, Kind::CardTilesFixed];
 /// heap empty sooner, and the spare kept empty is half as large.
 /// (LarpCity PR #5691.)
 const SMALL_CARD_HEAP: u64 = 64 << 20;
+/// BOOTLEG: tight-VRAM card buffer heaps. 32 MiB still fits the largest
+/// placed piece (MOST) exactly, while cutting stranded free tail from partial
+/// 64 MiB heaps; the tight-budget card heap counters showed ~430 MB free.
+const TIGHT_CARD_HEAP: u64 = 32 << 20;
 const SMALL_CARD: u64 = 16 << 30;
 
 /// The heap size for a card of `dedicated` bytes of its own memory (0:
@@ -126,7 +130,7 @@ fn heap_size_for(dedicated: u64) -> u64 {
 /// 64 MiB heaps halve that slack and empty sooner under pressure.
 fn card_heap_size_for(budget: Option<u64>, dedicated: u64) -> u64 {
     if budget.is_some_and(|b| b != 0 && b <= 17 << 30) {
-        SMALL_CARD_HEAP
+        TIGHT_CARD_HEAP
     } else {
         heap_size_for(dedicated)
     }
@@ -1115,10 +1119,11 @@ mod tests {
         assert_eq!(heap_size_for(0), HEAP);
         // A tight live graphics budget also selects 64 MiB heaps even when
         // the adapter reports more dedicated memory.
-        assert_eq!(card_heap_size_for(Some(14500 << 20), 24 << 30), SMALL_CARD_HEAP);
+        assert_eq!(card_heap_size_for(Some(14500 << 20), 24 << 30), TIGHT_CARD_HEAP);
         assert_eq!(card_heap_size_for(Some(20 << 30), 12 << 30), SMALL_CARD_HEAP);
         assert_eq!(card_heap_size_for(Some(24 << 30), 24 << 30), HEAP);
         assert_eq!(card_heap_size_for(None, 6 << 30), SMALL_CARD_HEAP);
+        assert!(TIGHT_CARD_HEAP >= MOST && TIGHT_CARD_HEAP.is_multiple_of(STEP));
         assert!(SMALL_CARD_HEAP >= 2 * MOST);
         assert_eq!(SMALL_CARD_HEAP % STEP, 0);
     }

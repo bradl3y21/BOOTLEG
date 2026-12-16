@@ -112,11 +112,13 @@ fn select_block_size(override_mb: Option<&str>, figures: Option<crate::cardmem::
         Some(f) if f.budget < 10 << 30 || f.target().saturating_sub(f.used) < 4 << 30 => {
             BLOCK_COMPACT
         }
-        // BOOTLEG: keep 64 MiB blocks on 12-16 GiB budgets. 128 MiB blocks
-        // leave up to ~120 MiB stranded per pool and made compaction reclaim
-        // coarser chunks; 16 GiB-class cards with ultra profiles are tight.
+        // BOOTLEG: 16 GiB-class cards with ultra profiles are tight. Use
+        // 32 MiB blocks there (same as the compact pool) instead of 128 MiB
+        // streaming blocks, cutting stranded block tails and compaction
+        // granularity; only large 24 GiB+ budgets keep 128 MiB blocks.
         Some(f) if f.budget > 16 << 30 => BLOCK_STREAMING,
-        _ => BLOCK,
+        Some(_) => BLOCK_COMPACT,
+        None => BLOCK,
     }
 }
 
@@ -504,12 +506,16 @@ mod tests {
         assert_eq!(select_block_size(None, None), BLOCK);
         assert_eq!(select_block_size(None, card(7 * GIB, GIB)), BLOCK_COMPACT);
         assert_eq!(select_block_size(None, card(10 * GIB - 1, 0)), BLOCK_COMPACT);
-        assert_eq!(select_block_size(None, card(10 * GIB, 0)), BLOCK);
-        assert_eq!(select_block_size(None, card(12 * GIB, 0)), BLOCK);
-        assert_eq!(select_block_size(None, card(12 * GIB + 1, 0)), BLOCK);
-        assert_eq!(select_block_size(None, card(16 * GIB, 0)), BLOCK);
+        assert_eq!(select_block_size(None, card(10 * GIB, 0)), BLOCK_COMPACT);
+        assert_eq!(select_block_size(None, card(12 * GIB, 0)), BLOCK_COMPACT);
+        assert_eq!(select_block_size(None, card(12 * GIB + 1, 0)), BLOCK_COMPACT);
+        assert_eq!(select_block_size(None, card(16 * GIB, 0)), BLOCK_COMPACT);
         assert_eq!(select_block_size(None, card(16 * GIB + 1, 0)), BLOCK_STREAMING);
-        for (budget, expected) in [(11 * GIB, BLOCK), (16 * GIB, BLOCK), (24 * GIB, BLOCK_STREAMING)] {
+        for (budget, expected) in [
+            (11 * GIB, BLOCK_COMPACT),
+            (16 * GIB, BLOCK_COMPACT),
+            (24 * GIB, BLOCK_STREAMING),
+        ] {
             let used = card(budget, 0).unwrap().target() - 4 * GIB;
             assert_eq!(select_block_size(None, card(budget, used)), expected);
             assert_eq!(select_block_size(None, card(budget, used + 1)), BLOCK_COMPACT);
@@ -527,10 +533,10 @@ mod tests {
             used: 1295 << 20,
         };
         let block = select_block_size(None, Some(launch));
-        assert_eq!(block, BLOCK);
+        assert_eq!(block, BLOCK_COMPACT);
         assert!(compaction_wanted(1408 << 20, 1033 << 20, block, true));
-        // BOOTLEG's tight-budget blocks are 64 MiB, so the three-block gate
-        // is 192 MiB; the old 128 MiB streaming block stayed just below 384.
+        // BOOTLEG's tight-budget blocks are 32 MiB, so the three-block gate
+        // is 96 MiB; the old 128 MiB streaming block stayed just below 384.
         assert!(!compaction_wanted(1408 << 20, 1033 << 20, BLOCK_STREAMING, true));
     }
 
