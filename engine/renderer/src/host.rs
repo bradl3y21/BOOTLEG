@@ -3057,7 +3057,7 @@ fn record_twin_copy(
             SubresourceIndex: index,
         },
     };
-    let Some(through) = through else {
+    let Some(through_buf) = through else {
         // SAFETY: an open list and two live textures of one shape.
         unsafe {
             if whole {
@@ -3075,6 +3075,7 @@ fn record_twin_copy(
         }
         return true;
     };
+    let through = through_buf.as_ref();
     // A stencil plane and its twin: each mip and slice of the plane goes
     // into the buffer, laid out as the host lays the plane out for copies,
     // and from the buffer into the other texture, whole subresources both
