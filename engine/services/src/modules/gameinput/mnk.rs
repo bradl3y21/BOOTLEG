@@ -2594,7 +2594,9 @@ fn pad_cursor_hidden(was_hidden: bool, pad: bool, keyboard: bool, free: bool) ->
 /// Refresh a stationary cursor on its owning window thread when the device changes.
 pub(super) fn update_pad_cursor(pad: bool, keyboard: bool) {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    if !*ENABLED.get_or_init(|| std::env::var("KOVAK_HIDE_PAD_CURSOR").is_ok_and(|s| flag(&s) == Some(true))) {
+    if !*ENABLED.get_or_init(|| {
+        std::env::var("KOVAK_HIDE_PAD_CURSOR").map_or(true, |s| flag(&s) != Some(false))
+    }) {
         return;
     }
     // A held stick must not take the pointer back immediately after mouse movement.

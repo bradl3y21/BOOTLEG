@@ -1902,19 +1902,31 @@ pub(crate) fn host() -> Option<&'static Host> {
 }
 
 fn host_for(usage: HostUse) -> Option<&'static Host> {
-    HOST.get_or_init(|| match create(usage) {
-        Ok(host) => {
-            if usage == HostUse::Gameplay {
-                sample_shadow_ram(false);
+    let host = HOST
+        .get_or_init(|| match create(usage) {
+            Ok(host) => {
+                if usage == HostUse::Gameplay {
+                    sample_shadow_ram(false);
+                }
+                Some(host)
             }
-            Some(host)
+            Err(e) => {
+                tracing::error!(error = %e, "host device: no D3D12 device; command lists will not run");
+                None
+            }
+        })
+        .as_ref();
+    if usage == HostUse::Gameplay && host.is_some() {
+        // Pool query chunks and the detile scratch arena before gameplay starts.
+        // The guard is swapped before allocating so host() called by the warmup
+        // itself returns the live device without re-entering this block.
+        static PREWARMED: AtomicBool = AtomicBool::new(false);
+        if !PREWARMED.swap(true, Ordering::AcqRel) {
+            crate::query::prewarm(8);
+            crate::detile_gpu::prewarm();
         }
-        Err(e) => {
-            tracing::error!(error = %e, "host device: no D3D12 device; command lists will not run");
-            None
-        }
-    })
-    .as_ref()
+    }
+    host
 }
 
 // Reject WARP even when a driver reports it without the software flag.
