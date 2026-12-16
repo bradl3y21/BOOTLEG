@@ -108,6 +108,25 @@ svg {
   display: block;
 }
 
+.ascii-icon {
+  display: inline-block;
+  flex: none;
+  font: 600 11px/1 var(--font-mono);
+  letter-spacing: -.03em;
+  white-space: nowrap;
+  color: currentColor;
+}
+
+.btn.icon-only .ascii-icon,
+.link-btn .ascii-icon,
+.fact-item .ascii-icon {
+  font-size: 12px;
+}
+
+.win-btn .ascii-icon {
+  font-size: 12px;
+}
+
 h1,
 h2,
 h3,
@@ -304,6 +323,10 @@ html[dir="rtl"] .console-empty {
 .btn.icon-only svg {
   width: 14px;
   height: 14px;
+}
+
+.btn.icon-only .ascii-icon {
+  font-size: 11px;
 }
 
 .input,

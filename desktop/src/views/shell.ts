@@ -1,4 +1,4 @@
-import { icons } from '../components/icons'
+import { brandAscii, icons } from '../components/icons'
 import { t } from '../i18n'
 import type { Tab } from '../types'
 import { esc } from '../components/controls'
@@ -20,7 +20,7 @@ export function renderAppShell(activeTab: Tab, version: string): string {
     <div class="app-frame" id="app-frame">
       <div class="titlebar" data-tauri-drag-region>
         <span class="window-identity" data-tauri-drag-region>
-          <img class="brand-wordmark" src="/bootleg-wordmark.png" alt="BOOTLEG" width="2172" height="724" draggable="false">
+          <pre class="brand-ascii" role="img" aria-label="BOOTLEG">${brandAscii}</pre>
         </span>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">
           <button type="button" class="win-btn" data-action="win-min" title="${tx('Minimize')}" aria-label="${tx('Minimize window')}">${icons.winMin}</button>

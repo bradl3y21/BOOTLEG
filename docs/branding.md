@@ -1,10 +1,19 @@
 # BOOTLEG branding
 
-BOOTLEG uses a bold italic silver-white wordmark with a lime sweep, paired with a rounded charcoal square mark carrying a silver-white **B** and lime orbit.
+BOOTLEG follows Portside's text-first look: the launcher title bar uses a monospace ASCII-art wordmark and the UI icon set is bracketed ASCII glyphs instead of SVG line art. The square charcoal/lime **B** badge remains for the taskbar, browser favicon and Windows installer.
+
+The title-bar wordmark (`desktop/src/components/icons.ts`, `brandAscii`):
+
+```text
+####  ###   ###  ##### #     #####  ####
+#   # #   # #   #   #   #     #     #   #
+####  #   # #   #   #   #     ####  #   #
+#   # #   # #   #   #   #     #     #   #
+####   ###   ###    #   ##### #####  ####
+```
 
 ## Assets
 
-- [Wordmark](../desktop/public/bootleg-wordmark.png): the full BOOTLEG wordmark. Used by the launcher title bar.
 - [Square mark](../desktop/public/bootleg-mark.png): the charcoal badge and **B** mark. Used for the browser favicon and as the source for app icons.
 - [Windows icon](../desktop/src-tauri/icons/icon.ico): the square mark exported at 16, 20, 24, 32, 48, 64, 128, and 256 pixels. The launcher and Windows installer both use this icon.
 
