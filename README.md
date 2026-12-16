@@ -74,7 +74,7 @@
 
 **96% VODKA by volume**
 
-Private, independently developed fork of [VODKA](https://github.com/skuza-oss/vodka) (GPL-3.0-or-later). BOOTLEG has its own fixes, performance work and features, and does not depend on VODKA or Project Kovak releases. Useful upstream VODKA changes may still be pulled selectively while VODKA remains available. Supply your own game files; the project does not include game assets, saves, or proprietary SDK binaries. The original `kovak` / `KOVAK_*` binary and environment names are kept internally so existing saves, settings and launch scripts continue to work.
+Independently developed fork of [VODKA](https://github.com/skuza-oss/vodka) (GPL-3.0-or-later). BOOTLEG has its own fixes, performance work and features, and does not depend on VODKA or Project Kovak releases. Useful upstream VODKA changes may still be pulled selectively while VODKA remains available. Supply your own game files; the project does not include game assets, saves, or proprietary SDK binaries. The original `kovak` / `KOVAK_*` binary and environment names are kept internally so existing saves, settings and launch scripts continue to work.
 ## Requirements
 
 - Windows 10 or 11 x64 and an x86-64-v3 CPU with AVX2.
