@@ -57,7 +57,7 @@ impl Pair {
 fn cache_identity_matches_the_reference() {
     // Both decoders include the same files. Catch accidental edits to either.
     assert_eq!(
-        IDENTITY.map(fnv),
+        [fnv_source(IDENTITY[0]), fnv(IDENTITY[1])],
         [0x8a76_a2c6_6aab_6db1, 0x4808_7033_15ea_e4f0]
     );
     assert_eq!(IDENTITY, reference::IDENTITY);
@@ -403,4 +403,11 @@ fn fnv(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
         (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     })
+}
+
+/// FNV of the frozen source with LF line endings, so a Windows checkout's
+/// CRLF matches the pinned source blob hash.
+fn fnv_source(bytes: &[u8]) -> u64 {
+    let normalized: Vec<u8> = bytes.iter().copied().filter(|&b| b != b'\r').collect();
+    fnv(&normalized)
 }
