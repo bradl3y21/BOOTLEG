@@ -120,9 +120,8 @@ impl Default for Bindings {
             ("MoveDown", &["S"][..]),
             ("MoveLeft", &["A"][..]),
             ("MoveRight", &["D"][..]),
-            // Default is empty because A = Shift, Enter maps Shift directly to
-            // Run/Sprint on GTA VI's Classic scheme without crouching.
-            ("Sprint", &[][..]),
+            // Shared with A: holding Shift while moving taps A for a full sprint.
+            ("Sprint", &["Shift"][..]),
             ("RT", &["Mouse1"][..]),
             ("LT", &["Mouse2"][..]),
             ("A", &["Shift", "Enter"][..]),
@@ -745,7 +744,7 @@ mod tests {
         assert!(text.contains("VehicleAutoCenter = auto"));
         assert!(text.contains("NativeActions = 1"));
         assert!(text.contains("WheelWeaponSwitch = 1"));
-        assert!(text.contains("Sprint = none"));
+        assert!(text.contains("Sprint = Shift"));
         assert!(text.contains("A = Shift, Enter"));
         assert!(text.contains("Enabled = 1"));
         let parsed = parse(&text).expect("default ini should parse cleanly");

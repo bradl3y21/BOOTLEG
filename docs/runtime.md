@@ -24,7 +24,7 @@ With multiple controllers connected, Auto checks for duplicate input from remapp
 
 If a PlayStation controller does not respond, install **SDL3** under **Runtimes** and choose **SDL** under **Settings → Controls → DualSense Controller → PlayStation input**. Restart the game. **Native** gives the controller priority and pauses other controllers while it reports input. **Auto** respects your existing environment overrides. Switching input modes keeps your saved trigger and vibration preferences.
 
-If the mouse pointer stays visible while you use a controller, try setting `BOOTLEG_HIDE_PAD_CURSOR=1`. You can also edit `bindings.ini` during play. The game reloads saved changes automatically.
+The pointer hides automatically after controller input when **Auto-hide mouse cursor** (`hide_pad_cursor`) is on (the default); mouse or keyboard input brings it back, and F10 keeps it visible. Set `BOOTLEG_HIDE_PAD_CURSOR=0` or turn the setting off to disable it. You can also edit `bindings.ini` during play; the game reloads saved changes automatically.
 
 ### GUI launcher
 
@@ -79,7 +79,7 @@ For Series S DLAA, select an output resolution up to 2560×1440, then choose DLS
 
 On either profile, DLSS at 1920×1080 uses 1920×1080 for DLAA, 1280×720 for Quality and 960×544 for Performance. Scaled modes round to whole 16-pixel tiles to keep reflection buffers aligned. The launcher shows the expected input size beside each mode. Press F9 to see the game’s actual render and output sizes. The separate DLSS model preset changes how DLSS processes the image.
 
-Choose **Performance overlay size** in **Graphics** or **F10 → Picture** to resize the F9 panel from 75% to 200%. The panel shrinks to fit smaller windows. The default is 100%. An explicit `BOOTLEG_PANEL_SCALE` value such as `125%` overrides the saved size.
+Choose **Performance overlay size** in **Graphics** or **F10 -> Picture** to resize the F9 panel from 75% to 200%. The panel shrinks to fit smaller windows. The default is 100%. **Performance overlay corner** (`panel_corner` / `BOOTLEG_PANEL_CORNER`) moves it between `top-left` (default), `top-right`, `bottom-left` and `bottom-right`. An explicit `BOOTLEG_PANEL_SCALE` value such as `125%` overrides the saved size.
 
 **XeSS frame generation** — Install **Intel XeSS** under **Runtimes**, set **Frame generation** to **2x**, then select **XeSS** as the **Frame generator** on NVIDIA or AMD. Restart the game. You can keep DLSS as your upscaler. This selects Intel’s swap chain and skips MFG Unlocker. It does not load a separate XeSS engine from an external SM86 pack.
 
@@ -109,7 +109,11 @@ Turn on **Ultrawide** in the launcher's Graphics page (or set `BOOTLEG_ULTRAWIDE
 
 BOOTLEG ships with native 1:1 raw mouse aiming, context-aware per-seat driving/boat/aircraft controls, surgical native RAGE actions (`H` headlights, `G` quick throw/detonate, `X` swap camera shoulder, `Ctrl` underwater dive, `RMB` drive-by aim without braking, scroll-wheel weapon switching, 0 ms minigame right-stick detection), PC keyboard key-cap / PlayStation button prompts, and a live in-game **`F10 → Controls`** editor (see [source credits](../CREDITS.md)).
 
-Keep your current controller scheme. With the default keyboard bindings, use **Shift** to run, **Space** to jump or use the handbrake, **Ctrl** to crouch or lean, **N** for the horn, and **Enter** to confirm menus. For automatic repeated taps, assign **Shift** to **Auto-Sprint Key** and choose **Tap A** under **Sprint Mode**. To mute controller feedback, set **Vibration & Haptics Strength** to **0** in the game's controller settings.
+Keep your current controller scheme. With the default keyboard bindings, hold **Shift** while moving to sprint, **Space** to jump or use the handbrake, **Ctrl** to crouch or lean, **N** for the horn, and **Enter** to confirm menus. Older `bindings.ini` files keep **Auto-Sprint** unbound; assign **Shift** to it and choose **Tap A** under **Sprint Mode** to sprint the same way. Mission cameras that ignore 1:1 mouse look, such as turrets and gunner seats, receive the mouse as the right stick. To mute controller feedback, set **Vibration & Haptics Strength** to **0** in the game's controller settings.
+
+**Loadout shortcuts** - In **F10 -> Controls**, **Loadout Select** defaults to Space. Set **Loadout Heal** to R to use Zombix with Tab + R. Keep Space on Xbox X for jump and R on Xbox B for reload. **Loadout Adrenaline** can override the regular Xbox Y binding in the wheel, and **Menu Back** adds a back key in the loadout and detected game menus. These overrides are optional.
+
+**Scope precision** - Set `BOOTLEG_SCOPE_PRECISION=1` before launch to scale mouse look by the scoped camera field of view, making fine aiming through optical scopes easier without double-scaling when the title already reduces its look scale. It is opt-in and takes effect at the next start.
 
 **Partial trigger pressure** — For a minigame that needs a steady trigger, hold **U** for LT or **O** for RT. Each starts at 50%. For a single-trigger prompt, a vehicle interaction, or a minigame that doesn't detect these keys, hold **Alt** as well (the default **RightStickMouse** modifier).
 

@@ -141,6 +141,10 @@ test('PlayStation input uses one localized select and preserves effects while SD
   }
 })
 
+test('Graphics keeps the F9 size switch before its corner selector', () => {
+  assert.equal(graphicsTabFields[graphicsTabFields.indexOf('panel_scale') + 1], 'panel_corner')
+})
+
 test('Graphics groups the F9 size with its switch and translates both the label and hint', async () => {
   assert.equal(graphicsTabFields.filter(key => key === 'panel_scale').length, 1)
   assert.equal(graphicsTabFields[graphicsTabFields.indexOf('perfOverlay') + 1], 'panel_scale')

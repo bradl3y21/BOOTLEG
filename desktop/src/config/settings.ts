@@ -406,7 +406,7 @@ export const keybindGroups: KeybindGroupMeta[] = [
       { key: 'MoveDown', label: 'Move Backward / Brake', pad: 'LS Down', description: 'Walk backward or brake/reverse vehicles.' },
       { key: 'MoveLeft', label: 'Move Left / Steer Left', pad: 'LS Left', description: 'Strafe or steer left.' },
       { key: 'MoveRight', label: 'Move Right / Steer Right', pad: 'LS Right', description: 'Strafe or steer right.' },
-      { key: 'Sprint', label: 'Auto-Sprint Key (Optional)', pad: 'Sprint', description: 'Extra key for automatic sprinting.' },
+      { key: 'Sprint', label: 'Auto-Sprint', pad: 'Sprint', description: 'Hold while moving to sprint. Shares Shift with A, which still confirms and runs on its own.' },
     ],
   },
   {
@@ -468,7 +468,9 @@ export const graphicsTabFields: string[] = [
   'first_person_fov',
   'perfOverlay',
   'panel_scale',
+  'panel_corner',
   'perf_alerts',
+  'hide_pad_cursor',
   'hidePipelineBanner',
 ]
 
@@ -557,6 +559,8 @@ export const friendlyDescriptions: Record<string, string> = {
   crowd_density: 'Fewer pedestrians can improve FPS in busy areas.',
   traffic_density: 'Fewer vehicles can improve FPS in busy areas.',
   panel_scale: 'Size of the F9 performance overlay. Smaller covers less of the HUD.',
+  panel_corner: 'Corner of the screen the F9 performance overlay sits in.',
+  hide_pad_cursor: 'Hides the pointer while you use a controller; mouse or keyboard input brings it back.',
   gamma: 'Adjusts brightness in shadows and midtones.',
   scaling_mode: 'Sets the render resolution when upscaling is off.',
   taa: 'Smooths jagged edges over several frames.',

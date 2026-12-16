@@ -181,6 +181,20 @@ pub fn panel_scale() -> u32 {
     PANEL_PERCENT.load(Ordering::Relaxed)
 }
 
+/// Which corner the F9 panel sits in: 0 top-left (default), 1 top-right,
+/// 2 bottom-left, 3 bottom-right.
+static PANEL_CORNER: AtomicU32 = AtomicU32::new(0);
+
+/// Move the F9 panel to another corner on the next present.
+pub fn ask_panel_corner(position: u32) {
+    PANEL_CORNER.store(position.min(3), Ordering::Relaxed);
+}
+
+/// The requested F9 corner.
+pub fn panel_corner() -> u32 {
+    PANEL_CORNER.load(Ordering::Relaxed)
+}
+
 /// Shows `panel` in the middle of the top from the next present on, in
 /// place of the one shown there.
 pub(crate) fn show_at_top(panel: Panel) {
@@ -863,6 +877,8 @@ mod copy {
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
     struct Room {
         reserve_alert: bool,
+        corner_left: u32,
+        corner_top: u32,
         corner_right: u32,
         corner_bottom: u32,
         top_bottom: u32,
@@ -1020,18 +1036,47 @@ mod copy {
     /// not fit there.
     fn place_alert(width: u32, height: u32, room: Room, spot: Spot, w: u32, h: u32, pad: u32) -> Option<(u32, u32)> {
         let mut y = if room.top_bottom > 0 { room.top_bottom + pad / 2 } else { pad };
-        let mut left = pad;
-        let right = width.checked_sub(pad)?;
-        if room.corner_bottom > y {
+        let full_left = pad;
+        let full_right = width.checked_sub(pad)?;
+        let center = |left: u32, right: u32| -> Option<u32> {
+            let span = right.checked_sub(left)?;
+            (w <= span).then(|| left + (span - w) / 2)
+        };
+        let has_corner = room.corner_right > room.corner_left && room.corner_bottom > room.corner_top;
+        let overlaps = |x: u32, y: u32| {
+            has_corner
+                && x < room.corner_right
+                && x + w > room.corner_left
+                && y < room.corner_bottom
+                && y + h > room.corner_top
+        };
+        let mut x = center(full_left, full_right)?;
+        if overlaps(x, y) {
             match spot {
-                Spot::Beside => left = room.corner_right + pad,
-                Spot::Under => y = room.corner_bottom + pad / 2,
+                Spot::Beside => {
+                    let (left, right) = if room.corner_left + room.corner_right <= width {
+                        (room.corner_right + pad, full_right)
+                    } else {
+                        (full_left, room.corner_left.saturating_sub(pad))
+                    };
+                    x = center(left, right)?;
+                    if overlaps(x, y) {
+                        return None;
+                    }
+                }
+                Spot::Under => {
+                    y = room.corner_bottom + pad / 2;
+                    x = center(full_left, full_right)?;
+                    if overlaps(x, y) {
+                        return None;
+                    }
+                }
             }
         }
-        if left + w > right || y + h + pad / 2 > height {
+        if y + h + pad / 2 > height {
             return None;
         }
-        Some((((width - w) / 2).clamp(left, right - w), y))
+        Some((x, y))
     }
 
     /// The first of [`SPOTS`] where the advisor's panel fits, and its place.
@@ -1109,7 +1154,12 @@ mod copy {
                 continue;
             };
             match place {
-                Place::Corner => (room.corner_right, room.corner_bottom) = (x + w, y + h),
+                Place::Corner => {
+                    room.corner_left = x;
+                    room.corner_top = y;
+                    room.corner_right = x + w;
+                    room.corner_bottom = y + h;
+                }
                 Place::Top => room.top_bottom = y + h,
                 Place::Middle | Place::Alert => {}
             }
@@ -1128,10 +1178,9 @@ mod copy {
         place: Place,
         room: Room,
     ) -> Option<(ID3D12Resource, [u32; 4])> {
-        let Output { width, height, .. } = output;
         if place == Place::Corner && perf::off_present() {
             let ready = perf::drawn(output)?;
-            return record_prepared(list, back, width, height, place, room, &ready);
+            return record_prepared(list, back, output, place, room, &ready);
         }
         let mut drawn = DRAWN[place as usize].lock().unwrap_or_else(|e| e.into_inner());
         let d = fit_panel(&mut drawn, place, output, room, |number| changed_panel(place, number))?;
@@ -1144,7 +1193,7 @@ mod copy {
             let inset = if place == Place::Middle { 0 } else { look.px(CORNER_INSET) };
             d.panel = Some(prepare(host, &picture, output, texel, inset)?);
         }
-        record_prepared(list, back, width, height, place, room, d.panel.as_ref()?)
+        record_prepared(list, back, output, place, room, d.panel.as_ref()?)
     }
 
     /// Cache the generation even when it cannot fit. Changing output or
@@ -1191,12 +1240,12 @@ mod copy {
     fn record_prepared(
         list: &ID3D12GraphicsCommandList,
         back: &ID3D12Resource,
-        width: u32,
-        height: u32,
+        output: Output,
         place: Place,
         room: Room,
         panel: &Prepared,
     ) -> Option<(ID3D12Resource, [u32; 4])> {
+        let Output { width, height, .. } = output;
         let Prepared { buffer, footprint, inset } = panel;
         let inset = *inset;
         let f = footprint.Footprint;
@@ -1205,7 +1254,12 @@ mod copy {
         }
         let (x, y) = match place {
             Place::Middle => ((width - f.Width) / 2, (height - f.Height) / 2),
-            Place::Corner => (inset, corner_y(width, height, f.Width, f.Height, inset, room.reserve_alert)),
+            Place::Corner => match super::panel_corner() {
+                1 => (width - f.Width - inset, inset),
+                2 => (inset, height - f.Height - inset),
+                3 => (width - f.Width - inset, height - f.Height - inset),
+                _ => (inset, corner_y(width, height, f.Width, f.Height, inset, room.reserve_alert)),
+            },
             Place::Top => ((width - f.Width) / 2, inset),
             Place::Alert => alert_at(width, height, room, f.Width, f.Height, inset).map(|(_, x, y)| (x, y))?,
         };

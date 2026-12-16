@@ -94,6 +94,12 @@ pub enum Target {
     ColorFilter,
     /// F9 performance overlay size relative to the monitor's text scale.
     PanelScale,
+    /// Which screen corner the F9 performance overlay sits in: 0 top-left
+    /// (default), 1 top-right, 2 bottom-left, 3 bottom-right.
+    PanelCorner,
+    /// Hides the mouse pointer after controller input, bringing it back on
+    /// mouse or keyboard input.
+    HidePadCursor,
     /// When the performance advisor shows alerts or its limiter bar
     /// (`bootleg_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
     /// default), 2 always.
@@ -151,6 +157,8 @@ impl Target {
             Target::HdrPaperWhite => Some("150"),
             Target::PerfAlerts => Some("auto"),
             Target::ColorFilter => Some("0%"),
+            Target::HidePadCursor => Some("on"),
+            Target::PanelCorner => Some("top-left"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity | Target::PanelScale => Some("100%"),
             Target::TreeFix => Some("off"),
             Target::Lod(_) => Some("100%"),
@@ -185,6 +193,8 @@ impl Target {
             | Target::TrafficDensity
             | Target::ColorFilter
             | Target::PanelScale
+            | Target::PanelCorner
+            | Target::HidePadCursor
             | Target::PerfAlerts
             | Target::TreeFix
             | Target::Lod(_) => false,
@@ -420,6 +430,12 @@ const PANEL_SCALES: &[Choice] = &[
     c("125%", 1.25),
     c("150%", 1.50),
     c("200%", 2.0),
+];
+const PANEL_CORNERS: &[Choice] = &[
+    c("top-left", 0.0),
+    c("top-right", 1.0),
+    c("bottom-left", 2.0),
+    c("bottom-right", 3.0),
 ];
 
 const DENSITY_SCALE: &[Choice] = &[
@@ -770,6 +786,16 @@ pub const SETTINGS: &[Setting] = &[
         env: None,
     },
     Setting {
+        key: "hide_pad_cursor",
+        page: Page::Picture,
+        label: "Auto-hide mouse cursor",
+        about: "Hides the pointer while you use a controller; mouse or keyboard input brings it back. F10 keeps it visible.",
+        target: Target::HidePadCursor,
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("BOOTLEG_HIDE_PAD_CURSOR"),
+    },
+    Setting {
         key: "vignette",
         page: Page::Picture,
         label: "Vignette",
@@ -965,6 +991,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: PANEL_SCALES,
         when: When::Now,
         env: Some("BOOTLEG_PANEL_SCALE"),
+    },
+    Setting {
+        key: "panel_corner",
+        page: Page::Picture,
+        label: "Performance overlay corner",
+        about: "Which corner of the screen the F9 performance overlay sits in.",
+        target: Target::PanelCorner,
+        choices: PANEL_CORNERS,
+        when: When::Now,
+        env: Some("BOOTLEG_PANEL_CORNER"),
     },
     Setting {
         key: "perf_alerts",

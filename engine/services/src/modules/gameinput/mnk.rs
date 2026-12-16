@@ -390,7 +390,7 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
     ControlMeta { key: "MoveDown", aliases: &[], label: "Back / Brake (LS Down)", about: "Move backward on foot, brake/reverse in vehicles when KeyboardDriving=1.", default_text: "S" },
     ControlMeta { key: "MoveLeft", aliases: &[], label: "Strafe / Steer Left", about: "Left stick left.", default_text: "A" },
     ControlMeta { key: "MoveRight", aliases: &[], label: "Strafe / Steer Right", about: "Left stick right.", default_text: "D" },
-    ControlMeta { key: "Sprint", aliases: &[], label: "Auto-Sprint (Optional)", about: "Optional dedicated sprint key while moving (uses SprintMode: tap/holda/click/hold). Default none since A = Shift, Enter.", default_text: "none" },
+    ControlMeta { key: "Sprint", aliases: &[], label: "Auto-Sprint", about: "Hold while moving to sprint as on PC (uses SprintMode: tap/holda/click/hold). Shares Shift with A, which still confirms and runs on its own.", default_text: "Shift" },
     ControlMeta { key: "RT", aliases: &[], label: "Shoot / Right Trigger", about: "Hold O for half RT. Add Alt (RightStickMouse) outside paired prompts or in vehicles. Top-row 9/0 lower/raise. Release O to reset. Free keys only.", default_text: "Mouse1" },
     ControlMeta { key: "LT", aliases: &[], label: "Aim / Left Trigger", about: "Hold U for half LT. Add Alt (RightStickMouse) outside paired prompts or in vehicles. Top-row 7/8 lower/raise. Release U to reset. Free keys only.", default_text: "Mouse2" },
     ControlMeta { key: "A", aliases: &[], label: "Sprint / Confirm (A)", about: "Xbox A button: sprint/run, swim faster, confirm in menus (Shift + Enter by default).", default_text: "Shift, Enter" },
@@ -398,6 +398,10 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
     ControlMeta { key: "X", aliases: &[], label: "Jump / Melee (X)", about: "Xbox X button (jump, climb, boat jump, Auto Drive, Camera 1/2/3 on Hold Down, drive-by weapon switch).", default_text: "Space, X" },
     ControlMeta { key: "Y", aliases: &[], label: "Enter / Exit Vehicle (Y)", about: "Xbox Y button.", default_text: "F" },
     ControlMeta { key: "LB", aliases: &[], label: "Weapon Wheel / Loadout (LB)", about: "Xbox Left Bumper.", default_text: "Tab" },
+    ControlMeta { key: "LoadoutSelect", aliases: &[], label: "Loadout Select (A)", about: "Select in the weapon or item wheel.", default_text: "Space" },
+    ControlMeta { key: "LoadoutHeal", aliases: &[], label: "Loadout Heal (X)", about: "Use Zombix in the weapon or item wheel.", default_text: "none" },
+    ControlMeta { key: "LoadoutAdrenaline", aliases: &[], label: "Loadout Adrenaline (Y)", about: "Optional wheel-only override. Unbound uses the regular Y binding.", default_text: "none" },
+    ControlMeta { key: "MenuBack", aliases: &[], label: "Menu Back (B)", about: "Back in the weapon or item wheel and detected game menus. Gameplay bindings still apply outside those screens.", default_text: "none" },
     ControlMeta { key: "RB", aliases: &[], label: "Cover / Car Fire (RB)", about: "Xbox Right Bumper.", default_text: "Q, Mouse5" },
     ControlMeta { key: "LS", aliases: &[], label: "Crouch / Gear (LS)", about: "Crouch on foot. Driving uses Shift/Ctrl to lean. In flight dedicated pitch keys take priority.", default_text: "Ctrl" },
     ControlMeta { key: "RS", aliases: &[], label: "Look Behind (RS)", about: "Xbox Right Stick click.", default_text: "C, Mouse3" },
@@ -462,7 +466,7 @@ MoveUp = W
 MoveDown = S
 MoveLeft = A
 MoveRight = D
-Sprint = none
+Sprint = Shift
 SprintMode = tap
 RT = Mouse1
 LT = Mouse2
@@ -471,6 +475,7 @@ B = R, Backspace
 X = Space, X
 Y = F
 LB = Tab
+LoadoutSelect = Space
 RB = Q, Mouse5
 LS = Ctrl
 RS = C, Mouse3
@@ -528,6 +533,7 @@ fn is_unbound(input: &str) -> bool {
 struct Bindings {
     enabled: bool,
     buttons: Vec<(u8, u32)>,
+    menu_bindings: MenuBindings,
     axes: [Vec<u8>; AXES.len()],
     sensitivity: f32,
     /// Optional auto-sprint keys, independent of the direct A binding.
@@ -862,6 +868,7 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool), String> {
     let mut b = Bindings {
         enabled: true,
         buttons: Vec::new(),
+        menu_bindings: MenuBindings { select: 0x20, ..Default::default() },
         axes: Default::default(),
         sensitivity: 0.045,
         sprint: Vec::new(),
@@ -942,6 +949,17 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool), String> {
         }
         if out.eq_ignore_ascii_case("WheelWeaponSwitch") || out.eq_ignore_ascii_case("wheel_weapon_switch") {
             b.native_actions.wheel_weapon_switch = flag(input).ok_or_else(err)?;
+            continue;
+        }
+        let contextual = match out.to_ascii_lowercase().as_str() {
+            "loadoutselect" => Some(&mut b.menu_bindings.select),
+            "loadoutheal" => Some(&mut b.menu_bindings.heal),
+            "loadoutadrenaline" => Some(&mut b.menu_bindings.adrenaline),
+            "menuback" => Some(&mut b.menu_bindings.back),
+            _ => None,
+        };
+        if let Some(binding) = contextual {
+            *binding = primary_key(input).ok_or_else(err)?;
             continue;
         }
         let mut single = || {
@@ -1405,6 +1423,30 @@ pub fn bound_keys() -> Vec<(bootleg_core::pad::PadControl, Vec<u8>)> {
     bound_keys_of(&b)
 }
 
+fn loadout_caps(b: &Bindings) -> bootleg_game::prompts::KeyCapLayout {
+    // The movie already has alternate caps for the ordinary controller keys.
+    // Reuse those looks whenever the override is the displayed key for one.
+    let targets = [
+        (b.menu_bindings.select, A),
+        (b.menu_bindings.heal, X),
+        (b.menu_bindings.adrenaline, Y),
+        (b.menu_bindings.back, B),
+    ];
+    bootleg_game::prompts::KeyCapLayout::foot(|source| {
+        let from = PAD_SOURCES[usize::from(source)];
+        let key = b.buttons.iter().find(|&&(_, bit)| bit == from).map_or(0, |&(key, _)| key);
+        targets
+            .iter()
+            .find(|&&(target, bit)| {
+                target != 0
+                    && target == key
+                    && (bit == from || !b.buttons.contains(&(target, bit)))
+            })
+            .and_then(|&(_, to)| PAD_SOURCES.iter().position(|&bit| bit == to))
+            .map_or(u8::MAX, |to| to as u8)
+    })
+}
+
 fn driving_caps(b: &Bindings, seat: Seat, layout: PadLayout) -> bootleg_game::prompts::KeyCapLayout {
     // Boats free the handbrake binding. If it becomes the first usable fire
     // key, reuse its prebuilt cap at the actual fire destination.
@@ -1611,6 +1653,10 @@ pub(crate) fn format_binding(control_key: &str) -> String {
     let Some(b) = load_bindings() else {
         return "(off)".to_owned();
     };
+    format_binding_of(&b, control_key)
+}
+
+fn format_binding_of(b: &Bindings, control_key: &str) -> String {
     let fmt_list = |vks: &[u8]| -> String {
         if vks.is_empty() {
             "(unbound)".to_owned()
@@ -1621,6 +1667,16 @@ pub(crate) fn format_binding(control_key: &str) -> String {
     let fmt_one = |vk: u8| -> String {
         if vk == 0 { "(unbound)".to_owned() } else { vk_name(vk) }
     };
+    let contextual = match control_key.to_ascii_lowercase().as_str() {
+        "loadoutselect" => Some(b.menu_bindings.select),
+        "loadoutheal" => Some(b.menu_bindings.heal),
+        "loadoutadrenaline" => Some(b.menu_bindings.adrenaline),
+        "menuback" => Some(b.menu_bindings.back),
+        _ => None,
+    };
+    if let Some(vk) = contextual {
+        return fmt_one(vk);
+    }
     if control_key.eq_ignore_ascii_case("Sprint") {
         return fmt_list(&b.sprint);
     }
@@ -1795,9 +1851,61 @@ impl AnalogTriggers {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct MenuBindings {
+    select: u8,
+    heal: u8,
+    adrenaline: u8,
+    back: u8,
+}
+
+impl MenuBindings {
+    fn loadout_active(&self, in_world: bool, radial_wheel: bool, wheel_held: bool, context: StickContext) -> bool {
+        let configured = self.select != 0 || self.heal != 0 || self.adrenaline != 0 || self.back != 0;
+        configured && context != StickContext::Radio && (radial_wheel || (in_world && wheel_held))
+    }
+
+    fn replaced_loadout_buttons(&self) -> u32 {
+        (if self.heal != 0 { X } else { 0 }) | (if self.adrenaline != 0 { Y } else { 0 })
+    }
+}
+
+#[derive(Default)]
+struct MenuInput {
+    held_over: Vec<u8>,
+}
+
+impl MenuInput {
+    fn sample(&mut self, bindings: &MenuBindings, loadout: bool, menu: bool, held: impl Fn(u8) -> bool) -> u32 {
+        self.held_over.retain(|&vk| held(vk));
+        let mut buttons = 0;
+        for (enabled, key, button) in [
+            (loadout, bindings.select, A),
+            (loadout, bindings.heal, X),
+            (loadout, bindings.adrenaline, Y),
+            (loadout || menu, bindings.back, B),
+        ] {
+            if enabled && key != 0 && held(key) {
+                buttons |= button;
+                for vk in key_sides(key) {
+                    if held(vk) && !self.held_over.contains(&vk) {
+                        self.held_over.push(vk);
+                    }
+                }
+            }
+        }
+        buttons
+    }
+
+    fn consumes(&self, key: u8) -> bool {
+        key_sides(key).iter().any(|vk| self.held_over.contains(vk))
+    }
+}
+
 #[derive(Default)]
 struct Mouse {
     window: usize,
+    menu_input: MenuInput,
     triggers: AnalogTriggers,
     velocity: [f32; 2],
     stick: [f32; 2],
@@ -1920,6 +2028,8 @@ struct GameplayControls {
     shoulder_bound: bool,
     blocked_triggers: [bool; 2],
     sprint_tap_release: bool,
+    menu_buttons: u32,
+    menu_replaced_buttons: u32,
 }
 
 impl GameplayControls {
@@ -2016,7 +2126,14 @@ fn eval_pad(
 
     // A direct binding on the auto-sprint key would fill every gap between
     // taps (#874). Keep independent A keys, including the other modifier side.
+    let select = b.menu_bindings.select;
+    let shared_confirm = select != 0 && b.buttons.contains(&(select, A)) && b.buttons.contains(&(select, X));
     let button_held = |vk, bit| {
+        // The title handles some dialogue and item prompts as on-foot input.
+        // Preserve the normal pad bindings there and only filter known menus.
+        if !in_world && shared_confirm && vk == select && bit == X {
+            return false;
+        }
         if bit == A && gameplay_controls.sprint_tap_release {
             return key_sides(vk).into_iter().any(|side| {
                 held(side) && !b.sprint.iter().any(|&key| key_sides(key).contains(&side))
@@ -2037,7 +2154,8 @@ fn eval_pad(
                 && !(suppress_shoulder_vk != 0 && vk == suppress_shoulder_vk)
                 && button_held(vk, bit)
         })
-        .fold(0, |v, &(_, bit)| v | bit);
+        .fold(0, |v, &(_, bit)| v | bit)
+        & !gameplay_controls.menu_replaced_buttons;
 
     // Only purpose-specific vehicle actions follow the active layout. An
     // additional manual LS (e.g. nitro on Num2) remains a literal pad click.
@@ -2086,8 +2204,18 @@ fn eval_pad(
     let mut left_trigger = lt_base;
     let mut right_trigger = rt_base;
     if in_world && seat == Seat::None && !radial_wheel && !quick_nav_held {
-        (buttons, left_trigger, right_trigger) =
-            gameplay_controls.route(buttons | (sprint_buttons & A), lt_base, rt_base);
+        // Both stick-click keys together (Ctrl + C) are the pad's Focus chord,
+        // which only exists as literal LS + RS, not as two routed actions.
+        const CHORD: u32 = LEFT_STICK | RIGHT_STICK;
+        let chord = buttons & CHORD == CHORD;
+        (buttons, left_trigger, right_trigger) = gameplay_controls.route(
+            (buttons & if chord { !CHORD } else { !0 }) | (sprint_buttons & A),
+            lt_base,
+            rt_base,
+        );
+        if chord {
+            buttons |= CHORD;
+        }
         buttons |= sprint_buttons & !A;
     } else {
         buttons |= sprint_buttons;
@@ -2156,7 +2284,7 @@ fn eval_pad(
     }
 
     // UI input and explicit physical chords bypass gameplay remapping.
-    buttons |= ui_pad.buttons;
+    buttons |= ui_pad.buttons | gameplay_controls.menu_buttons;
     left_trigger = left_trigger.max(ui_pad.left_trigger);
     right_trigger = right_trigger.max(ui_pad.right_trigger);
     if in_world && b.focus.iter().copied().any(other_held) {
@@ -2208,7 +2336,10 @@ pub(super) struct Sample {
 /// The pad mouse and keyboard make now, `keys` the keyboard's held keys as
 /// the poll has them; `None` while off.
 pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
-    let b = load_bindings()?;
+    let Some(b) = load_bindings() else {
+        crate::mouselook::set_scope_aiming(false);
+        return None;
+    };
     let b = b.as_ref();
     let mut m = mouse();
     // SAFETY: plain Win32 queries.
@@ -2216,6 +2347,7 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
     let mut pid = 0;
     unsafe { wm::GetWindowThreadProcessId(hwnd, &mut pid) };
     if MENU_OPEN.load(Relaxed) || hwnd.is_null() || pid != std::process::id() {
+        crate::mouselook::set_scope_aiming(false);
         crate::mouselook::set_captured(hwnd, false);
         crate::mouselook::set_right_stick_override(false);
         crate::mouselook::set_stick_routed(false);
@@ -2290,7 +2422,15 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
     let true_cinematic = crate::vehicle::is_true_cinematic_camera_active();
     let actual_seat = if in_world { crate::vehicle::seat() } else { Seat::None };
     let context = crate::native_actions::right_stick_context(|| actual_seat);
+    let wheel_key_down = b.buttons.iter().any(|&(vk, bit)| bit == LEFT_SHOULDER && held(vk));
+    // The keyboard can reach the game before the HUD has reported the wheel
+    // visible. Keep the chord active across that transition.
+    let menu_bindings = &b.menu_bindings;
+    let loadout = menu_bindings.loadout_active(in_world, radial_wheel, wheel_key_down, context);
     let aiming = b.axes[0].iter().copied().any(&held);
+    crate::mouselook::set_scope_aiming(
+        native_eligible && aiming && actual_seat == Seat::None && !radial_wheel && !true_cinematic && !rs_mouse,
+    );
     let camera_locked = in_world && !unlocked && !radial_wheel
         && (context == StickContext::Minigame
             || (actual_seat == Seat::None && !aiming && !true_cinematic
@@ -2304,10 +2444,18 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
         context == StickContext::Radio,
     );
     let positional_stick = pos_mode != 0;
-    crate::mouselook::set_stick_routed(native_eligible && positional_stick);
-    let native = native_eligible && !positional_stick;
+    // Mission cameras that never pull 1:1 look still follow the right stick.
+    let stick_look = native_eligible && !positional_stick && !true_cinematic
+        && context != StickContext::Radio && crate::mouselook::look_stalled();
+    crate::mouselook::set_stick_routed(native_eligible && (positional_stick || stick_look));
+    let native = native_eligible && !positional_stick && !stick_look;
     let elapsed = m.last.map_or(Duration::from_millis(8), |last| now.duration_since(last));
-    if native {
+    if stick_look {
+        m.pos_stick = [0.0; 2];
+        m.pos_mode = 0;
+        m.update_look(crate::mouselook::take_stick_delta(), now, elapsed, b.sensitivity);
+        m.last = Some(now);
+    } else if native {
         m.velocity = [0.0; 2];
         m.stick = [0.0; 2];
         m.pos_stick = [0.0; 2];
@@ -2337,7 +2485,11 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
         m.update_positional_stick(delta, b.sensitivity);
     } else if unlocked || (crate::mouselook::installed() && !crate::mouselook::captured()) {
         // A menu or F6 unlock: the cursor is the title's and the player's, not the look's.
-        *m = Mouse { window: hwnd as usize, ..Default::default() };
+        *m = Mouse {
+            window: hwnd as usize,
+            menu_input: std::mem::take(&mut m.menu_input),
+            ..Default::default()
+        };
     } else if elapsed >= Duration::from_millis(8) {
         m.pos_stick = [0.0; 2];
         m.pos_mode = 0;
@@ -2358,10 +2510,10 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
     let driving = matches!(seat, Seat::Driver | Seat::BoatDriver);
     let cinematic = driving && any_cinematic;
     let (sprint_buttons, sprint_tap_release) =
-        lock_sprint().sample(b, held, ui == UiMode::None && !driving && seat != Seat::AircraftPilot, now);
+        lock_sprint().sample(b, held, ui == UiMode::None && !loadout && !driving && seat != Seat::AircraftPilot, now);
 
     let quick_nav = b.buttons.iter().any(|&(vk, bit)| bit == DOWN && vk != 0 && held(vk));
-    let gameplay = in_world && !radial_wheel && !quick_nav
+    let gameplay = in_world && !radial_wheel && !loadout && !quick_nav
         && (actual_seat == Seat::None || rs_mouse_held) && crate::vehicle::in_world();
     let foot_gameplay = gameplay && actual_seat == Seat::None;
     let mode = TriggerMode::select(
@@ -2385,7 +2537,9 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
     // quick-nav overlay, aircraft, F5 and physical pads retain their own icons.
     let layout = gameplay_controls.layout;
     use bootleg_game::prompts::KeyCapLayout;
-    let caps = if on_foot && layout != PadLayout::default() {
+    let caps = if radial_wheel && loadout {
+        loadout_caps(b)
+    } else if on_foot && layout != PadLayout::default() {
         KeyCapLayout::foot(|source| layout.source(source))
     } else if in_world && driving && !radial_wheel && !quick_nav && !any_cinematic {
         driving_caps(b, seat, layout)
@@ -2396,13 +2550,28 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
     if gameplay && !analog {
         gameplay_controls.blocked_triggers = m.triggers.held_over;
     }
+    gameplay_controls.menu_buttons = m.menu_input.sample(menu_bindings, loadout, ui != UiMode::None, held);
+    if loadout {
+        gameplay_controls.menu_replaced_buttons = b.menu_bindings.replaced_loadout_buttons();
+    }
+    let gameplay_held = |vk| {
+        key_sides(vk).into_iter().any(|side| held(side) && !m.menu_input.consumes(side))
+    };
+    let filtered_keys;
+    let gameplay_keys = if m.menu_input.held_over.is_empty() {
+        keys
+    } else {
+        // Vehicle lean also reads physical modifier sides from the raw key slice.
+        filtered_keys = keys.iter().copied().filter(|key| !m.menu_input.consumes(key.virtual_key)).collect::<Vec<_>>();
+        &filtered_keys
+    };
     let pad = eval_pad(
         b,
-        held,
-        keys,
+        gameplay_held,
+        gameplay_keys,
         seat,
         cinematic,
-        radial_wheel,
+        radial_wheel || loadout,
         ui,
         ui_pad,
         sprint_buttons,
@@ -2586,6 +2755,22 @@ fn focus_click(message: u32, wparam: usize, lparam: isize) -> bool {
 }
 
 static PAD_CURSOR_HIDDEN: AtomicBool = AtomicBool::new(false);
+static HIDE_PAD_CURSOR: AtomicBool = AtomicBool::new(true);
+
+pub(crate) fn set_hide_pad_cursor(on: bool) {
+    HIDE_PAD_CURSOR.store(on, Relaxed);
+    if !on && PAD_CURSOR_HIDDEN.swap(false, Relaxed) {
+        // SAFETY: plain Win32 query/post to our own foreground window.
+        unsafe {
+            let hwnd = wm::GetForegroundWindow();
+            let mut pid = 0;
+            wm::GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == std::process::id() {
+                wm::PostMessageW(hwnd, wm::WM_SETCURSOR, hwnd as usize, wm::HTCLIENT as isize);
+            }
+        }
+    }
+}
 
 fn pad_cursor_hidden(was_hidden: bool, pad: bool, keyboard: bool, free: bool) -> bool {
     !free && !keyboard && (pad || was_hidden)
@@ -2593,8 +2778,7 @@ fn pad_cursor_hidden(was_hidden: bool, pad: bool, keyboard: bool, free: bool) ->
 
 /// Refresh a stationary cursor on its owning window thread when the device changes.
 pub(super) fn update_pad_cursor(pad: bool, keyboard: bool) {
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    if !*ENABLED.get_or_init(|| std::env::var("BOOTLEG_HIDE_PAD_CURSOR").is_ok_and(|s| flag(&s) == Some(true))) {
+    if !HIDE_PAD_CURSOR.load(Relaxed) {
         return;
     }
     // A held stick must not take the pointer back immediately after mouse movement.
@@ -2759,6 +2943,157 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loadout_bindings_keep_gameplay_keys_and_wait_for_release() {
+        let b = parse(
+            "A = Space, LShift, Enter\nB = R, Backspace\nX = Space\nY = F\nLB = Tab\nLS = Ctrl\n\
+             LoadoutSelect = Space\nLoadoutHeal = R\nMenuBack = Ctrl",
+        )
+        .unwrap();
+        let caps = loadout_caps(&b);
+        assert_eq!(caps.foot_label(7), Some(5)); // Show R (B's key) for Zombix.
+        assert_eq!(caps.foot_label(5), Some(10)); // Show Ctrl (LS's key) for Back.
+        let mut menu_input = MenuInput::default();
+        let mut sample = |pressed: &[u8], loadout, radial, ui| {
+            let keys: Vec<_> = pressed.iter().copied().map(ks).collect();
+            let held = |vk| key_held(&keys, vk);
+            let menu_buttons = menu_input.sample(&b.menu_bindings, loadout, ui != UiMode::None, held);
+            let menu_replaced_buttons = if loadout { b.menu_bindings.replaced_loadout_buttons() } else { 0 };
+            let gameplay_held = |vk| {
+                key_sides(vk).into_iter().any(|side| held(side) && !menu_input.consumes(side))
+            };
+            eval_pad(
+                &b,
+                gameplay_held,
+                &keys,
+                Seat::None,
+                false,
+                radial,
+                ui,
+                PadState::default(),
+                0,
+                [0.0; 2],
+                GameplayControls { menu_buttons, menu_replaced_buttons, ..Default::default() },
+            )
+            .buttons
+        };
+        // Scripted prompts like fridge interactions also read this on-foot path.
+        for (key, button) in [(0x20, A | X), (0xa0, A), (b'R', B), (0xa2, LEFT_STICK)] {
+            assert_eq!(sample(&[key], false, false, UiMode::None), button);
+        }
+        for (key, button) in [(0x20, A), (b'R', X), (b'F', Y), (0xa2, B)] {
+            assert_eq!(sample(&[9, key], true, true, UiMode::None), LEFT_SHOULDER | button);
+            if key != b'F' {
+                assert_eq!(sample(&[key], false, false, UiMode::None), 0);
+            }
+            assert_eq!(sample(&[], false, false, UiMode::None), 0);
+        }
+        assert_eq!(sample(b"R", false, true, UiMode::None), B); // Radio wheel.
+        assert_eq!(sample(&[0x20], false, false, UiMode::Menu), A);
+        assert_eq!(sample(&[0xa2], false, false, UiMode::Map), B);
+    }
+
+    #[test]
+    fn contextual_bindings_display_saved_keys_and_clears() {
+        let mut ini = DEFAULT_BINDINGS_INI.to_owned();
+        for (row, key, label, default) in [
+            ("LoadoutSelect", "V", "V", "Space"),
+            ("LoadoutHeal", "R", "R", "(unbound)"),
+            ("LoadoutAdrenaline", "F", "F", "(unbound)"),
+            ("MenuBack", "Ctrl", "Ctrl", "(unbound)"),
+        ] {
+            assert_eq!(format_binding_of(&parse(&ini).unwrap(), row), default);
+            ini = upsert_ini_key(&ini, row, &[], key);
+            let saved = parse_bindings(&ini, true).unwrap();
+            assert_eq!(format_binding_of(&saved, row), label);
+            let cleared = upsert_ini_key(&ini, row, &[], "none");
+            assert_eq!(format_binding_of(&parse(&cleared).unwrap(), row), "(unbound)");
+        }
+    }
+
+    #[test]
+    fn space_defaults_to_select_in_loadout_without_changing_stock_menu_buttons() {
+        let file = "A = Shift, Enter\nX = Space, X\nLB = Tab";
+        let b = parse(file).unwrap();
+        assert_eq!(format_binding_of(&b, "LoadoutSelect"), "Space");
+        let keys = [ks(0x20)];
+        let held = |vk| key_held(&keys, vk);
+        let mut menu = MenuInput::default();
+        let menu_buttons = menu.sample(&b.menu_bindings, true, false, held);
+        assert_eq!(menu_buttons, A);
+        let routed = eval_pad(
+            &b,
+            |vk| held(vk) && !menu.consumes(vk),
+            &keys,
+            Seat::None,
+            false,
+            true,
+            UiMode::None,
+            PadState::default(),
+            0,
+            [0.0; 2],
+            GameplayControls { menu_buttons, ..Default::default() },
+        );
+        assert_eq!(routed.buttons, A);
+        let ordinary = eval_pad(
+            &b,
+            held,
+            &keys,
+            Seat::None,
+            false,
+            false,
+            UiMode::Menu,
+            PadState::default(),
+            0,
+            [0.0; 2],
+            GameplayControls::default(),
+        );
+        assert_eq!(ordinary.buttons, X);
+    }
+
+    #[test]
+    fn loadout_shortcuts_start_with_the_wheel_chord_and_exclude_radio() {
+        let b = parse("LB = Tab\nB = R\nX = Space\nY = F\nLoadoutHeal = R\nLoadoutAdrenaline = V").unwrap();
+        assert!(!MenuBindings::default().loadout_active(true, true, true, StickContext::Idle));
+        let bindings = &b.menu_bindings;
+        assert!(bindings.loadout_active(true, false, true, StickContext::Idle));
+        assert!(bindings.loadout_active(false, true, true, StickContext::Idle));
+        assert!(!bindings.loadout_active(false, false, true, StickContext::Idle));
+        assert!(!bindings.loadout_active(true, true, true, StickContext::Radio));
+        assert_eq!(bindings.replaced_loadout_buttons(), X | Y);
+        let mut menu = MenuInput::default();
+        assert_eq!(menu.sample(bindings, true, false, |vk| vk == b'R'), X);
+        assert_eq!(menu.sample(bindings, true, false, |vk| vk == b'V'), Y);
+        assert_eq!(menu.sample(bindings, true, false, |vk| vk == b'F'), 0);
+    }
+
+    #[test]
+    fn crouch_and_look_behind_keys_together_send_the_literal_focus_chord() {
+        let b = parse(&DEFAULT_BINDINGS_INI.replace("Sprint = Shift", "Sprint = none")).unwrap();
+        let standard = PadLayout::with_routes(&[(6, 10), (10, 5), (5, 7), (7, 6)]);
+        let press = |vks: &[u8], layout| {
+            let keys = vks.iter().copied().map(ks).collect::<Vec<_>>();
+            eval_pad(
+                &b,
+                |vk| key_held(&keys, vk),
+                &keys,
+                Seat::None,
+                false,
+                false,
+                UiMode::None,
+                PadState::default(),
+                0,
+                [0.0; 2],
+                GameplayControls { layout, ..Default::default() },
+            )
+            .buttons
+        };
+        for layout in [PadLayout::default(), standard] {
+            assert_eq!(press(&[0xA2, b'C'], layout), LEFT_STICK | RIGHT_STICK);
+        }
+        assert_ne!(press(&[0xA2], standard), LEFT_STICK);
+    }
 
     #[test]
     fn old_single_key_lists_keep_the_rest_of_the_map_active() {
@@ -2946,7 +3281,7 @@ mod tests {
         parse(
             "NativeAim = 1\n\
              MoveUp = W\nMoveDown = S\nMoveLeft = A\nMoveRight = D\n\
-             Sprint = none\nSprintMode = tap\n\
+             Sprint = Shift\nSprintMode = tap\n\
              RT = Mouse1\nLT = Mouse2\n\
              A = Shift, Enter\nB = R, Backspace\nX = Space, X\nY = F\n\
              LB = Tab\nRB = Q\nLS = Ctrl\nRS = C, Mouse3\n\
@@ -4162,7 +4497,7 @@ mod tests {
         assert!(parsed.vehicle.keyboard_driving);
         assert_eq!(parsed.vehicle.auto_center, AutoCenterMode::Auto);
         assert_eq!(parsed.sprint_mode, SprintMode::TapA);
-        assert!(parsed.sprint.is_empty());
+        assert_eq!(parsed.sprint, vec![0x10]);
         assert_eq!(parsed.focus, vec![0x14, 5]);
         assert_eq!(parsed.aircraft_yaw_left, b'Q');
         assert_eq!(parsed.aircraft_yaw_right, b'E');
