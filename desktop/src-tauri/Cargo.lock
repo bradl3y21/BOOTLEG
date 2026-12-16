@@ -1825,7 +1825,7 @@ dependencies = [
 
 [[package]]
 name = "bootleg-launcher"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "reqwest 0.12.28",
