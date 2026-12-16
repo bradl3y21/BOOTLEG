@@ -296,6 +296,11 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             _ => None,
         },
         Target::FirstPersonFov | Target::NeuralRendering | Target::NeuralRenderingScale => None,
+        Target::NeuralRenderingHook => match text.trim().to_ascii_lowercase().as_str() {
+            "present" | "post" | "0" => Some(0.0),
+            "pre-upscale" | "pre_upscale" | "pre" | "1" => Some(1.0),
+            _ => None,
+        },
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PanelScale => parse_panel_scale_env(&text),
@@ -336,6 +341,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::RayReconstruction => kovak_gpu::rr::ask(value.map(|v| v != 0.0)),
         Target::NeuralRendering => kovak_gpu::dlss::nr::ask(value.map(|v| v != 0.0)),
         Target::NeuralRenderingScale => kovak_gpu::dlss::nr::ask_scale(value),
+        Target::NeuralRenderingHook => kovak_gpu::dlss::nr::ask_hook(value.is_some_and(|v| v >= 0.5)),
         Target::FrameGenerator => kovak_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
         Target::TextureDetail => kovak_gpu::cardmem::ask_texture_drop(value.unwrap_or(0.0) as u32),
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
@@ -390,6 +396,7 @@ fn ours_status(target: Target) -> String {
         Target::ColorFilter => kovak_gpu::color_filter::status(),
         Target::FirstPerson
         | Target::FirstPersonFov
+        | Target::NeuralRenderingHook
         | Target::ScreenEffect(_)
         | Target::DrawScale
         | Target::PanelScale
@@ -860,6 +867,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::RayReconstruction
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
+            | Target::NeuralRenderingHook
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -905,6 +913,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::RayReconstruction
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
+            | Target::NeuralRenderingHook
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail

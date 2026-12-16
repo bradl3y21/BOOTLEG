@@ -704,17 +704,27 @@ fn guide_transitions(
 /// `title_list`: the frame's depth and motion vectors are copied where the
 /// dispatch stands, and its camera is read.
 pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
+    let _ = recorded_inputs(list, title_list, d);
+}
+
+/// As [`dispatched`], also returning the frame's guide copies for the
+/// pre-upscale Neural Rendering hook running on the same open list.
+pub(crate) fn dispatched_nr(list: &HostList, title_list: This, d: &Dispatched) -> Option<NrInputs> {
+    recorded_inputs(list, title_list, d)
+}
+
+fn recorded_inputs(list: &HostList, title_list: This, d: &Dispatched) -> Option<NrInputs> {
     if !wants_inputs() {
-        return;
+        return None;
     }
     let _zone = kovak_tracy::zone!("frame generation: copy the frame's inputs");
     let (Some(depth), Some(vectors)) = (crate::resource::host_copy(d.depth), crate::resource::host_copy(d.vectors)) else {
         missed_upscale(Some(title_list));
-        return;
+        return None;
     };
     let Some(copies) = input_copies(&depth.texture, &vectors.texture) else {
         missed_upscale(Some(title_list));
-        return;
+        return None;
     };
     use crate::barriers::{ACCESS_COPY_SOURCE, ACCESS_SHADER_RESOURCE, around, holds, record_textures};
     let (mut read, mut restore) = (Vec::new(), Vec::new());
@@ -735,7 +745,7 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         });
         if result.is_none() {
             missed_upscale(Some(title_list));
-            return;
+            return None;
         }
     }
     list.uses(d.depth, &depth, ACCESS_COPY_SOURCE);
@@ -762,10 +772,14 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let nr_epoch = crate::dlss::nr::epoch();
     let serial = if nr_epoch == 0 { 0 } else { SERIAL.fetch_add(1, Relaxed) + 1 };
+    let vectors_size = if d.vectors_at_output { d.upscale } else { d.render };
+    let nr_depth = copies.depth.clone();
+    let nr_vectors = copies.vectors.clone();
+    let nr_hold = copies.clone();
     let inputs = Inputs {
         copies,
         render: d.render,
-        vectors_size: if d.vectors_at_output { d.upscale } else { d.render },
+        vectors_size,
         vectors_scale: d.vectors_scale,
         jitter: d.jitter,
         reset: d.reset,
@@ -787,6 +801,17 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     if let Some((view, consumed)) = warp {
         crate::framewarp::publish_view(view.filter(|_| !cut), consumed);
     }
+    Some(NrInputs {
+        depth: nr_depth,
+        vectors: nr_vectors,
+        render: d.render,
+        vectors_size,
+        vectors_scale: d.vectors_scale,
+        reset: d.reset,
+        depth_inverted: d.depth_inverted,
+        serial,
+        hold: Box::new(nr_hold),
+    })
 }
 
 /// Replace inputs from an earlier dispatch on this list. Clear the

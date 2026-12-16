@@ -53,6 +53,9 @@ pub enum Target {
     /// The size its model works at, each side as a part of the picture's
     /// (`kovak_gpu::dlss::nr::ask_scale`): 1, 0.75 or 0.5.
     NeuralRenderingScale,
+    /// When Neural Rendering runs (`kovak_gpu::dlss::nr::ask_hook`):
+    /// 0 present (default, after the UI), 1 pre-upscale (experimental).
+    NeuralRenderingHook,
     /// The pictures frame generation makes to each of the title's frames
     /// (`kovak_gpu::dlssfg`): 0 none, 1 to 3.
     FrameGeneration,
@@ -133,6 +136,7 @@ impl Target {
             Target::RayReconstruction => Some("off"),
             Target::NeuralRendering => Some("off"),
             Target::NeuralRenderingScale => Some("100%"),
+            Target::NeuralRenderingHook => Some("present"),
             Target::Sharpener => Some("rcas"),
             Target::Reflex => Some("on"),
             Target::FrameWarp => Some("off"),
@@ -167,6 +171,7 @@ impl Target {
             | Target::RayReconstruction
             | Target::NeuralRendering
             | Target::NeuralRenderingScale
+            | Target::NeuralRenderingHook
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -665,6 +670,16 @@ pub const SETTINGS: &[Setting] = &[
         about: "Sets the model resolution. Lower settings reduce GPU work and fine detail. The display resolution stays the same.",
         target: Target::NeuralRenderingScale,
         choices: &[c("100%", 1.0), c("75%", 0.75), c("50%", 0.5)],
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "neural_rendering_hook",
+        page: Page::Picture,
+        label: "Neural Rendering timing",
+        about: "Present applies Neural Rendering to the final picture (default). Pre-upscale runs it at render resolution before DLSS (experimental, lighter).",
+        target: Target::NeuralRenderingHook,
+        choices: &[c("present", 0.0), c("pre-upscale", 1.0)],
         when: When::Now,
         env: None,
     },

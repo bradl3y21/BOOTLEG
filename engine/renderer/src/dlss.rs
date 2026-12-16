@@ -1888,6 +1888,8 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             }
             return;
         };
+        let mut color = color;
+        let mut _nr_hold: Option<Arc<crate::resource::HostTexture>> = None;
         let exposure = input(list, exposure);
         let mask_state = (bias_mask::use_title()
             && !title_mask.is_null()
@@ -1911,6 +1913,33 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         let planes = [read(desc, 0x19C), read(desc, 0x1A0)];
         let fov = read(desc, 0x1A4);
         let depth_inverted = ctx.flags & FFX_DEPTH_INVERTED != 0;
+        let dispatched = crate::dlssfg::Dispatched {
+            depth: title_depth,
+            vectors: title_vectors,
+            render,
+            upscale,
+            vectors_scale: scale,
+            jitter,
+            reset,
+            planes,
+            fov,
+            depth_inverted,
+            vectors_jittered: ctx.flags & FFX_MV_JITTERED != 0,
+            vectors_at_output: ctx.flags & FFX_DISPLAY_RESOLUTION_MV != 0,
+        };
+        let mut nr_inputs_recorded = false;
+        if let Some(host) = crate::host::host()
+            && crate::dlss::nr::pre_upscale_ready(host)
+            && let Some(nr_inputs) = crate::dlssfg::dispatched_nr(list, title_list, &dispatched)
+        {
+            nr_inputs_recorded = true;
+            if let Some(color_host) = color_res.as_ref()
+                && let Some(resolved) = crate::dlss::nr::pre_upscale(host, list, color_host, render, nr_inputs)
+            {
+                color = resolved.texture.as_raw();
+                _nr_hold = Some(resolved);
+            }
+        }
         let sharpen_src = crate::sharpen::prepare_dlss_target(out, hdr);
         let dlss_out = sharpen_src.as_ref().map_or(out, |(r, _, _)| {
             list.keep(r);
@@ -2028,24 +2057,9 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             }
             // The frame's depth, motion vectors and camera, for the frame
             // generated at its present.
-            crate::dlssfg::dispatched(
-                list,
-                title_list,
-                &crate::dlssfg::Dispatched {
-                    depth: title_depth,
-                    vectors: title_vectors,
-                    render,
-                    upscale,
-                    vectors_scale: scale,
-                    jitter,
-                    reset,
-                    planes,
-                    fov,
-                    depth_inverted,
-                    vectors_jittered: ctx.flags & FFX_MV_JITTERED != 0,
-                    vectors_at_output: ctx.flags & FFX_DISPLAY_RESOLUTION_MV != 0,
-                },
-            );
+            if !nr_inputs_recorded {
+                crate::dlssfg::dispatched(list, title_list, &dispatched);
+            }
         }
     });
     if !ran {

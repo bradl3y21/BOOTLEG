@@ -55,7 +55,7 @@ mod timing;
 use crate::resource::HostTexture;
 use std::any::Any;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -103,6 +103,35 @@ static NO_INPUTS: AtomicU64 = AtomicU64::new(0);
 static NOT_THIS_PICTURE: AtomicU64 = AtomicU64::new(0);
 static FAILED: AtomicU64 = AtomicU64::new(0);
 static FEATURES: AtomicU64 = AtomicU64::new(0);
+static HOOK: AtomicU8 = AtomicU8::new(0);
+static PRE_FALLBACK: AtomicBool = AtomicBool::new(false);
+static PRE_FRAMES: AtomicU64 = AtomicU64::new(0);
+
+/// Sets the Neural Rendering hook point: false = present (default, after UI),
+/// true = pre-upscale (at internal render resolution, before DLSS).
+pub fn ask_hook(pre_upscale: bool) {
+    HOOK.store(u8::from(pre_upscale), Relaxed);
+    PRE_FALLBACK.store(false, Relaxed);
+}
+
+pub fn pre_hook() -> bool {
+    HOOK.load(Relaxed) != 0
+}
+
+fn ensure_active(host: &Host) -> bool {
+    if !asked() || GIVEN_UP.get().is_some() || !crate::dlss::on() {
+        return false;
+    }
+    if epoch() == 0 {
+        if let Err(reason) = runtime::check(host) {
+            give_up(reason.to_owned());
+            return false;
+        }
+        static NEXT: AtomicU64 = AtomicU64::new(PENDING + 1);
+        let _ = EPOCH.compare_exchange(PENDING, NEXT.fetch_add(1, Relaxed), Relaxed, Relaxed);
+    }
+    epoch() != 0
+}
 
 fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -303,12 +332,24 @@ pub(crate) struct Picture {
     /// unordered access view cannot be sRGB), and one a copy takes to the
     /// picture.
     store: DXGI_FORMAT,
+    /// Scene linear float render target (pre-upscale NR): values are already linear light.
+    linear: bool,
 }
 
 /// The picture's resource format as our passes take it, where they can:
 /// 8 or 10 bits a channel, and HDR10 (`hdr`, the swap chain's colour
-/// space) only in 10 bits.
+/// space) only in 10 bits. Float formats are linear scene render targets,
+/// supported for the pre-upscale hook only.
 pub(crate) fn picture(resource: DXGI_FORMAT, hdr: bool) -> Option<Picture> {
+    if !hdr && matches!(resource.0, 10 | 26 | 2) {
+        return Some(Picture {
+            hdr: false,
+            view: resource,
+            srgb_view: false,
+            store: resource,
+            linear: true,
+        });
+    }
     let (view, srgb_view) = match resource.0 {
         27 | 28 => (28, false),
         29 => (29, true),
@@ -330,6 +371,7 @@ pub(crate) fn picture(resource: DXGI_FORMAT, hdr: bool) -> Option<Picture> {
         view: DXGI_FORMAT(view),
         srgb_view,
         store: DXGI_FORMAT(store),
+        linear: false,
     })
 }
 
@@ -469,7 +511,8 @@ struct Constants {
     work: [u32; 2],
     white: f32,
     max_ratio: f32,
-    pad: [f32; 2],
+    linear: u32,
+    pad: f32,
 }
 
 const CONSTANT_WORDS: u32 = (size_of::<Constants>() / 4) as u32;
@@ -731,6 +774,282 @@ struct State {
 unsafe impl Send for State {}
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
+static PRE_STATE: Mutex<Option<State>> = Mutex::new(None);
+
+struct PreHold {
+    _proxy: ID3D12Resource,
+    _model: ID3D12Resource,
+    _resolved: Arc<HostTexture>,
+    _feature: Arc<runtime::Feature>,
+    _inputs: Box<dyn Any + Send>,
+}
+
+/// True while the pre-upscale hook is selected, NR is enabled and ready to
+/// record into the title's upscaler list (DLSS path only).
+pub(crate) fn pre_upscale_ready(host: &Host) -> bool {
+    pre_hook()
+        && !PRE_FALLBACK.load(Relaxed)
+        && asked()
+        && crate::dlss::active_preset().is_some()
+        && ensure_active(host)
+}
+
+/// Runs Neural Rendering at the upscaler's render resolution, recording the
+/// proxy encode, NGX model evaluation and resolve directly into the open
+/// title list, and returns the resolved texture to feed to DLSS instead of
+/// the title's original colour input. Returns None when unsupported or on a
+/// frame where the feature is still being made (the title colour is kept).
+pub(crate) fn pre_upscale(
+    host: &Host,
+    list: &crate::host::HostList,
+    color: &ID3D12Resource,
+    size: [u32; 2],
+    inputs: crate::dlssfg::NrInputs,
+) -> Option<Arc<HostTexture>> {
+    let _zone = kovak_tracy::zone!("neural rendering: pre-upscale");
+    if !pre_upscale_ready(host) {
+        return None;
+    }
+    // SAFETY: a live title colour copy.
+    let desc = unsafe { color.GetDesc() };
+    let Some(kind) = picture(desc.Format, false).filter(|p| p.linear) else {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::warn!(
+                format = desc.Format.0,
+                width = desc.Width,
+                height = desc.Height,
+                "DLSS neural rendering (pre-upscale): unsupported render-target format; using present hook"
+            );
+        }
+        PRE_FALLBACK.store(true, Relaxed);
+        return None;
+    };
+    if !valid_surface(&desc, size, kind.store, kind) {
+        return None;
+    }
+    if !(usable(&host.device, kind.view, false, false)
+        && usable(&host.device, kind.store, true, false)
+        && usable(&host.device, PROXY_FORMAT, true, true))
+    {
+        PRE_FALLBACK.store(true, Relaxed);
+        return None;
+    }
+    let current = epoch();
+    let mut guard = held(&PRE_STATE);
+    if guard.is_none() {
+        *guard = State::new(host);
+    }
+    let Some(s) = guard.as_mut() else { return None };
+    s.reap();
+    if s.epoch != current {
+        s.epoch = current;
+        s.gap = true;
+    }
+    let applied = s.resolution.update(scale(), Instant::now());
+    let work = work_size(size, applied);
+    let made = Made { size, work, picture: kind };
+    if s.made_for != Some(made) {
+        s.retire_made();
+        s.reap();
+        if !fits_budget(host.video_memory(), size, work) {
+            give_up("Insufficient local GPU memory for Neural Rendering".to_owned());
+            return None;
+        }
+        let uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        let textures = (|| {
+            Ok::<_, String>(Textures {
+                proxy: texture(host, work, PROXY_FORMAT, uav, PROXY_REST)?,
+                model: texture(host, work, PROXY_FORMAT, uav, OUTPUT_REST)?,
+                resolved: Arc::new(HostTexture::own(
+                    texture(host, size, kind.store, uav, PROXY_REST)?,
+                    PROXY_REST.0 as u32,
+                )),
+            })
+        })();
+        match textures {
+            Ok(textures) => {
+                s.textures = Some(textures);
+                s.made_for = Some(made);
+            }
+            Err(why) => {
+                give_up(why);
+                return None;
+            }
+        }
+    }
+    if s.feature.is_none() {
+        if s.session.is_none() {
+            match runtime::Backend::open(host) {
+                Ok(session) => s.session = Some(Arc::new(session)),
+                Err(why) => {
+                    give_up(why);
+                    return None;
+                }
+            }
+        }
+        let tuning = Tuning::DEFAULT;
+        let mut inner = match runtime::Feature::prepare(s.session.as_ref().unwrap(), |map| {
+            configure_creation(map, work, &tuning)
+        }) {
+            Ok(feature) => feature,
+            Err(why) => {
+                give_up(why.into());
+                return None;
+            }
+        };
+        let mut result = 0;
+        let ran = s.run(host, |own| result = inner.create(own));
+        let feature = Feature { inner: Arc::new(inner), made_at: s.sent, fresh: true };
+        if !ran || !succeeded(result) || !feature.inner.created() {
+            s.retire(Box::new(feature));
+            give_up(if result == runtime::OUT_OF_DATE {
+                runtime::UPDATE.into()
+            } else if ran {
+                feature_creation_error(result)
+            } else {
+                "the list that makes the feature did not run".to_owned()
+            });
+            return None;
+        }
+        FEATURES.fetch_add(1, Relaxed);
+        tracing::info!(
+            picture = format_args!("{}x{} format {}", size[0], size[1], desc.Format.0),
+            model = format_args!("{}x{}", work[0], work[1]),
+            linear = kind.linear,
+            ?tuning,
+            "DLSS neural rendering: feature made for pre-upscale (experimental)"
+        );
+        s.feature = Some(feature);
+        s.gap = true;
+        return None;
+    }
+    let finished = s.reap();
+    let (Some(feature), Some(textures)) = (s.feature.as_ref(), s.textures.as_ref()) else {
+        return None;
+    };
+    if feature.made_at > finished {
+        s.gap = true;
+        return None;
+    }
+    let Some(pass) = s.pass.clone() else {
+        match Pass::new(&host.device) {
+            Ok(p) => s.pass = Some(p),
+            Err(why) => {
+                give_up(why);
+                return None;
+            }
+        }
+        return None;
+    };
+    s.last_serial = inputs.serial;
+    let tuning = Tuning::DEFAULT;
+    let reset = inputs.reset || feature.fresh || s.gap;
+    let frame = Frame { textures, inputs: &inputs, size: work, reset };
+    let constants = Constants {
+        mode: 0,
+        hdr: 0,
+        src_srgb: 0,
+        same_size: u32::from(work == size),
+        src: size,
+        work,
+        white: crate::hdr::scene_paper_white(),
+        max_ratio: MAX_RATIO,
+        linear: 1,
+        pad: 0.0,
+    };
+    let frame_no = PRE_FRAMES.fetch_add(1, Relaxed) + 1;
+    let slot = (frame_no % u64::from(VIEW_RING)) as u32 * VIEWS_PER_FRAME;
+    let picture_view = Some((color, kind.view));
+    let (proxy, model, resolved) = (&textures.proxy, &textures.model, &textures.resolved.texture);
+    let inner = feature.inner.clone();
+    let uav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    let read_back = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    let result = unsafe {
+        list.list.ResourceBarrier(&[transition(proxy, PROXY_REST, uav)]);
+        pass.dispatch(
+            &list.list,
+            slot,
+            [picture_view, None, None],
+            (proxy, PROXY_FORMAT),
+            &constants,
+            work,
+        );
+        list.list.ResourceBarrier(&[transition(proxy, uav, PROXY_REST)]);
+        let evaluated = inner.evaluate(&list.list, |map| set_evaluation(map, &frame, &tuning));
+        if succeeded(evaluated) {
+            list.list.ResourceBarrier(&[
+                transition(model, OUTPUT_REST, read_back),
+                transition(resolved, PROXY_REST, uav),
+            ]);
+            pass.dispatch(
+                &list.list,
+                slot + 4,
+                [
+                    picture_view,
+                    Some((proxy, PROXY_FORMAT)),
+                    Some((model, PROXY_FORMAT)),
+                ],
+                (resolved, kind.store),
+                &Constants { mode: 1, ..constants },
+                size,
+            );
+            list.list.ResourceBarrier(&[
+                transition(model, read_back, OUTPUT_REST),
+                transition(resolved, uav, PROXY_REST),
+            ]);
+        }
+        evaluated
+    };
+    match Some(result) {
+        Some(code) if succeeded(code) => {
+            // Evaluated successfully; return the resolved texture to the upscaler.
+            EVALUATED.fetch_add(1, Relaxed);
+            s.failures = 0;
+            s.gap = false;
+            if let Some(feature) = s.feature.as_mut() {
+                feature.fresh = false;
+            }
+            static SAID: AtomicBool = AtomicBool::new(false);
+            if !SAID.swap(true, Relaxed) {
+                tracing::info!(
+                    picture = format_args!("{}x{} format {}", size[0], size[1], desc.Format.0),
+                    model = format_args!("{}x{}", work[0], work[1]),
+                    "DLSS neural rendering (pre-upscale): first frame evaluated"
+                );
+            }
+            let resolved = textures.resolved.clone();
+            list.hold(Box::new(PreHold {
+                _proxy: proxy.clone(),
+                _model: model.clone(),
+                _resolved: resolved.clone(),
+                _feature: inner,
+                _inputs: inputs.hold,
+            }));
+            Some(resolved)
+        }
+        refused => {
+            FAILED.fetch_add(1, Relaxed);
+            s.failures += 1;
+            s.gap = true;
+            if let Some(code) = refused.filter(|_| s.failures == 1) {
+                tracing::warn!(
+                    result = format_args!("{code:#x}"),
+                    "DLSS neural rendering (pre-upscale): NGX refused an evaluation; keeping title colour"
+                );
+            }
+            if refused == Some(runtime::OUT_OF_DATE) {
+                give_up(runtime::UPDATE.into());
+            } else if s.failures >= GIVE_UP_AFTER {
+                give_up(match refused {
+                    Some(code) => format!("NGX refused {GIVE_UP_AFTER} evaluations in a row (last {code:#x})"),
+                    None => format!("{GIVE_UP_AFTER} lists in a row did not run"),
+                });
+            }
+            None
+        }
+    }
+}
 
 fn reap_completed<T>(finished: u64, retiring: &mut Vec<(u64, T)>) -> Option<u64> {
     // D3D12 reports device removal as UINT64_MAX. No work can be inferred
@@ -1051,6 +1370,9 @@ pub(crate) fn present(
     size: [u32; 2],
     format: DXGI_FORMAT,
 ) -> Option<Arc<HostTexture>> {
+    if pre_hook() && asked() && crate::dlss::active_preset().is_some() && !PRE_FALLBACK.load(Relaxed) {
+        return None;
+    }
     if !asked() || GIVEN_UP.get().is_some() || !crate::dlss::on() {
         if epoch() != 0 {
             suspend();
@@ -1059,21 +1381,16 @@ pub(crate) fn present(
             let mut state = held(&STATE);
             release(&mut state);
             if state.is_none() {
+                let mut pre = held(&PRE_STATE);
+                release(&mut pre);
                 crate::dlssfg::release_nr_inputs();
                 NEEDS_CLEANUP.store(false, Relaxed);
             }
         }
         return None;
     }
-    if epoch() == 0 {
-        if let Err(reason) = runtime::check(host) {
-            give_up(reason.to_owned());
-            return None;
-        }
-        static NEXT: AtomicU64 = AtomicU64::new(PENDING + 1);
-        EPOCH
-            .compare_exchange(PENDING, NEXT.fetch_add(1, Relaxed), Relaxed, Relaxed)
-            .ok()?;
+    if !ensure_active(host) {
+        return None;
     }
     let _zone = kovak_tracy::zone!("neural rendering: present");
     let mut guard = held(&STATE);
@@ -1299,7 +1616,8 @@ fn evaluate(
         work,
         white: crate::hdr::scene_paper_white(),
         max_ratio: MAX_RATIO,
-        pad: [0.0; 2],
+        linear: u32::from(kind.linear),
+        pad: 0.0,
     };
     // Each frame's descriptors in a slot of the ring of its own.
     let slot = (next % u64::from(VIEW_RING)) as u32 * VIEWS_PER_FRAME;
@@ -1555,11 +1873,12 @@ mod tests {
         let kind = picture(DXGI_FORMAT_R10G10B10A2_TYPELESS, true).expect("an HDR10 picture");
         assert_eq!((kind.view, kind.hdr), (DXGI_FORMAT_R10G10B10A2_UNORM, true));
         assert_eq!(picture(DXGI_FORMAT_R8G8B8A8_UNORM, true), None);
-        assert_eq!(picture(DXGI_FORMAT_R16G16B16A16_FLOAT, false), None);
+        let linear = picture(DXGI_FORMAT_R16G16B16A16_FLOAT, false).expect("scene-linear render target for pre-upscale");
+        assert_eq!((linear.linear, linear.hdr, linear.view), (true, false, DXGI_FORMAT_R16G16B16A16_FLOAT));
         assert_eq!(
             picture(DXGI_FORMAT_R16G16B16A16_FLOAT, true),
             None,
-            "scRGB is shown as it is"
+            "scRGB present output is shown as it is"
         );
     }
 

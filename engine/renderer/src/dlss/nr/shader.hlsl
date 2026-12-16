@@ -31,8 +31,8 @@ cbuffer Params : register(b0) {
     uint g_work_w;
     uint g_work_h;
     float g_white;     // HDR10: the nits that are 1.0 (paper white)
-    float g_max_ratio; // HDR10: the most a pixel's light is raised
-    float g_pad0;
+    float g_max_ratio; // HDR10/linear: the most a pixel's light is raised
+    uint g_scene_linear; // scene-linear float input (pre-upscale)
     float g_pad1;
 };
 
@@ -69,6 +69,9 @@ float3 bt709_to_bt2020(float3 c) {
 // The picture's value as linear light: SDR in [0, 1], HDR10 in BT.709
 // with the paper white at 1 (below zero outside BT.709).
 float3 decode(float3 c) {
+    if (g_scene_linear != 0) {
+        return finite_or_zero(c);
+    }
     if (g_hdr != 0) {
         return finite_or_zero(bt2020_to_bt709(pq_to_nits(c)) / max(g_white, 1.0));
     }
@@ -77,6 +80,9 @@ float3 decode(float3 c) {
 
 // The inverse of `decode`, in what the picture stores.
 float3 encode(float3 lin) {
+    if (g_scene_linear != 0) {
+        return lin;
+    }
     if (g_hdr != 0) {
         return nits_to_pq(max(bt709_to_bt2020(lin), 0.0) * max(g_white, 1.0));
     }
@@ -87,7 +93,7 @@ float3 encode(float3 lin) {
 // no hue moves and no channel clips.
 float3 to_proxy(float3 lin) {
     lin = max(lin, 0.0);
-    if (g_hdr == 0) {
+    if (g_hdr == 0 && g_scene_linear == 0) {
         return saturate(lin);
     }
     float m = max(lin.r, max(lin.g, lin.b));
@@ -135,7 +141,7 @@ void resolve_pass(uint2 tid) {
     float3 before = max(original, 0.0);
     float3 result =
         (before + K) * (srgb_to_linear(given) + K) / (srgb_to_linear(shown) + K) - K;
-    if (g_hdr != 0) {
+    if (g_hdr != 0 || g_scene_linear != 0) {
         // Brightening is held to `g_max_ratio` of the pixel's light (plus
         // a floor): a highlight in a part the model brightened as a whole.
         float was = dot(before, LUMA);
