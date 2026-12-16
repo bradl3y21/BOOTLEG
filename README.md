@@ -105,6 +105,8 @@ Create an empty `bootleg-portable.txt` beside the launcher to keep its configura
 
 You can let an AI assistant read your BOOTLEG settings and game log and propose or apply a tuning profile for your exact GPU, resolution and visual priorities. It can help with DLSS/upscaling, HDR, frame-rate caps, VRAM pressure, texture detail, performance alerts and log analysis.
 
+A launcher is all fine and dandy, but it can only offer fixed options and presets. It won't ever be able to tailor your config to exactly what you need and want from your hardware and the way you play. An AI assistant can read the actual settings, logs and hardware details together and tune accordingly.
+
 Paste this prompt into an AI assistant with access to your BOOTLEG folder (or let it read the files you paste):
 
 ```text
