@@ -183,6 +183,19 @@ pub fn input_with_keys(held: u32, anything: bool, raw_vks: &[u8]) -> bool {
         return false;
     };
 
+    if let Some(live_fp) = crate::firstperson::take_native_sync()
+        && let Some(o) = s.opts.iter().position(|o| o.def.target == Target::FirstPerson)
+    {
+        // Keep the live menu row and F7 toggle aligned with the title's native 1P/3P prompt
+        // without rewriting the startup preference in `settings.ini`.
+        let pick = Some(usize::from(live_fp));
+        s.opts[o].wanted = pick;
+        s.opts[o].running = pick;
+        if s.menu.open {
+            show(s);
+        }
+    }
+
     // While listening for a rebind, capture the next keyboard key or Mouse1..Mouse5 click.
     if s.menu.open
         && let Some(mut rb) = s.menu.rebind

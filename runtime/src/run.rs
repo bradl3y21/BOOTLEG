@@ -290,6 +290,8 @@ pub fn run(
     crate::hooks::settings(&hash, image.base());
     crate::hooks::lod_scale(&hash, image.base());
     crate::hooks::first_person(&hash, image.base());
+    // Pause -> Game -> Exit Game: shown, and quits to the desktop (KOVAK_EXIT_GAME=0 leaves it to the title).
+    kovak_hle::exit_game::install_for(&hash, image.base());
     crate::hooks::turn_limit(&hash, image.base());
     crate::hooks::population(&hash, image.base());
     crate::hooks::aim_vignette(&hash, image.base());
