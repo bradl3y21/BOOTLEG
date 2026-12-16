@@ -375,9 +375,10 @@ pub(crate) struct Twin {
     /// The colour texture (made on first use; BOOTLEG lazy twins).
     colour: std::sync::OnceLock<Option<std::sync::Arc<HostTexture>>>,
     /// For a depth texture with a stencil plane, `colour` is the twin of
-    /// that plane (8 bits a texel) and a shared copy-through buffer is used
-    /// (BOOTLEG: shared by size bucket across all twins instead of one
-    /// buffer per texture).
+    /// that plane (8 bits a texel) and this the buffer the two are copied
+    /// through: no colour format shares a family with a depth-stencil
+    /// format, but the host copies between a buffer and one plane.
+    through: std::sync::OnceLock<Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource>>,
     /// For a depth texture with a stencil plane: the twin of its depth
     /// plane, 16 bits a texel for the console's 16-bit depth-stencil
     /// formats and a 32-bit float otherwise. No host colour format holds
@@ -466,18 +467,17 @@ impl Twin {
         self.plane.get().and_then(Option::as_ref)
     }
 
-    /// The stencil copy-through buffer (BOOTLEG: shared by size bucket
-    /// across all twins instead of one buffer per texture).
-    pub(crate) fn through(&self) -> Option<std::sync::Arc<windows::Win32::Graphics::Direct3D12::ID3D12Resource>> {
+    /// The stencil copy-through buffer, allocated on first copy use.
+    pub(crate) fn through(&self) -> Option<&windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
         if !self.has_through() {
             return None;
         }
-        shared_twin_through(&self.depth)
+        self.through.get_or_init(|| make_twin_through(self)).as_ref()
     }
 
     #[cfg(feature = "diagnostics")]
     pub(crate) fn through_if_made(&self) -> Option<&windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
-        None
+        self.through.get().and_then(Option::as_ref)
     }
 }
 
@@ -492,60 +492,8 @@ impl Drop for Twin {
     }
 }
 
-/// Bytes of all allocated (live) depth-texture colour/plane twins.
+/// Bytes of all allocated (live) depth-texture twins and through buffers.
 pub(crate) static TWIN_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Bytes of shared stencil copy-through buffers.
-pub(crate) static TWIN_THROUGH_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// BOOTLEG: one reusable stencil copy-through buffer per power-of-two size
-/// bucket. Every use brackets the buffer Common -> COPY_DEST -> COPY_SOURCE
-/// -> Common on the graphics queue, so sequential copies can share it.
-static TWIN_THROUGH: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::HashMap<u64, Option<std::sync::Arc<windows::Win32::Graphics::Direct3D12::ID3D12Resource>>>>
-> = std::sync::OnceLock::new();
-
-fn shared_twin_through(
-    depth: &HostTexture,
-) -> Option<std::sync::Arc<windows::Win32::Graphics::Direct3D12::ID3D12Resource>> {
-    use std::sync::atomic::Ordering::Relaxed;
-    let host = crate::host::host()?;
-    // SAFETY: a live texture.
-    let of = unsafe { depth.texture.GetDesc() };
-    let planes = u32::from(of.MipLevels) * u32::from(of.DepthOrArraySize);
-    let mut bytes = 0u64;
-    // SAFETY: a plain query; the out pointer is ours.
-    unsafe {
-        host.device.GetCopyableFootprints(
-            &of,
-            planes,
-            planes,
-            0,
-            None,
-            None,
-            None,
-            Some(&mut bytes),
-        );
-    }
-    let bucket = bytes.max(1).next_power_of_two().max(KIB_64);
-    let pool = TWIN_THROUGH.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    let mut pool = pool.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(existing) = pool.get(&bucket) {
-        return existing.clone();
-    }
-    let made = host.uav_buffer(crate::hostmem::Pool::Textures, bucket);
-    let Some(buffer) = made else {
-        TWINS[1].fetch_add(1, Relaxed);
-        pool.insert(bucket, None);
-        return None;
-    };
-    crate::host::name(&buffer, || format!("shared stencil twin copy-through {bucket}"));
-    // SAFETY: plain query of the allocated buffer for its 64 KiB-rounded size.
-    let allocated = unsafe { buffer.GetDesc() }.Width.next_multiple_of(KIB_64);
-    TWIN_THROUGH_BYTES.fetch_add(allocated, Relaxed);
-    let buffer = std::sync::Arc::new(buffer);
-    pool.insert(bucket, Some(buffer.clone()));
-    Some(buffer)
-}
 
 /// Colour twins alive, depth textures with unordered access left without
 /// one, and the copies recorded into depth textures and into twins since
@@ -663,6 +611,39 @@ fn make_twin_colour(twin: &Twin) -> Option<std::sync::Arc<HostTexture>> {
     Some(std::sync::Arc::new(colour))
 }
 
+fn make_twin_through(twin: &Twin) -> Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !twin.has_through() {
+        return None;
+    }
+    let host = crate::host::host()?;
+    // SAFETY: a live texture.
+    let of = unsafe { twin.depth.texture.GetDesc() };
+    let planes = u32::from(of.MipLevels) * u32::from(of.DepthOrArraySize);
+    let mut bytes = 0;
+    // SAFETY: a plain query; the out pointer is ours.
+    unsafe {
+        host.device.GetCopyableFootprints(
+            &of,
+            planes,
+            planes,
+            0,
+            None,
+            None,
+            None,
+            Some(&mut bytes),
+        );
+    }
+    let Some(buffer) = host.uav_buffer(crate::hostmem::Pool::Textures, bytes) else {
+        TWINS[1].fetch_add(1, Relaxed);
+        return None;
+    };
+    // SAFETY: plain query of the allocated buffer for its 64 KiB-rounded size.
+    let allocated = unsafe { buffer.GetDesc() }.Width.next_multiple_of(KIB_64);
+    twin.add_bytes(allocated);
+    Some(buffer)
+}
+
 fn make_twin_plane(twin: &Twin) -> Option<std::sync::Arc<HostTexture>> {
     use windows::Win32::Graphics::Direct3D12::*;
     const UNORDERED_ACCESS: u32 = 0x8;
@@ -730,6 +711,7 @@ fn twin_texture(
         desc: *desc,
         depth,
         colour: std::sync::OnceLock::new(),
+        through: std::sync::OnceLock::new(),
         plane: std::sync::OnceLock::new(),
         #[cfg(feature = "diagnostics")]
         asked: Default::default(),
