@@ -103,6 +103,19 @@ Close the game before switching mods on or off. The next launch uses the enabled
 
 For command-line use, `BOOTLEG_MODS_DIR` adds a search folder and `BOOTLEG_NO_MODS=1` disables native mods.
 
+#### Safe Mode
+
+**Play in Safe Mode** starts the game once with native mods and VISE disabled for that launch only. It does not rename, delete, or rewrite mod files or settings. The Play page also offers Safe Mode after a launch exits with an error, and the Mods page shows the last launch state. With **Advanced mod conveniences** enabled, two consecutive failed Play launches automatically use Safe Mode for the next launch when mods are active; if that Safe Mode launch also fails, the next launch runs normally.
+
+#### Advanced mod conveniences (opt-in)
+
+Turn on **Mods → Advanced mod conveniences** to reveal the optional helpers below. The switch is off by default and the backend refuses these operations while it is off. Nothing is downloaded, imported, or changed unless you click and confirm; no third-party mods are bundled or recommended.
+
+- **VISE manager** - **Install VISE**, **Update VISE**, **Repair VISE**, and **Uninstall VISE** fetch the latest Windows runner bundle from the official `letilav0/VISE` GitHub release. BOOTLEG verifies the release `SHA256SUMS.txt`, the downloaded bundle SHA-256, every extracted file's checksum, and `vise-bundle.json` before copying files beside `bootleg.exe`. User configs (`vise.ini`, menu/MnK settings), custom plugins, scripts, and `mods/` content are preserved. Replaced files are copied to `mod-backups\vise-install-*`, a managed manifest is written to `.vise-install-manifest.json`, and a non-VISE `xinput1_4.dll` is saved as `xinput1_4.dll.pre-vise.bak` and restored on uninstall. If VISE is currently disabled (`xinput1_4.dll.off`), updates keep it disabled. Uninstall removes only unchanged files listed in the manifest and keeps modified or user files. VISE is a separate MIT project and is not included in BOOTLEG.
+- **Install mods from a ZIP or folder** - pick a `.zip` or folder and review the destination preview before installing. Root `.dll`/`.asi` files go to `mods\`; `mods\` and `stream\` trees go to `mods\` / `mods\stream\`; `plugins\` and `scripts\` trees go to VISE's effective plugin/script folders (respecting `vise.ini`). Docs and unrecognized files are skipped, loader/runtime files are blocked, and path traversal, symbolic links/reparse points, duplicate destinations, oversized files, and VISE release bundles are rejected. Existing files are backed up in `mod-backups\mod-install-*` before replacement; identical files are left unchanged; nothing is executed automatically.
+- **Mod sets** - save a named setup of enabled native mods, VISE plugins/scripts, the native-mods switch, and VISE enable state, then **Apply** or **Delete** it later. Sets are stored in `mod-sets.json` beside the launcher.
+- **Mod health & diagnostics** - read-only checks for duplicate files, shadowed load order entries, multiple `ViceHook.dll` copies, enabled Luau scripts without `vise-luau.asi`, disabled VISE and duplicate plugin/script copies, plus recent log tails from `vise.log`, `ViceHook.log`, `shvi.log`, `vicerpf_mods.log`, `play.log` mod lines, and `play.log.err`. **Copy mod diagnostics** copies a text report for bug reports.
+
 ### Ultrawide (built-in VI-Ultrawide)
 
 Turn on **Ultrawide** in the launcher's Graphics page (or set `BOOTLEG_ULTRAWIDE=1`) to play at your monitor's own resolution: 21:9, 32:9 or any other shape, with the HUD and menus laid out for it and the loading art fitted. It is [VI-Ultrawide](https://github.com/outcome/VI-Ultrawide) by **outcome**, built into `bootleg.exe` (no `dxgi.dll` needed). Its options (a fixed `res_x`/`res_y` instead of the monitor's, `fov_scale`, `hud_scale`, `disable_upscaling`, ...) are in `ultrawide\uw-options.ini` beside `bootleg.exe`, created on the first start with it on. Off by default; 16:9 players need nothing.

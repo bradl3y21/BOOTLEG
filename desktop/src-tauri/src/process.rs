@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     config::{self, Config, GAME_EXE, PlayStationInput},
+    mod_guard,
     settings::{self, DEFAULT, SETTINGS, Values},
 };
 
@@ -957,7 +958,8 @@ impl Runner {
         config: Config,
         kind: Kind,
         changes: Values,
-    ) -> Result<()> {
+        requested_safe_mode: bool,
+    ) -> Result<Option<mod_guard::SafeModeReport>> {
         let mut active = self.active.lock().unwrap();
         ensure!(active.kind.is_none(), "An operation is already running");
         config.validate()?;
@@ -972,9 +974,34 @@ impl Runner {
             config.launch.dlss_int8 = "off".into();
             config.launch.dlss_preset = DEFAULT.into();
         }
-        let first = prepare_command(&config, &root, kind)?;
+        let mut first = prepare_command(&config, &root, kind)?;
         if kind == Kind::Play {
             settings::save(&config.paths.data_dir, &changes)?;
+        }
+        let guard = mod_guard::load(base);
+        let auto_safe = kind == Kind::Play
+            && !requested_safe_mode
+            && mod_guard::should_auto_safe(&guard, config.mod_conveniences)
+            && crate::mods::has_active_mods(&config);
+        let safe_mode = kind == Kind::Play && (requested_safe_mode || auto_safe);
+        let safe_report = if safe_mode {
+            first
+                .env(NATIVE_MODS_OVERRIDE, "1")
+                .env("VISE_XINPUT_NO_BOOTSTRAP", "1")
+                .env("VISE_DISABLE_BOOTSTRAP", "1");
+            let (native_mods, vise_plugins, vise_scripts) = crate::mods::safe_mode_counts(&config);
+            Some(mod_guard::SafeModeReport {
+                active: true,
+                auto: auto_safe,
+                native_mods,
+                vise_plugins,
+                vise_scripts,
+            })
+        } else {
+            None
+        };
+        if kind == Kind::Play {
+            mod_guard::begin(base, safe_mode, auto_safe);
         }
         let log = open_launcher_log(&base.join("logs"))?;
         let mut output = Output {
@@ -998,6 +1025,8 @@ impl Runner {
         };
         drop(active);
         let runner = self.clone();
+        let base = base.to_owned();
+        let report = safe_report.clone();
         output.message(format!("Starting {}", kind.label()));
         thread::spawn(move || {
             output.note(format!(
@@ -1005,6 +1034,12 @@ impl Runner {
                 kind.label(),
                 config.paths.bootleg_exe.display()
             ));
+            if let Some(report) = &report {
+                output.note(format!(
+                    "Safe Mode: native mods disabled ({}), VISE disabled ({} plugins, {} scripts).",
+                    report.native_mods, report.vise_plugins, report.vise_scripts
+                ));
+            }
             let result = runner.run(first, &config, &root, nvidia, &mut output);
             if kind == Kind::Play && config.launch.auto_minimize {
                 if let Some(window) = output.app.get_webview_window("main") {
@@ -1015,6 +1050,13 @@ impl Runner {
             let mut active = runner.active.lock().unwrap();
             output.status.active = false;
             output.status.cancelled = active.cancelled;
+            let success = result
+                .as_ref()
+                .is_ok_and(|report| report.exit.success() && !report.compatibility_mode);
+            let exit_code = result.as_ref().ok().and_then(|report| report.exit.code());
+            if kind == Kind::Play {
+                mod_guard::complete(&base, success, active.cancelled, exit_code, safe_mode);
+            }
             let message = if active.cancelled {
                 if kind == Kind::Play {
                     "Game stopped".into()
@@ -1057,7 +1099,7 @@ impl Runner {
             output.message(message);
             *active = Active::default();
         });
-        Ok(())
+        Ok(safe_report)
     }
 
     fn run(

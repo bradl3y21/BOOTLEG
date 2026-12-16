@@ -3,7 +3,7 @@ import { evaluateVramFit } from './vram-fit'
 import { buildAiPrompt, parseSessionReport, type SessionReport } from './report'
 import { rtxGeneration, runtimePlan, vendor } from './runtime/runtimePlan'
 import { updateFrameMetrics } from './runtime/frameMetrics'
-import { renderMods, type ModChange, type ModList } from './views/mods'
+import { renderMods, type ModChange, type ModInstallPreview, type ModList } from './views/mods'
 import { ShaderStats } from './runtime/shaderStats'
 import './styles/mods.css'
 import { invoke } from '@tauri-apps/api/core'
@@ -66,6 +66,7 @@ import type {
   Config,
   Definition,
   Hardware,
+  LaunchGuard,
   LaunchOptions,
   LiveTelemetry,
   LogFilter,
@@ -80,6 +81,7 @@ import type {
   ProfileUndone,
   PromptStyle,
   RuntimeProgress,
+  SafeModeReport,
   SaveSource,
   SaveVaultEntry,
   SetupCheck,
@@ -182,6 +184,18 @@ let pathStates: Record<keyof Paths, PathCheckState> = {
   modsDir: { state: 'optional', detail: 'Optional' },
 }
 type NoticeAction = { label: string; action: string; primary?: boolean }
+type ViseInstallResult = {
+  action: string; version: string; written: number; unchanged: number; preserved: number
+  removed: number; kept: number; backupDir: string | null; warnings: string[]
+}
+type ModInstallResult = {
+  installed: number; replaced: number; unchanged: number; skipped: number
+  backupDir: string | null; warnings: string[]
+}
+type AppliedModSet = {
+  name: string; disableNativeMods: boolean; applied: number; already: number
+  missing: string[]; warnings: string[]
+}
 let notice: { text: string; error: boolean; actions?: NoticeAction[] } | undefined
 let logLines: StoredLogLine[] = []
 let logFilter: LogFilter = 'all'
@@ -295,9 +309,21 @@ function bootlegRootDir(): string {
 let mods: ModList | undefined
 let modsBusy = false
 let modsRequest = 0
+let modPreview: ModInstallPreview | undefined
+let launchGuard: LaunchGuard | undefined
+let safeModeHintDismissed = false
 
 function modsLocked(): boolean {
   return modsBusy || isBusyProcess() || stopping || runtimeBusy || updateInstalling
+}
+
+async function refreshModGuard(redraw = true): Promise<void> {
+  try {
+    launchGuard = await invoke<LaunchGuard>('mod_guard_status')
+    if (redraw && (tab === 'Play' || tab === 'Mods') && !process?.active) renderPane()
+  } catch {
+    // A missing guard file is harmless; keep the last known state.
+  }
 }
 
 async function refreshMods(): Promise<void> {
@@ -308,6 +334,7 @@ async function refreshMods(): Promise<void> {
     const next = await invoke<ModList>('list_mods', { config })
     if (id !== modsRequest || root !== config.paths.bootlegExe || extra !== config.paths.modsDir) return
     mods = next
+    if (next.guard) launchGuard = next.guard
     if (tab === 'Mods') renderPane()
   } catch (error) {
     if (id === modsRequest && tab === 'Mods') setNotice(error, true)
@@ -359,6 +386,135 @@ async function chooseModFolder(clear: boolean): Promise<void> {
   config.paths.modsDir = selected ? await invoke<string>('check_mods_dir', { config, path: selected }) : ''
   try { await saveConfig('Extra mods folder') }
   catch (error) { config.paths.modsDir = old; throw error }
+}
+
+async function installVise(repair: boolean): Promise<void> {
+  if (modsLocked()) return
+  setNotice(t('Downloading and verifying VISE…'))
+  await changeMods(async () => {
+    const result = await invoke<ViseInstallResult>('install_vise', { config, repair })
+    const message = result.action === 'repaired'
+      ? t('VISE {0} repaired: {1} files written, {2} unchanged, {3} preserved.', result.version, result.written, result.unchanged, result.preserved)
+      : result.action === 'updated'
+        ? t('VISE {0} updated: {1} files written, {2} unchanged, {3} preserved.', result.version, result.written, result.unchanged, result.preserved)
+        : t('VISE {0} installed: {1} files written, {2} unchanged, {3} preserved.', result.version, result.written, result.unchanged, result.preserved)
+    setNotice(result.warnings.length ? `${message} ${result.warnings.join(' ')}` : message)
+  })
+}
+
+async function uninstallVise(): Promise<void> {
+  if (modsLocked()) return
+  setNotice(t('Uninstalling VISE…'))
+  await changeMods(async () => {
+    const result = await invoke<ViseInstallResult>('uninstall_vise', { config })
+    const message = t('VISE {0} uninstalled: {1} files removed, {2} kept.', result.version, result.removed, result.kept)
+    setNotice(result.warnings.length ? `${message} ${result.warnings.join(' ')}` : message)
+  })
+}
+
+async function pickModInstallSource(kind: 'archive' | 'folder'): Promise<void> {
+  if (modsLocked()) return
+  const selected = await open(kind === 'archive'
+    ? {
+      title: t('Select a mod ZIP archive'),
+      multiple: false,
+      filters: [{ name: t('{0} files', 'ZIP'), extensions: ['zip'] }],
+    }
+    : { title: t('Select a mod folder'), directory: true, multiple: false })
+  if (typeof selected !== 'string') return
+  await changeMods(async () => {
+    modPreview = undefined
+    try {
+      modPreview = await invoke<ModInstallPreview>('preview_mod_install', { config, source: selected })
+      setNotice(t('Preview ready. Review the destinations before installing.'))
+    } catch (error) {
+      modPreview = undefined
+      throw error
+    }
+  })
+}
+
+async function confirmModInstall(): Promise<void> {
+  if (!modPreview || modsLocked()) return
+  const source = modPreview.source
+  await changeMods(async () => {
+    const result = await invoke<ModInstallResult>('install_mod', { config, source })
+    modPreview = undefined
+    let message = t('Installed {0} new and replaced {1} files. {2} skipped or blocked.', result.installed, result.replaced, result.skipped)
+    if (result.backupDir) message += ` ${t('Backups: {0}', result.backupDir)}`
+    if (result.warnings.length) message += ` ${result.warnings.join(' ')}`
+    setNotice(message)
+  })
+}
+
+async function saveModSet(): Promise<void> {
+  if (modsLocked()) return
+  const input = el<HTMLInputElement>('mod-set-name')
+  const name = (input?.value ?? '').trim()
+  if (!name) {
+    setNotice(t('Enter a mod set name.'), true)
+    input?.focus()
+    return
+  }
+  await changeMods(async () => {
+    const saved = await invoke<{ name: string }>('save_mod_set', { config, name })
+    setNotice(t('Saved mod set "{0}".', saved.name))
+  })
+}
+
+async function applyModSet(name: string): Promise<void> {
+  if (modsLocked()) return
+  await changeMods(async () => {
+    const result = await invoke<AppliedModSet>('apply_mod_set', { config, name })
+    config.launch.disableNativeMods = result.disableNativeMods
+    await saveConfig('Mod set')
+    let message = t('Applied mod set "{0}": {1} changed, {2} already matched.', result.name, result.applied, result.already)
+    if (result.missing.length) message += ` ${t('Missing: {0}', result.missing.join(', '))}`
+    if (result.warnings.length) message += ` ${result.warnings.join(' ')}`
+    setNotice(message)
+  })
+}
+
+async function deleteModSet(name: string): Promise<void> {
+  if (modsLocked()) return
+  await changeMods(async () => {
+    await invoke('delete_mod_set', { config, name })
+    setNotice(t('Deleted mod set "{0}".', name))
+  })
+}
+
+function modDiagnosticsText(): string {
+  const issues = mods?.health?.issues ?? []
+  const logs = mods?.logs ?? []
+  const lines = ['BOOTLEG mod diagnostics', `Generated: ${new Date().toISOString()}`, '', 'Issues:']
+  if (!issues.length) lines.push('  none')
+  for (const issue of issues) lines.push(`  [${issue.severity}] ${issue.text}`)
+  lines.push('', 'Native mods:')
+  if (!mods?.mods.length) lines.push('  none')
+  for (const file of mods?.mods ?? []) {
+    lines.push(`  ${file.enabled ? 'on ' : 'off'} ${file.path}${file.shadowed ? ' (shadowed)' : ''}${file.conflict ? ' (conflict)' : ''}`)
+  }
+  if (mods?.vise) {
+    lines.push('', `VISE: ${mods.vise.enabled ? 'on' : 'off'}${mods.vise.canToggle ? '' : ' (needs attention)'}`)
+    for (const plugin of mods.vise.plugins) lines.push(`  plugin ${plugin.enabled ? 'on ' : 'off'} ${plugin.name}${plugin.conflict ? ' (conflict)' : ''}`)
+    for (const script of mods.vise.scripts) lines.push(`  script ${script.enabled ? 'on ' : 'off'} ${script.name}${script.conflict ? ' (conflict)' : ''}`)
+  }
+  if (mods?.viseInstall) {
+    lines.push(`  install: installed=${mods.viseInstall.installed} version=${mods.viseInstall.version ?? 'unknown'} managed=${mods.viseInstall.managed}`)
+  }
+  for (const log of logs) {
+    lines.push('', `--- ${log.name} (${log.path}) ---`, ...log.lines)
+  }
+  return lines.join('\n')
+}
+
+async function copyModDiagnostics(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(modDiagnosticsText())
+    setNotice(t('Copied mod diagnostics.'))
+  } catch (error) {
+    setNotice(error, true)
+  }
 }
 
 function isBusyProcess(): boolean {
@@ -1456,6 +1612,18 @@ function updateFactsBar(): void {
   if (bar) replaceContent(bar, renderFactsBarInner())
 }
 
+function renderSafeModeRecovery(): string {
+  if (!ready || safeModeHintDismissed || !launchGuard) return ''
+  if (!(launchGuard.consecutiveFailures > 0 && launchGuard.lastExitOk === false && !launchGuard.running)) return ''
+  return `<div class="callout" role="alert">
+    <p class="callout-text">${esc(t('The last launch did not exit cleanly. If a mod caused it, start once in Safe Mode without native mods or VISE.'))}</p>
+    <div class="mod-buttons">
+      <button type="button" class="btn sm primary" data-action="safe-mode-play">${esc(t('Play in Safe Mode'))}</button>
+      <button type="button" class="btn sm" data-action="dismiss-safe-mode-hint">${esc(t('Dismiss'))}</button>
+    </div>
+  </div>`
+}
+
 function renderPlay(): string {
   return renderDashboard({
     ready,
@@ -1463,6 +1631,7 @@ function renderPlay(): string {
     facts: renderFactsBarInner(),
     graphics: ready ? renderQuickGraphicsInner() : '',
     report: renderSessionReportInner(),
+    recovery: renderSafeModeRecovery(),
   })
 }
 
@@ -3021,7 +3190,10 @@ function renderPane(): void {
       drawSettingsTabContent()
       break
     case 'Mods':
-      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked()))
+      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked(), {
+        conveniences: config.modConveniences,
+        preview: modPreview,
+      }))
       break
     case 'Runtimes':
       replaceContent(pane, renderRuntimes())
@@ -3273,7 +3445,7 @@ async function pickPath(key: keyof Paths | 'mfgUnlocker'): Promise<void> {
   if (revision === updateRevision && typeof chosen === 'string') await changePath(key, chosen)
 }
 
-async function launchProcess(kind: ProcessKind): Promise<void> {
+async function launchProcess(kind: ProcessKind, safeMode = false): Promise<void> {
   if (isBusyProcess() || runtimeBusy || modsBusy || updateInstalling) return
   if (!pathsReady(kind, pathStates)) return
   starting = true
@@ -3295,7 +3467,14 @@ async function launchProcess(kind: ProcessKind): Promise<void> {
     await flushPendingWrites()
     if (needsCache && edit !== cacheEdit) return
     if (revision !== updateRevision || updateInstalling || !pathsReady(kind, pathStates)) return
-    await invoke<void>('start_process', { config, kind, changes: {} })
+    const report = await invoke<SafeModeReport | undefined>('start_process', {
+      config, kind, changes: {}, safeMode: kind === 'play' && safeMode,
+    })
+    if (report?.active) {
+      setNotice(report.auto
+        ? t('Safe Mode started automatically: native mods disabled ({0}), VISE disabled ({1} plugins, {2} scripts).', report.nativeMods, report.visePlugins, report.viseScripts)
+        : t('Safe Mode: native mods disabled ({0}), VISE disabled ({1} plugins, {2} scripts).', report.nativeMods, report.visePlugins, report.viseScripts))
+    }
   } catch (error) {
     telemetry.startedAt = null
     setNotice(error, true)
@@ -3928,6 +4107,7 @@ function flashCopied(button: HTMLButtonElement, ms: number): void {
 
 function selectTab(next: Tab, focus = false): void {
   if (tab !== next) {
+    if (tab === 'Mods') modPreview = undefined
     tab = next
     if (tab === 'Mods') mods = undefined
     if (notice && !notice.error) setNotice()
@@ -3955,6 +4135,44 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'mods-clear':
     case 'mods-browse':
       await changeMods(() => chooseModFolder(name === 'mods-clear'))
+      break
+    case 'mods-safe-mode':
+    case 'safe-mode-play':
+      if (!ready) setNotice(t('Select the game folder and bootleg.exe.'), true)
+      else await launchProcess('play', true)
+      break
+    case 'dismiss-safe-mode-hint':
+      safeModeHintDismissed = true
+      renderPane()
+      break
+    case 'vise-install':
+      await installVise(triggerBtn?.dataset.repair === 'true')
+      break
+    case 'vise-uninstall':
+      await uninstallVise()
+      break
+    case 'mods-pick-install':
+      await pickModInstallSource(triggerBtn?.dataset.source === 'folder' ? 'folder' : 'archive')
+      break
+    case 'mods-confirm-install':
+      await confirmModInstall()
+      break
+    case 'mods-cancel-install':
+      modPreview = undefined
+      setNotice()
+      renderPane()
+      break
+    case 'mod-set-save':
+      await saveModSet()
+      break
+    case 'mod-set-apply':
+      if (triggerBtn?.dataset.name) await applyModSet(triggerBtn.dataset.name)
+      break
+    case 'mod-set-delete':
+      if (triggerBtn?.dataset.name) await deleteModSet(triggerBtn.dataset.name)
+      break
+    case 'mods-copy-diagnostics':
+      await copyModDiagnostics()
       break
     case 'dismiss-shader-result':
       shaderResult = undefined
@@ -4710,6 +4928,13 @@ function wireEvents(): void {
       const action: ModChange = JSON.parse(decodeURIComponent(target.dataset.mod))
       const checked = target.checked
       void changeMods(() => setMod(action, checked))
+    } else if (target.dataset.modConveniences && target instanceof HTMLInputElement) {
+      const enabled = target.checked
+      void changeMods(async () => {
+        config.modConveniences = enabled
+        if (!enabled) modPreview = undefined
+        await saveConfig('Advanced mod conveniences')
+      })
     } else if (target.dataset.autoscroll && target instanceof HTMLInputElement) {
       setAutoScroll(target.checked)
     } else if (target.dataset.launcherLanguage) {
@@ -5012,6 +5237,7 @@ async function changeLanguage(value: string): Promise<void> {
 async function main(): Promise<void> {
   boot = await invoke<Bootstrap>('bootstrap')
   config = boot.config
+  launchGuard = boot.launchGuard
   await setLanguage(config.language, boot.systemLanguage).catch(() => setLanguage('en', null))
   mountShell()
   definitions = new Map(boot.definitions.map(def => [def.key, def]))
@@ -5035,6 +5261,7 @@ async function main(): Promise<void> {
         if (process.kind === 'play') {
           void refreshSettings()
           void refreshSessionReport()
+          void refreshModGuard()
         }
       }
       updateChrome()

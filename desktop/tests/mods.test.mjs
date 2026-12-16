@@ -38,10 +38,18 @@ test('Mods safely renders every language and keeps file actions tied to their or
     assert.doesNotMatch(html, /<x>|<script>/)
     assert.match(html, /&lt;x&gt;&amp;\.asi/)
     const switches = inputs(html)
-    assert.equal(switches.length, 6)
-    assert.deepEqual(switches.map(s => s.includes(' disabled')), [true, false, true, true, false, false])
-    const key = switches[1].match(/data-mod="([^"]+)"/)[1]
+    assert.equal(switches.length, 7)
+    assert.deepEqual(switches.map(s => s.includes(' disabled')), [false, true, false, true, true, false, false])
+    assert.ok(switches.some(s => s.includes('data-mod-conveniences')))
+    const key = switches[2].match(/data-mod="([^"]+)"/)[1]
     assert.deepEqual(JSON.parse(decodeURIComponent(key)), { kind: 'file', path: 'mods/<x>&.asi' })
+    assert.doesNotMatch(html, /<strong>VISE manager|<strong>Mod sets|<strong>Mod health|Choose ZIP|Save current/)
+    const advanced = renderMods({ ...fixture(), viseInstall: { installed: false, version: null, targetBuild: null, managed: false, proxyDisabled: false, backupPresent: false }, health: { issues: [] }, logs: [], modSets: [] }, 'other', false, false, { conveniences: true })
+    assert.match(advanced, /VISE manager/)
+    assert.match(advanced, /Install mods from a ZIP or folder/)
+    assert.match(advanced, /Mod sets/)
+    assert.match(advanced, /Mod health &amp; diagnostics/)
+    assert.match(advanced, /Install VISE/)
   }
   await setLanguage('en')
 })
@@ -55,6 +63,42 @@ test('busy state prevents changes but leaves browsing and refresh available', ()
   assert.match(html, /data-action="mods-browse" disabled/)
   assert.match(html, /data-action="mods-refresh">/)
   assert.match(renderMods({ ...list, vise: null, mods: [] }, '', false, false), /No native mods found/)
+})
+
+test('advanced conveniences render escaped previews, mod sets, health issues and logs', () => {
+  const list = {
+    ...fixture(),
+    mods: [],
+    warnings: [],
+    vise: null,
+    viseInstall: { installed: true, version: '0.6.2', targetBuild: '1.0.2.1', managed: true, proxyDisabled: false, backupPresent: true },
+    health: { issues: [{ severity: 'warning', text: '<img src=x onerror=alert(1)>' }] },
+    logs: [{ name: 'vise.log', path: 'C:/runner/vise.log', lines: ['<script>bad()</script>', 'plugin loaded'], errorLines: 1 }],
+    modSets: [{ name: '" onmouseover="x', created: 1, disableNativeMods: false, viseEnabled: true, native: 2, plugins: 1, scripts: 3 }],
+    guard: { running: false, safeMode: false, autoSafe: false, consecutiveFailures: 1, lastExitOk: false, lastExitCode: 1 },
+  }
+  const preview = {
+    source: 'C:/mods/<x>.zip', sourceKind: 'archive',
+    entries: [
+      { path: '<b>.asi', destination: 'mods/<b>.asi', group: 'mods', action: 'replace', reason: 'Existing <file> is backed up.', size: 10 },
+      { path: 'xinput1_4.dll', destination: '', group: 'blocked', action: 'blocked', reason: 'Loader file <blocked>.', size: 2 },
+      { path: 'readme.md', destination: '', group: 'skip', action: 'skip', reason: 'Docs.', size: 1 },
+    ],
+    installCount: 0, replaceCount: 1, skippedCount: 2, warnings: ['<bad>'],
+  }
+  const html = renderMods(list, '', false, false, { conveniences: true, preview })
+  assert.doesNotMatch(html, /<img|<script|<b>|<bad>|onmouseover="x"/)
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/)
+  assert.match(html, /&lt;script&gt;bad\(\)&lt;\/script&gt;/)
+  assert.match(html, /Install 1 files/)
+  assert.match(html, /Update VISE/)
+  assert.match(html, /Repair VISE/)
+  assert.match(html, /Uninstall VISE/)
+  assert.match(html, /0\.6\.2/)
+  assert.match(html, /Mod sets/)
+  assert.match(html, /data-action="mod-set-apply" data-name="&quot; onmouseover=&quot;x"/)
+  assert.match(html, /The last launch did not exit cleanly/)
+  assert.match(renderMods(list, '', false, false, {}), /Safe Mode/)
 })
 
 const packages = ['agility', 'sdl', 'dlss', 'dlss-int8', 'dlss-rr', 'streamline', 'mfg', 'fsr', 'xess']

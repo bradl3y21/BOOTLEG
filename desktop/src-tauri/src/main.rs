@@ -6,6 +6,10 @@ mod config;
 mod cpu;
 #[path = "system/hardware.rs"]
 mod hardware;
+mod mod_diagnostics;
+mod mod_guard;
+mod mod_install;
+mod mod_sets;
 mod mods;
 mod pcsetup;
 mod process;
@@ -15,6 +19,7 @@ mod save_import;
 mod save_vault;
 mod settings;
 mod updater;
+mod vise_install;
 
 use std::{
     fs,
@@ -53,6 +58,7 @@ struct Bootstrap {
     single_key_actions: &'static [&'static str],
     definitions: Vec<settings::Definition>,
     notice: Option<String>,
+    launch_guard: mod_guard::LaunchGuard,
 }
 
 #[tauri::command]
@@ -61,6 +67,7 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
         Ok(config) => (config, None),
         Err(error) => (Config::initial(&state.base), Some(format!("{error:#}"))),
     };
+    let launch_guard = mod_guard::recover(&state.base);
     Bootstrap {
         app_version: updater::CURRENT_VERSION.to_owned(),
         system_language: config::system_language(),
@@ -70,6 +77,7 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
         single_key_actions: bindings::SINGLE_KEY_ACTIONS,
         definitions: settings::definitions(),
         notice,
+        launch_guard,
     }
 }
 
@@ -246,7 +254,8 @@ fn start_process(
     config: Config,
     kind: process::Kind,
     changes: Values,
-) -> Reply<()> {
+    safe_mode: bool,
+) -> Reply<Option<mod_guard::SafeModeReport>> {
     let _operation = state
         .operations
         .try_lock()
@@ -257,7 +266,12 @@ fn start_process(
     {
         eprintln!("save vault auto-backup skipped: {error:#}");
     }
-    reply(state.runner.start(app, &state.base, config, kind, changes))
+    reply(state.runner.start(app, &state.base, config, kind, changes, safe_mode))
+}
+
+#[tauri::command]
+fn mod_guard_status(state: State<'_, Launcher>) -> mod_guard::LaunchGuard {
+    mod_guard::load(&state.base)
 }
 
 #[tauri::command]
@@ -472,8 +486,8 @@ fn open_link(name: String) -> Reply<()> {
 }
 
 #[tauri::command]
-fn list_mods(config: Config) -> mods::ModList {
-    mods::list(&config)
+fn list_mods(state: State<'_, Launcher>, config: Config) -> mods::ModList {
+    mods::list_with_base(&config, &state.base)
 }
 
 // Serialize changes with Play, shader preparation, save imports and updates.
@@ -484,6 +498,118 @@ fn change_mod<T>(state: &Launcher, change: impl FnOnce() -> Result<T>) -> Reply<
         return Err("Stop the current operation before changing mods.".into());
     }
     reply(change())
+}
+
+fn require_conveniences(config: &Config) -> Result<()> {
+    ensure!(
+        config.mod_conveniences,
+        "Turn on Advanced mod conveniences in Mods first."
+    );
+    Ok(())
+}
+
+#[tauri::command]
+async fn install_vise(
+    state: State<'_, Launcher>,
+    config: Config,
+    repair: bool,
+) -> Reply<vise_install::ViseInstallResult> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        change_mod(&state, || {
+            require_conveniences(&config)?;
+            vise_install::install_latest(&config, &state.base, repair)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn uninstall_vise(
+    state: State<'_, Launcher>,
+    config: Config,
+) -> Reply<vise_install::ViseInstallResult> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        change_mod(&state, || {
+            require_conveniences(&config)?;
+            vise_install::uninstall(&config, &state.base)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn preview_mod_install(
+    state: State<'_, Launcher>,
+    config: Config,
+    source: PathBuf,
+) -> Reply<mod_install::ModInstallPreview> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        require_conveniences(&config).map_err(|error| format!("{error:#}"))?;
+        if state.runner.busy() {
+            return Err("Stop the current operation before installing mods.".into());
+        }
+        reply(mod_install::preview(&config, &source))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn install_mod(
+    state: State<'_, Launcher>,
+    config: Config,
+    source: PathBuf,
+) -> Reply<mod_install::ModInstallResult> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        change_mod(&state, || {
+            require_conveniences(&config)?;
+            mod_install::install(&config, &state.base, &source)
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn save_mod_set(
+    state: State<'_, Launcher>,
+    config: Config,
+    name: String,
+) -> Reply<mod_sets::ModSetSummary> {
+    change_mod(&state, || {
+        require_conveniences(&config)?;
+        mod_sets::save(&state.base, &config, &name)
+    })
+}
+
+#[tauri::command]
+fn apply_mod_set(
+    state: State<'_, Launcher>,
+    config: Config,
+    name: String,
+) -> Reply<mod_sets::AppliedModSet> {
+    change_mod(&state, || {
+        require_conveniences(&config)?;
+        mod_sets::apply(&state.base, &config, &name)
+    })
+}
+
+#[tauri::command]
+fn delete_mod_set(
+    state: State<'_, Launcher>,
+    config: Config,
+    name: String,
+) -> Reply<Vec<mod_sets::ModSetSummary>> {
+    change_mod(&state, || {
+        require_conveniences(&config)?;
+        mod_sets::remove(&state.base, &name)
+    })
 }
 
 #[tauri::command]
@@ -665,6 +791,14 @@ fn main() {
             open_mods_folder,
             toggle_vise,
             toggle_vise_item,
+            install_vise,
+            uninstall_vise,
+            preview_mod_install,
+            install_mod,
+            save_mod_set,
+            apply_mod_set,
+            delete_mod_set,
+            mod_guard_status,
             open_link,
             pc_checks,
             pc_fix,

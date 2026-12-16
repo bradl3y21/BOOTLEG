@@ -10,9 +10,10 @@ export interface DashboardContent {
   facts: string
   graphics: string
   report: string
+  recovery?: string
 }
 
-export function renderDashboard({ ready, onboarding, facts, graphics, report }: DashboardContent): string {
+export function renderDashboard({ ready, onboarding, facts, graphics, report, recovery = '' }: DashboardContent): string {
   if (!ready) {
     return `
       <div class="play-stack is-setup">
@@ -44,6 +45,7 @@ export function renderDashboard({ ready, onboarding, facts, graphics, report }: 
           <p class="callout-text" id="shader-result-text" role="status"></p>
           <button type="button" class="btn sm ghost" data-action="dismiss-shader-result">${tx('Dismiss')}</button>
         </div>
+        ${recovery}
         <div class="shader-drawer" id="shader-drawer" aria-label="${tx('Shader preparation')}" hidden>
           <div class="shader-drawer-top">
             <div class="shader-drawer-title">

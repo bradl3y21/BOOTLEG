@@ -97,7 +97,7 @@ Use the repository's Releases page for prebuilt downloads.
 3. Keep `bootleg-launcher.exe`, `bootleg.exe`, and `shader-replace` together.
 4. Open the launcher, choose the game folder, and install the recommended runtimes.
 
-Changes save automatically. Use Settings for graphics, controls, and paths. The launcher also provides shader preparation, mod management, logs, a Session Report with a copyable AI tuning prompt, shareable tuning profiles with undo, a Save Vault for snapshots, and Input Lab scope precision.
+Changes save automatically. Use Settings for graphics, controls, and paths. The launcher also provides shader preparation, mod management, logs, a Session Report with a copyable AI tuning prompt, shareable tuning profiles with undo, a Save Vault for snapshots, and Input Lab scope precision. Mods includes Safe Mode recovery and an opt-in **Advanced mod conveniences** section (off by default) with a verified VISE manager, safe ZIP/folder mod import with preview and backups, named mod sets, and read-only mod health/log diagnostics.
 
 Create an empty `bootleg-portable.txt` beside the launcher to keep its configuration there. Install updates manually as a matching launcher and runtime pair; in-app updates are disabled until a release source is configured.
 

@@ -208,6 +208,9 @@ pub struct Config {
     pub theme: Theme,
     #[serde(default = "default_language")]
     pub language: String,
+    /// Opt-in mod conveniences (VISE manager, local installer, mod sets, health panel).
+    #[serde(default, rename = "modConveniences", alias = "mod_conveniences")]
+    pub mod_conveniences: bool,
 }
 
 impl Default for Config {
@@ -217,6 +220,7 @@ impl Default for Config {
             launch: LaunchOptions::default(),
             theme: Theme::default(),
             language: default_language(),
+            mod_conveniences: false,
         }
     }
 }
@@ -278,6 +282,7 @@ impl Config {
                 shader_replace: from_env("BOOTLEG_SHADER_REPLACE").unwrap_or_default(),
                 mods_dir: PathBuf::new(),
             },
+            mod_conveniences: false,
             ..Self::default()
         }
     }
@@ -681,12 +686,15 @@ mod tests {
         let mut config = Config::initial(dir.path());
         config.launch.resolution = "2560x1440".into();
         config.launch.card_budget = Some(6144);
+        config.mod_conveniences = true;
         config.theme.preset = "paper".into();
         config
             .theme
             .colors
             .insert("accent".into(), "#333333".into());
         config.save(dir.path()).unwrap();
+        let json = serde_json::from_slice::<serde_json::Value>(&fs::read(dir.path().join("launcher-config.json")).unwrap()).unwrap();
+        assert_eq!(json["modConveniences"], true);
         assert_eq!(Config::load(dir.path()).unwrap(), config);
         config
             .theme

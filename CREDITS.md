@@ -202,6 +202,7 @@ The following original source references are retained here while product names a
 - `desktop/src-tauri/src/pcsetup.rs`: Audits `dir` for foreign shader-pack files (e.g. Victory/ReVictory or LarpCity packs
 - `desktop/src-tauri/src/pcsetup.rs`: Saves from LarpCity
 - `desktop/src-tauri/src/pcsetup.rs`: LarpCity's data folders: `%LOCALAPPDATA%\larp\data`, the folders its
+- `desktop/src-tauri/src/vise_install.rs`, `desktop/src-tauri/src/mods.rs`: VISE launcher integration follows the public VISE bundle layout (`vise-bundle.json`, `SHA256SUMS.txt`, `xinput1_4.dll` proxy contract) by letilav0/VISE (MIT). VISE is downloaded on demand from its official GitHub release and is not bundled with BOOTLEG.
 - `desktop/src-tauri/src/process.rs`: files (such as Victory/ReVictory or LarpCity shader packs) are mixed into
 - `linux/build.sh`: Based on XiRIseven's #204 and LarpCity's Linux scripts.
 - `linux/common.sh`: Shared by run.sh and setup.sh. Adapted from XiRIseven's #204 and LarpCity.

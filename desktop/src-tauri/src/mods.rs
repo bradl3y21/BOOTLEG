@@ -1,4 +1,4 @@
-//! Manage the core's two native search locations and VISE's independent loader.
+﻿//! Manage the core's two native search locations and VISE's independent loader.
 //! Only rename files discovered in a fresh scan. Never load a mod into the launcher.
 
 use std::{
@@ -22,6 +22,11 @@ pub struct ModList {
     pub vise: Option<Vise>,
     pub no_mods: bool,
     pub warnings: Vec<String>,
+    pub vise_install: crate::vise_install::ViseInstallInfo,
+    pub health: crate::mod_diagnostics::ModHealth,
+    pub logs: Vec<crate::mod_diagnostics::ModLog>,
+    pub mod_sets: Vec<crate::mod_sets::ModSetSummary>,
+    pub guard: Option<crate::mod_guard::LaunchGuard>,
 }
 
 #[derive(Debug, Serialize)]
@@ -70,7 +75,7 @@ pub struct ViseItem {
     path: PathBuf,
 }
 
-fn safe_name(name: &str) -> bool {
+pub(crate) fn safe_name(name: &str) -> bool {
     let stem = name
         .split('.')
         .next()
@@ -89,7 +94,7 @@ fn safe_name(name: &str) -> bool {
             stem.strip_prefix(prefix).is_some_and(|rest| {
                 matches!(
                     rest,
-                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "Â¹" | "Â²" | "Â³"
                 )
             })
         })
@@ -101,7 +106,7 @@ fn is_reparse_point(attributes: u32) -> bool {
 }
 
 // symlink_metadata also sees dangling links, which must never count as free names.
-fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
+pub(crate) fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -124,7 +129,7 @@ fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
 
 /// Check each ancestor before descending. Missing directories are allowed only for
 /// the fixed default folder and safe relative VISE folders, which Open can create.
-fn check_dir(dir: &Path) -> Result<bool> {
+pub(crate) fn check_dir(dir: &Path) -> Result<bool> {
     ensure!(
         dir.is_absolute() && dir.parent().is_some(),
         "Choose a local folder, not a drive root"
@@ -151,7 +156,7 @@ fn check_dir(dir: &Path) -> Result<bool> {
     Ok(true)
 }
 
-fn runner(config: &Config) -> Result<&Path> {
+pub(crate) fn runner(config: &Config) -> Result<&Path> {
     let exe = &config.paths.bootleg_exe;
     let dir = exe.parent().context("Select bootleg.exe first")?;
     ensure!(
@@ -188,7 +193,7 @@ fn runtime_folder(name: &str) -> bool {
     )
 }
 
-fn runtime_file(name: &str) -> bool {
+pub(crate) fn runtime_file(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name.ends_with(".exe")
         || matches!(
@@ -295,7 +300,7 @@ pub fn extra_dir(config: &Config) -> Result<Option<PathBuf>> {
     resolve_extra(config, env::var_os("BOOTLEG_MODS_DIR").map(PathBuf::from))
 }
 
-fn loaded_name(name: &str) -> (&str, bool) {
+pub(crate) fn loaded_name(name: &str) -> (&str, bool) {
     match name.rsplit_once('.') {
         Some((base, suffix))
             if suffix.eq_ignore_ascii_case("off") || suffix.eq_ignore_ascii_case("disabled") =>
@@ -306,13 +311,13 @@ fn loaded_name(name: &str) -> (&str, bool) {
     }
 }
 
-fn ext_is(name: &str, ext: &str) -> bool {
+pub(crate) fn ext_is(name: &str, ext: &str) -> bool {
     Path::new(name)
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
-fn native_kind(name: &str) -> Option<&'static str> {
+pub(crate) fn native_kind(name: &str) -> Option<&'static str> {
     ["dll", "asi"].into_iter().find(|k| ext_is(name, k))
 }
 
@@ -552,17 +557,17 @@ fn proxy(dir: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn vise_root(config: &Config) -> Result<Option<&Path>> {
+pub(crate) fn vise_root(config: &Config) -> Result<Option<&Path>> {
     let dir = runner(config)?;
     Ok(metadata(&dir.join("vise_core.dll"))?
         .filter(|m| m.is_file())
         .map(|_| dir))
 }
 
-struct ViseConfig {
-    plugins: PathBuf,
-    scripts: PathBuf,
-    watch: bool,
+pub(crate) struct ViseConfig {
+    pub(crate) plugins: PathBuf,
+    pub(crate) scripts: PathBuf,
+    pub(crate) watch: bool,
 }
 
 fn relative_dir(root: &Path, value: &str) -> Result<PathBuf> {
@@ -588,7 +593,7 @@ fn relative_dir(root: &Path, value: &str) -> Result<PathBuf> {
 
 // Mirror the relevant core_config.cpp keys, BOM, case and inline comment rules.
 // An unsafe override must never silently redirect a toggle to the default folder.
-fn vise_config(dir: &Path) -> Result<ViseConfig> {
+pub(crate) fn vise_config(dir: &Path) -> Result<ViseConfig> {
     let bytes = read_optional(&dir.join("vise.ini"), 256 * 1024)?.unwrap_or_default();
     let ini = std::str::from_utf8(&bytes).context("vise.ini is not UTF-8")?;
     ensure!(!ini.contains('\0'), "Invalid NUL in vise.ini");
@@ -661,6 +666,25 @@ fn vise(config: &Config, warnings: &mut Vec<String>) -> Result<Option<Vise>> {
 }
 
 pub fn list(config: &Config) -> ModList {
+    list_at(config, None)
+}
+
+pub fn list_with_base(config: &Config, base: &Path) -> ModList {
+    list_at(config, Some(base))
+}
+
+/// VISE's effective plugins/scripts folders, even before VISE is installed.
+pub(crate) fn vise_install_dirs(config: &Config) -> Result<(PathBuf, PathBuf)> {
+    let dir = runner(config)?;
+    if let Some(root) = vise_root(config)? {
+        if let Ok(settings) = vise_config(root) {
+            return Ok((settings.plugins, settings.scripts));
+        }
+    }
+    Ok((dir.join("plugins"), dir.join("scripts")))
+}
+
+fn list_at(config: &Config, base: Option<&Path>) -> ModList {
     let mut warnings = Vec::new();
     let folders = native_folders(config, extra_dir(config), &mut warnings);
     let mods = native_mods(&folders, &mut warnings);
@@ -672,16 +696,59 @@ pub fn list(config: &Config) -> ModList {
     } else {
         None
     };
-    ModList {
+    let mut state = ModList {
         folders,
         mods,
         vise,
         warnings,
         no_mods: env::var("BOOTLEG_NO_MODS").is_ok_and(|s| s.trim() == "1"),
-    }
+        vise_install: crate::vise_install::local_info(config),
+        health: crate::mod_diagnostics::ModHealth::default(),
+        logs: Vec::new(),
+        mod_sets: base.map(crate::mod_sets::list).unwrap_or_default(),
+        guard: base.map(crate::mod_guard::load),
+    };
+    state.health = crate::mod_diagnostics::health(config, &state);
+    state.logs = crate::mod_diagnostics::logs(config, base);
+    state
 }
 
-fn create_dir(dir: &Path) -> Result<()> {
+/// Counts of enabled items a Safe Mode launch skips, for the UI summary.
+pub fn safe_mode_counts(config: &Config) -> (usize, usize, usize) {
+    let state = list(config);
+    let native = state
+        .mods
+        .iter()
+        .filter(|m| m.enabled && !m.shadowed && !m.conflict)
+        .count();
+    let (mut plugins, mut scripts) = (0, 0);
+    if let Some(vise) = state.vise {
+        plugins = vise
+            .plugins
+            .iter()
+            .filter(|item| item.enabled && !item.conflict)
+            .count();
+        scripts = vise
+            .scripts
+            .iter()
+            .filter(|item| item.enabled && !item.conflict)
+            .count();
+    }
+    (native, plugins, scripts)
+}
+
+pub fn has_active_mods(config: &Config) -> bool {
+    let state = list(config);
+    let active_files = state.mods.iter().any(|m| m.enabled)
+        || state.vise.as_ref().is_some_and(|vise| {
+            vise.enabled
+                || vise.plugins.iter().any(|p| p.enabled)
+                || vise.scripts.iter().any(|s| s.enabled)
+        });
+    active_files
+}
+
+pub(crate) fn create_dir(dir: &Path) -> Result<()> {
     if check_dir(dir)? {
         return Ok(());
     }

@@ -1,4 +1,4 @@
-.mods-page {
+﻿.mods-page {
   display: grid;
   gap: 22px;
   min-width: 0;
@@ -35,4 +35,87 @@
 @media (max-width: 580px) {
   .mod-head, .mod-folder { align-items: flex-start; gap: 8px; }
   .mod-row, .mod-folder { padding-inline: 6px; }
+}
+
+.mod-set-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mod-set-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 8px 10px;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  font: inherit;
+}
+.mod-set-row, .mod-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.mod-preview {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+.mod-preview-list {
+  display: grid;
+  gap: 6px;
+  max-height: 300px;
+  overflow: auto;
+}
+.mod-preview-row {
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.mod-preview-row > span:first-child { min-width: 0; }
+.mod-badge {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mod-badge-install, .mod-badge-same { border-color: var(--ok); color: var(--ok); }
+.mod-badge-replace { border-color: var(--warn); color: var(--warn); }
+.mod-badge-blocked { border-color: var(--danger); color: var(--danger); }
+.mod-issue {
+  margin: 0;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--accent);
+  overflow-wrap: anywhere;
+}
+.mod-issue > span { font-weight: 700; margin-inline-end: 6px; }
+.mod-issue-warning { border-inline-start-color: var(--warn); }
+.mod-log {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+.mod-log summary { cursor: pointer; }
+.mod-log pre {
+  margin: 8px 0 0;
+  padding: 10px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--surface);
+  border-radius: var(--r);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

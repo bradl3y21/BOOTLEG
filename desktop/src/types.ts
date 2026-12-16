@@ -81,6 +81,26 @@ export interface Config {
   launch: LaunchOptions
   theme: Theme
   language: Language
+  modConveniences: boolean
+}
+
+export interface LaunchGuard {
+  running: boolean
+  safeMode: boolean
+  autoSafe: boolean
+  consecutiveFailures: number
+  lastExitOk: boolean | null
+  lastExitCode: number | null
+  lastStarted: number | null
+  lastFinished: number | null
+}
+
+export interface SafeModeReport {
+  active: boolean
+  auto: boolean
+  nativeMods: number
+  visePlugins: number
+  viseScripts: number
 }
 
 export interface Definition {
@@ -102,6 +122,7 @@ export interface Bootstrap {
   singleKeyActions: string[]
   definitions: Definition[]
   notice: string | null
+  launchGuard?: LaunchGuard
 }
 
 export interface UpdateInfo {
