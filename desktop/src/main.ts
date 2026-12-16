@@ -3224,14 +3224,15 @@ async function refreshRuntimes(rerender = true): Promise<void> {
   }
 }
 
-async function installRuntimeIds(ids: string[]): Promise<void> {
-  if (runtimeBusy || isBusyProcess() || !config.paths.kovakExe || !ids.length) return
+async function installRuntimeIds(ids: string[]): Promise<boolean> {
+  if (runtimeBusy || isBusyProcess() || !config.paths.kovakExe || !ids.length) return false
   runtimeBusy = true
   runtimeRequest++
   runtimeLoading = false
   setNotice()
   updateChrome()
 
+  let installed = false
   try {
     const kovakExe = config.paths.kovakExe
     for (const id of ids) {
@@ -3241,6 +3242,7 @@ async function installRuntimeIds(ids: string[]): Promise<void> {
       packages = await invoke<Package[]>('install_runtimes', { kovakExe, id })
     }
     runtimesChecked = true
+    installed = true
     setNotice(t('Runtime installation complete.'))
   } catch (error) {
     setNotice(error, true)
@@ -3259,6 +3261,7 @@ async function installRuntimeIds(ids: string[]): Promise<void> {
       updateChrome()
     }
   }
+  return installed
 }
 
 async function runRuntimeAction(act: string, id?: string): Promise<void> {
@@ -3374,9 +3377,16 @@ function handleLaunchInput(target: HTMLInputElement | HTMLSelectElement, key: ke
   setLaunchOptionValue(key, value)
 }
 
-function applyBestPreset(): void {
+async function applyBestPreset(installRuntime = true): Promise<void> {
   const nvidia = isNvidiaGpu()
   if (nvidia) {
+    // RTX 20/30/40 cards need the built-in MFG-Unlocker to run DLSS Frame
+    // Generation. Install the missing runtime pieces first so the preset
+    // works on those cards instead of silently leaving frame gen off.
+    const stack = dlssFgStackState()
+    if (installRuntime && stack.checked && stack.missingIds.length > 0) {
+      if (!(await installRuntimeIds(stack.missingIds))) return
+    }
     config.launch.useMfgUnlocker = true
     void saveConfig(t('MFG-Unlocker: On')).catch(() => undefined)
     pendingSettingWrites.upscaler = 'dlss'
@@ -3827,9 +3837,8 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'install-dlss-fg': {
       const stack = dlssFgStackState()
       const toInstall = stack.missingIds.length ? stack.missingIds : ['streamline', 'mfg']
-      await installRuntimeIds(toInstall)
-      if (isNvidiaGpu()) {
-        applyBestPreset()
+      if (await installRuntimeIds(toInstall) && isNvidiaGpu()) {
+        await applyBestPreset(false)
       }
       break
     }

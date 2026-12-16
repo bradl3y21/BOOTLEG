@@ -1717,6 +1717,35 @@ mod tests {
     }
 
     #[test]
+    fn public_defaults_keep_title_graphics_and_optional_effects_off() {
+        let text = file::default_text();
+        for key in [
+            "upscaler",
+            "upscaler_mode",
+            "ray_reconstruction",
+            "neural_rendering",
+            "neural_rendering_hook",
+            "frame_generation",
+            "first_person",
+            "tree_fix",
+            "texture_detail",
+        ] {
+            assert!(text.contains(&format!("{key} = default\n")), "{key} is left at default");
+        }
+        let default_of = |target: Target| {
+            SETTINGS.iter().find(|setting| setting.target == target).unwrap().target.layer_default()
+        };
+        assert_eq!(default_of(Target::NeuralRendering), Some("off"));
+        assert_eq!(default_of(Target::NeuralRenderingHook), Some("present"));
+        assert_eq!(default_of(Target::FrameGeneration), Some("off"));
+        assert_eq!(default_of(Target::RayReconstruction), Some("off"));
+        assert_eq!(default_of(Target::FirstPerson), Some("off"));
+        assert_eq!(default_of(Target::TreeFix), Some("off"));
+        assert_eq!(default_of(Target::UpscalerScale), Some("performance"));
+        assert_eq!(default_of(Target::Upscaler), Some("DLSS where the card has it, else FSR"));
+    }
+
+    #[test]
     fn neural_rendering_resolution_defaults_to_full() {
         let def = SETTINGS.iter().find(|setting| setting.target == Target::NeuralRenderingScale).unwrap();
         assert_eq!(def.key, "neural_rendering_scale");

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { LAUNCHER_LANGUAGES, setLanguage, t } from '../src/i18n.ts'
-import { runtimePlan, vendor } from '../src/runtime/runtimePlan.ts'
+import { needsMfgUnlocker, rtxGeneration, runtimePlan, vendor } from '../src/runtime/runtimePlan.ts'
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -71,6 +71,27 @@ test('only recommend packages needed by the selected GPU and features', () => {
   assert.equal(vendor({ vendorId: 0x1002, gpu: 'NVIDIA' }), 'amd')
   assert.equal(vendor({ gpu: 'Intel Arc' }), 'intel')
   assert.equal(vendor(), 'unknown')
+})
+
+test('RTX 20/30/40 cards require the built-in MFG-Unlocker for DLSS frame generation', () => {
+  const rtx = gpu => ({ vendorId: 0x10de, gpu })
+  assert.equal(rtxGeneration(rtx('NVIDIA GeForce RTX 3060 Ti')), 30)
+  assert.equal(rtxGeneration(rtx('NVIDIA GeForce RTX 3070 Ti')), 30)
+  assert.equal(rtxGeneration(rtx('NVIDIA GeForce RTX 4070 SUPER')), 40)
+  assert.equal(rtxGeneration(rtx('NVIDIA GeForce RTX 2060')), 20)
+  assert.equal(rtxGeneration(rtx('NVIDIA GeForce RTX 5080')), 50)
+  assert.equal(rtxGeneration({ vendorId: 0x10de, gpu: 'NVIDIA GeForce GTX 1660' }), null)
+  assert.equal(rtxGeneration({ vendorId: 0x1002, gpu: 'NVIDIA GeForce RTX 3060' }), null)
+  for (const model of ['RTX 2060', 'RTX 3050', 'RTX 3060 Ti', 'RTX 3080', 'RTX 4060', 'RTX 4090']) {
+    assert.equal(needsMfgUnlocker(rtx('NVIDIA GeForce ' + model)), true, model)
+  }
+  assert.equal(needsMfgUnlocker(rtx('NVIDIA GeForce RTX 5080')), false)
+  assert.equal(needsMfgUnlocker({ vendorId: 0x1002, gpu: 'Radeon RX 7800 XT' }), false)
+  assert.deepEqual(
+    runtimePlan(packages, rtx('NVIDIA GeForce RTX 3060 Ti'),
+      { upscaler: 'dlss', generator: 'dlss', generation: '2x', int8: false, rr: 'off', unlocker: true }).recommended.map(p => p.id),
+    ['agility', 'sdl', 'dlss', 'streamline', 'mfg'],
+  )
 })
 test('an installed package with a mismatched hash still needs repair', () => {
   const altered = packages.map(p => ({ ...p, status: p.id === 'fsr' ? 'Installed' : p.id === 'mfg' ? 'Missing' : p.status }))

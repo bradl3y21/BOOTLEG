@@ -82,6 +82,12 @@ Independently developed fork of [VODKA](https://github.com/skuza-oss/vodka) (GPL
 - Microsoft Edge WebView2 for the desktop launcher.
 - The matching graphics runtimes, available through the launcher's Runtimes page.
 
+## Defaults
+
+Fresh installs use the title's own graphics defaults with the compatibility layer's neutral picture settings: **Neural Rendering (DLSS 5) off**, **Frame Generation off**, **Ray Reconstruction off**, first-person off, tree fix off, and DLSS/FSR Auto at Performance scale. Nothing is tuned to a specific card.
+
+Frame Generation is opt-in. On RTX 20/30/40 cards, where native DLSS Frame Generation is unavailable or limited, the launcher's **Install & Unlock** / **Apply RTX preset** action installs the built-in SHA-256-verified MFG-Unlocker runtime along with Streamline so DLSS Frame Generation works there too.
+
 ## Install
 
 Use the repository's Releases page for prebuilt downloads.

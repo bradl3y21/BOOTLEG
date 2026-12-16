@@ -4,7 +4,9 @@
 
 ## 0.8.0
 
-- BOOTLEG first public release: isolated saves/settings/shader cache and a performance-tuned Ultra profile.
+- BOOTLEG first public release: isolated saves/settings/shader cache and a performance-tuned Ultra profile for high-end cards.
+- Fresh installs default to the title's own graphics: Neural Rendering (DLSS 5) off, Frame Generation off, Ray Reconstruction off, first-person off, tree fix off, and Auto upscaling at Performance scale.
+- RTX 20/30/40 Frame Generation: Apply RTX preset / Install & Unlock now installs the built-in verified MFG-Unlocker + Streamline runtimes first, so 30-series cards without native DLSS FG support get working DLSS Frame Generation instead of a silent no-op.
 - Native first-person view-state with the title's smooth 1P/3P transitions, native controller prompt, and first-person FOV.
 - Pause-menu Exit Game, expandable FPS caps (including 20–144 via settings), and live Colour filter.
 - Photo Mode PNG saving (8/10-bit and HDR10) to `Pictures\BOOTLEG`.

@@ -22,6 +22,24 @@ interface Selection {
   unlocker: boolean
 }
 
+/** NVIDIA RTX generation (20, 30, 40, 50) from the adapter name, when it can be read. */
+export function rtxGeneration(gpu?: Hardware): 20 | 30 | 40 | 50 | null {
+  if (vendor(gpu) !== 'nvidia') return null
+  const match = /\bRTX\s*(?:TITAN\s*)?(\d{3,4})\b/i.exec(gpu?.gpu ?? '')
+  if (!match) return null
+  const model = Number(match[1])
+  if (model >= 5000) return 50
+  if (model >= 4000) return 40
+  if (model >= 3000) return 30
+  if (model >= 2000) return 20
+  return null
+}
+
+/** RTX 20/30/40 cards need the MFG-Unlocker package for DLSS Frame Generation. */
+export function needsMfgUnlocker(gpu?: Hardware): boolean {
+  return [20, 30, 40].includes(rtxGeneration(gpu) ?? 0)
+}
+
 export function runtimePlan(packages: Package[], gpu: Hardware | undefined, selected: Selection) {
   const target = vendor(gpu)
   const rtx = target === 'nvidia'
