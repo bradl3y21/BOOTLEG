@@ -101,6 +101,83 @@ Changes save automatically. Use Settings for graphics, controls, and paths. The 
 
 Create an empty `kovak-portable.txt` beside the launcher to keep its configuration there. Install updates manually as a matching launcher and runtime pair; in-app updates are disabled until a release source is configured.
 
+## AI-assisted setup
+
+You can let an AI assistant read your BOOTLEG settings and game log and propose or apply a tuning profile for your exact GPU, resolution and visual priorities. It can help with DLSS/upscaling, HDR, frame-rate caps, VRAM pressure, texture detail, performance alerts and log analysis.
+
+Paste this prompt into an AI assistant with access to your BOOTLEG folder (or let it read the files you paste):
+
+```text
+Help me tune my BOOTLEG setup. BOOTLEG is a fork of VODKA for playing
+GTA VI on PC. Do not modify the game folder or any official VODKA install.
+
+My hardware: [GPU, VRAM, CPU, RAM, display resolution]
+My goal: [e.g. stable 60 fps, sharper distant textures, less stutter, HDR look]
+My preferences: [e.g. keep DLSS Ray Reconstruction on, keep Frame Generation off,
+keep first-person, keep the default look, avoid experimental features]
+
+Before changing anything:
+1. Read BOOTLEG's settings.ini (normally
+   %LOCALAPPDATA%\Project-Kovak\data\7952987A\settings.ini, or beside the
+   launcher if it is portable) and the latest logs\play.log.
+2. Back up settings.ini with a timestamped name.
+3. Explain what you see in the log (VRAM headroom, pressure level, fps,
+   hitches, frame generation status, warnings) and what you would change.
+
+Then:
+- Make one small, reversible settings.ini change at a time and tell me what
+  to expect in game, or apply a short set of changes and list them.
+- Only use documented BOOTLEG/VODKA settings keys; you can inspect the repo's
+  engine/title/src/settings.rs and docs/runtime.md for valid names and values.
+- Prefer the launcher/F10 UI for live options and only leave in settings.ini
+  what the UI cannot set.
+- Never enable features the GPU/runtime cannot support. On RTX 20/30/40
+  cards, DLSS Frame Generation needs the launcher's Streamline + MFG-Unlocker
+  runtimes installed first.
+- Do not enable experimental options unless I ask, and tell me how to undo
+  every change.
+```
+
+Useful things the assistant can inspect: `data\7952987A\settings.ini`, `logs\play.log`, `docs/runtime.md`, `engine/title/src/settings.rs` (valid settings, defaults and choices), and the launcher's VRAM-fit estimator in `desktop/src/vram-fit.ts`. Always launch and check the in-game result yourself; AI suggestions are a starting point, not a guarantee. Keep a copy of a known-good profile before experimenting.
+
+## Forking & contributing
+
+BOOTLEG is meant to be forked, studied and improved. These ports live on forks; if you can make yours better, publish it. Forking is the natural next step, not a dead end.
+
+What you can do with a fork:
+
+- Tune or rebrand your own build, add features, port fixes from upstream VODKA or other forks, or target hardware BOOTLEG does not support yet.
+- Publish your own releases and document what differs from BOOTLEG.
+- Send improvements back as a pull request to [bradl3y21/BOOTLEG](https://github.com/bradl3y21/BOOTLEG), or keep your fork independent — both are welcome.
+
+Suggested workflow:
+
+```powershell
+# Fork on GitHub, then clone your fork
+git clone https://github.com/<your-name>/BOOTLEG.git
+cd BOOTLEG
+
+# Create a branch for your work
+git checkout -b my-feature
+
+# Build and test the launcher UI
+pnpm --dir desktop install --frozen-lockfile
+pnpm --dir desktop run build
+pnpm --dir desktop run test
+
+# Build a matching Windows release package from a clean commit
+.\scripts\build-release.ps1 -SkipInstaller
+```
+
+A few practical notes for forks:
+
+- BOOTLEG is **GPL-3.0-or-later**. Keep the licence, source code and third-party notices; publish the complete corresponding source for every binary release you ship.
+- Do not bundle game files, saves or proprietary SDK binaries. Runtimes are downloaded by the launcher with pinned SHA-256 verification or supplied by users.
+- Keeping the internal `kovak` / `KOVAK_*` names is recommended unless you deliberately migrate saves, settings and launch scripts; it preserves compatibility with existing BOOTLEG/VODKA profiles.
+- Keep changes focused, test the launcher and runtime, and say clearly which build and hardware a change was tested on.
+- If you pull from upstream [VODKA](https://github.com/skuza-oss/vodka), check the licence and bring over only the relevant change with tests where possible.
+- Report bugs for your fork in your fork's issue tracker, not BOOTLEG's or VODKA's, so the right maintainer sees them.
+
 ## Build
 
 The runtime needs the Rust toolchain in `rust-toolchain.toml`, Visual Studio C++ Build Tools, the Windows SDK, and an x64 DirectX Shader Compiler. Set `DXC` if the compiler is not on PATH. The launcher also needs Node.js 24 and pnpm 11. NSIS is required only for the Windows installer.
