@@ -1985,7 +1985,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             }
             let mut uav_inputs: Vec<&crate::resource::HostTexture> = Vec::new();
             for twin in &read.twin_waits {
-                if let Some(colour) = twin.colour() {
+                if let Some(colour) = twin.colour_if_made() {
                     uav_inputs.push(colour);
                 }
                 if let Some(plane) = twin.plane_if_made() {

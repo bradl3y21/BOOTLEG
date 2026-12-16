@@ -13095,7 +13095,10 @@ impl HostList {
         }
         #[cfg(feature = "diagnostics")]
         crate::barriers::stats::add(crate::barriers::stats::TWINS_OUT, 1);
-        let Some(plane) = twin.plane() else { return };
+        // Only restore the depth plane when its twin was actually used;
+        // stencil-only UAV textures skip the unused R16/R32 plane allocation
+        // and the plane draw pass entirely.
+        let Some(plane) = twin.plane_if_made() else { return };
         let Some(range) = plane_range(sub, depth.shape()) else { return };
         if range[4] != 0 { return; }
         if self.compute {

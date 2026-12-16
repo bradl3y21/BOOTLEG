@@ -422,9 +422,37 @@ impl Twin {
     }
 
     /// The colour twin only if it was already allocated (diagnostics/ordering).
-    #[cfg(feature = "diagnostics")]
     pub(crate) fn colour_if_made(&self) -> Option<&std::sync::Arc<HostTexture>> {
         self.colour.get().and_then(Option::as_ref)
+    }
+
+    /// Whether a title UAV view described by `desc` targets the R8 colour
+    /// (stencil-plane) twin rather than the depth-plane twin. Stencil-plane
+    /// views name plane 1 or a stencil format; all non-stencil depth twins
+    /// use the colour twin. Keeps depth-plane views from allocating an unused
+    /// R8 twin first.
+    pub(crate) fn view_is_colour(
+        &self,
+        desc: Option<&windows::Win32::Graphics::Direct3D12::D3D12_UNORDERED_ACCESS_VIEW_DESC>,
+    ) -> bool {
+        use windows::Win32::Graphics::Direct3D12::{
+            D3D12_UAV_DIMENSION_TEXTURE2D, D3D12_UAV_DIMENSION_TEXTURE2DARRAY,
+        };
+        if !self.has_plane() {
+            return true;
+        }
+        let Some(desc) = desc else { return false };
+        let mut plane = 0;
+        match desc.ViewDimension {
+            // SAFETY: the member the dimension names.
+            D3D12_UAV_DIMENSION_TEXTURE2D => plane = unsafe { desc.Anonymous.Texture2D }.PlaneSlice,
+            // SAFETY: the member the dimension names.
+            D3D12_UAV_DIMENSION_TEXTURE2DARRAY => {
+                plane = unsafe { desc.Anonymous.Texture2DArray }.PlaneSlice;
+            }
+            _ => {}
+        }
+        plane == 1 || matches!(desc.Format.0, 22 | 47)
     }
 
     /// The depth-plane twin, allocated on first use for stencil formats.
@@ -490,27 +518,42 @@ pub(crate) fn twin_resource<'a>(
     let twin = twin?;
     #[cfg(feature = "diagnostics")]
     twin.asked[0].store(true, std::sync::atomic::Ordering::Relaxed);
-    let colour = twin.colour()?;
+    // Use whichever plane already exists before creating anything: native
+    // depth-plane views should not force an unused R8 colour twin.
+    let texture = if let Some(colour) = twin.colour_if_made() {
+        &colour.texture
+    } else if let Some(plane) = twin.plane_if_made() {
+        &plane.texture
+    } else {
+        &twin.colour()?.texture
+    };
     // SAFETY: as in `host_resource`: the twin lives as long as the host
     // copy, which a depth texture keeps until the title releases it.
-    Some(unsafe { &*std::ptr::from_ref(&colour.texture) })
+    Some(unsafe { &*std::ptr::from_ref(texture) })
 }
 
-/// The texture of the twin of the depth plane of `this`, a depth texture
-/// with a stencil plane, for the unordered access views of that plane.
-pub(crate) fn twin_plane_resource<'a>(
+/// The twin resource for a specific title unordered-access view `desc`,
+/// allocating only the colour or depth-plane twin the view actually targets.
+pub(crate) fn twin_for_unordered_view<'a>(
     this: This,
+    desc: Option<&windows::Win32::Graphics::Direct3D12::D3D12_UNORDERED_ACCESS_VIEW_DESC>,
 ) -> Option<&'a windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
     if this.is_null() {
         return None;
     }
     let (_, twin) = hosted(this, true)?;
     let twin = twin?;
-    #[cfg(feature = "diagnostics")]
-    twin.asked[1].store(true, std::sync::atomic::Ordering::Relaxed);
-    let plane = twin.plane()?;
+    let texture = if twin.view_is_colour(desc) {
+        #[cfg(feature = "diagnostics")]
+        twin.asked[0].store(true, std::sync::atomic::Ordering::Relaxed);
+        &twin.colour()?.texture
+    } else {
+        #[cfg(feature = "diagnostics")]
+        twin.asked[1].store(true, std::sync::atomic::Ordering::Relaxed);
+        &twin.plane()?.texture
+    };
     // SAFETY: as in `twin_resource`.
-    Some(unsafe { &*std::ptr::from_ref(&plane.texture) })
+    Some(unsafe { &*std::ptr::from_ref(texture) })
 }
 
 /// The colour twin for a texture described by `desc` whose host copy is

@@ -3609,16 +3609,12 @@ fn make_inner(
                 }
             }
             let mut desc = desc.as_ref().map(uav_desc);
-            // A depth texture's unordered access is its colour twin's: the
-            // host gives a depth texture none.
-            let twin = crate::resource::twin_resource(resource)
-                .and_then(|twin| Some((twin, twin_uav(twin, desc.as_ref())?)))
-                // A view of the depth plane of a texture with a stencil
-                // plane: of that plane's own twin.
-                .or_else(|| {
-                    let twin = crate::resource::twin_plane_resource(resource)?;
-                    Some((twin, twin_uav(twin, desc.as_ref())?))
-                });
+            // A depth texture's unordered access is its colour twin's (or,
+            // for a stencil depth plane, that plane's own twin). BOOTLEG:
+            // choose by the view description first so only the plane the
+            // view targets is allocated.
+            let twin = crate::resource::twin_for_unordered_view(resource, desc.as_ref())
+                .and_then(|twin| Some((twin, twin_uav(twin, desc.as_ref())?)));
             let texture = match twin {
                 Some((twin, view)) => {
                     desc = Some(view);
