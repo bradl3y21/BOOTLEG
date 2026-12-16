@@ -1983,9 +1983,19 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             for twin in &read.twin_waits {
                 list.holds_twin(twin);
             }
-            crate::host::order_uav_inputs(&list.list, read.twin_waits.iter().flat_map(|twin| {
-                std::iter::once(&twin.colour.texture).chain(twin.plane.iter().map(|plane| &plane.texture))
-            }));
+            let mut uav_inputs: Vec<&crate::resource::HostTexture> = Vec::new();
+            for twin in &read.twin_waits {
+                if let Some(colour) = twin.colour() {
+                    uav_inputs.push(colour);
+                }
+                if let Some(plane) = twin.plane_if_made() {
+                    uav_inputs.push(plane);
+                }
+            }
+            crate::host::order_uav_inputs(
+                &list.list,
+                uav_inputs.into_iter().map(|texture| &texture.texture),
+            );
         }
         if !(read.kept.is_empty() && read.textures.is_empty()) {
             #[cfg(feature = "diagnostics")]

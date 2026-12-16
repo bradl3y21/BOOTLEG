@@ -3025,10 +3025,19 @@ fn record_twin_copy(
     let whole = sub == crate::barriers::WHOLE;
     let [mips, slices, _] = depth.shape();
     let depth = &depth.texture;
-    let (from, to) = if colour {
-        (depth, &twin.colour.texture)
+    let Some(colour_twin) = twin.colour() else { return false };
+    let through = if twin.has_through() {
+        match twin.through() {
+            Some(through) => Some(through),
+            None => return false,
+        }
     } else {
-        (&twin.colour.texture, depth)
+        None
+    };
+    let (from, to) = if colour {
+        (depth, &colour_twin.texture)
+    } else {
+        (&colour_twin.texture, depth)
     };
     crate::resource::TWINS[2 + usize::from(colour)].fetch_add(1, Ordering::Relaxed);
     // shortcut: the depth plane's twin is not given the plane (that is a
@@ -3037,7 +3046,7 @@ fn record_twin_copy(
     // plane since shaders last wrote the twin. In the title
     // nothing writes that plane but the twin's pass (its 192 draws against
     // it only test), so the twin lacks nothing. Counted.
-    if colour && twin.plane.is_some() {
+    if colour && twin.has_plane() {
         crate::resource::PLANES[1].fetch_add(1, Ordering::Relaxed);
     }
     let subresource = |texture: &ID3D12Resource, index: u32| D3D12_TEXTURE_COPY_LOCATION {
@@ -3048,7 +3057,7 @@ fn record_twin_copy(
             SubresourceIndex: index,
         },
     };
-    let Some(through) = &twin.through else {
+    let Some(through) = through else {
         // SAFETY: an open list and two live textures of one shape.
         unsafe {
             if whole {
@@ -12975,14 +12984,14 @@ impl HostList {
         const UNORDERED_ACCESS: u32 = 0x8;
         const COPY_DEST: u32 = 0x400;
         const COPY_SOURCE: u32 = 0x800;
-        if twin.through.is_some() {
+        if twin.has_through() {
             static PARTIAL: OnceLock<bool> = OnceLock::new();
             if sub != crate::barriers::WHOLE && !*PARTIAL.get_or_init(|| opt_flag("KOVAK_PLANE_RANGES")) {
                 return false;
             }
             let Some(range) = plane_range(sub, depth.shape()) else { return false };
             if range[4] + range[5] == 1 {
-                if colour || twin.plane.is_none() { return false; }
+                if colour || !twin.has_plane() { return false; }
                 self.note_twin_write(depth.texture.as_raw() as usize);
                 self.holds_twin(twin);
                 self.mark_dirty(DIRTY_NAMED);
@@ -12992,12 +13001,13 @@ impl HostList {
                 return true;
             }
         }
+        let Some(colour_twin) = twin.colour() else { return false };
         let sync = TwinSync::for_copy(
             depth.texture.as_raw() as usize,
-            twin.colour.texture.as_raw() as usize,
+            colour_twin.texture.as_raw() as usize,
             sub,
             depth.shape(),
-            twin.plane.is_some(),
+            twin.has_plane(),
         );
         let mut known = sync;
         let mut requested = sub;
@@ -13005,7 +13015,7 @@ impl HostList {
             && self.gpu_work.load(Ordering::Relaxed) == GPU_TWIN_SYNCED
         {
             static TRIM: OnceLock<bool> = OnceLock::new();
-            let allow_strip = twin.through.is_none()
+            let allow_strip = !twin.has_through()
                 && depth.shape()[2] == 1
                 && *TRIM.get_or_init(|| opt_flag("KOVAK_TWIN_STRIPS"));
             let tracker = self.synced_twin.lock().unwrap_or_else(|e| e.into_inner());
@@ -13021,7 +13031,7 @@ impl HostList {
         }
         // Invalidate only proofs that mention the destination. This also
         // handles an untrackable copy or a pair sharing one resource.
-        let dest = if colour { &twin.colour.texture } else { &depth.texture };
+        let dest = if colour { &colour_twin.texture } else { &depth.texture };
         self.note_twin_write(dest.as_raw() as usize);
         self.holds_twin(twin);
         if !colour {
@@ -13030,14 +13040,14 @@ impl HostList {
             named.entry(std::sync::Arc::as_ptr(depth) as usize).or_insert_with(|| Named::of(depth)).write = true;
         }
         crate::cardzones::own(self, "layer: depth textures and their twins");
-        self.own_use(&twin.colour, if colour { COPY_DEST } else { COPY_SOURCE });
+        self.own_use(colour_twin, if colour { COPY_DEST } else { COPY_SOURCE });
         let sub = if requested == sub && sync.is_some_and(|range| range.is_whole(depth.shape())) {
             crate::barriers::WHOLE
         } else {
             requested
         };
         let copied = record_twin_copy(&self.list, depth, twin, sub, colour);
-        self.own_use(&twin.colour, UNORDERED_ACCESS);
+        self.own_use(colour_twin, UNORDERED_ACCESS);
         if copied
             && let Some(entry) = known
         {
@@ -13085,7 +13095,7 @@ impl HostList {
         }
         #[cfg(feature = "diagnostics")]
         crate::barriers::stats::add(crate::barriers::stats::TWINS_OUT, 1);
-        let Some(plane) = &twin.plane else { return };
+        let Some(plane) = twin.plane() else { return };
         let Some(range) = plane_range(sub, depth.shape()) else { return };
         if range[4] != 0 { return; }
         if self.compute {

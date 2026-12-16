@@ -367,38 +367,104 @@ pub(crate) fn depth_and_unordered(this: This) -> bool {
 /// (`HostList::twin_out`). Unordered access views of a multisampled
 /// texture stay null.
 pub(crate) struct Twin {
-    /// The colour texture.
-    pub(crate) colour: std::sync::Arc<HostTexture>,
+    /// The description of the depth texture (with the title's format).
+    desc: ResourceDesc,
+    /// The host depth texture this twin mirrors. Kept alive so the twin can
+    /// allocate its colour/plane/through resources lazily on first actual use.
+    depth: std::sync::Arc<HostTexture>,
+    /// The colour texture (made on first use; BOOTLEG lazy twins).
+    colour: std::sync::OnceLock<Option<std::sync::Arc<HostTexture>>>,
     /// For a depth texture with a stencil plane, `colour` is the twin of
     /// that plane (8 bits a texel) and this the buffer the two are copied
     /// through: no colour format shares a family with a depth-stencil
     /// format, but the host copies between a buffer and one plane.
-    pub(crate) through: Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource>,
+    through: std::sync::OnceLock<Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource>>,
     /// For a depth texture with a stencil plane: the twin of its depth
     /// plane, 16 bits a texel for the console's 16-bit depth-stencil
     /// formats and a 32-bit float otherwise. No host colour format holds
     /// the bits of a 24-bit depth plane, so the two are not copied: a pass
     /// draws the twin into the plane.
-    pub(crate) plane: Option<std::sync::Arc<HostTexture>>,
+    plane: std::sync::OnceLock<Option<std::sync::Arc<HostTexture>>>,
     /// Diagnostics: `colour` and `plane` were handed out for an unordered
     /// access view or an unordered access barrier ([`twin_resource`],
-    /// [`twin_plane_resource`]) since they were made: what shaders write a
-    /// twin through. For the memory line ([`census`]): twins made with
-    /// their depth texture that nothing ever asked for.
+    /// [`twin_plane_resource`]) since they were made.
     #[cfg(feature = "diagnostics")]
     asked: [std::sync::atomic::AtomicBool; 2],
-    /// BOOTLEG memory telemetry: bytes of colour + plane twins + through buffer.
-    bytes: u64,
+    /// BOOTLEG memory telemetry: bytes of colour + plane twins + through buffer
+    /// actually allocated so far.
+    bytes: std::sync::atomic::AtomicU64,
+}
+
+const TWIN_WITH_STENCIL: [u32; 2] = [19, 44];
+
+fn twin_stencil(desc: &ResourceDesc) -> bool {
+    TWIN_WITH_STENCIL.contains(&family(pc_format(desc.format)))
+}
+
+impl Twin {
+    fn add_bytes(&self, n: u64) {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.bytes.fetch_add(n, Relaxed);
+        TWIN_BYTES.fetch_add(n, Relaxed);
+    }
+
+    pub(crate) fn has_plane(&self) -> bool {
+        twin_stencil(&self.desc)
+    }
+
+    pub(crate) fn has_through(&self) -> bool {
+        twin_stencil(&self.desc)
+    }
+
+    /// The colour twin, allocated on first use.
+    pub(crate) fn colour(&self) -> Option<&std::sync::Arc<HostTexture>> {
+        self.colour.get_or_init(|| make_twin_colour(self)).as_ref()
+    }
+
+    /// The colour twin only if it was already allocated (diagnostics/ordering).
+    #[cfg(feature = "diagnostics")]
+    pub(crate) fn colour_if_made(&self) -> Option<&std::sync::Arc<HostTexture>> {
+        self.colour.get().and_then(Option::as_ref)
+    }
+
+    /// The depth-plane twin, allocated on first use for stencil formats.
+    pub(crate) fn plane(&self) -> Option<&std::sync::Arc<HostTexture>> {
+        if !self.has_plane() {
+            return None;
+        }
+        self.plane.get_or_init(|| make_twin_plane(self)).as_ref()
+    }
+
+    pub(crate) fn plane_if_made(&self) -> Option<&std::sync::Arc<HostTexture>> {
+        self.plane.get().and_then(Option::as_ref)
+    }
+
+    /// The stencil copy-through buffer, allocated on first copy use.
+    pub(crate) fn through(&self) -> Option<&windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
+        if !self.has_through() {
+            return None;
+        }
+        self.through.get_or_init(|| make_twin_through(self)).as_ref()
+    }
+
+    #[cfg(feature = "diagnostics")]
+    pub(crate) fn through_if_made(&self) -> Option<&windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
+        self.through.get().and_then(Option::as_ref)
+    }
 }
 
 impl Drop for Twin {
     fn drop(&mut self) {
-        TWINS[0].fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-        TWIN_BYTES.fetch_sub(self.bytes, std::sync::atomic::Ordering::Relaxed);
+        use std::sync::atomic::Ordering::Relaxed;
+        TWINS[0].fetch_sub(1, Relaxed);
+        let bytes = *self.bytes.get_mut();
+        if bytes != 0 {
+            TWIN_BYTES.fetch_sub(bytes, Relaxed);
+        }
     }
 }
 
-/// Bytes of all live depth-texture twins and their through buffers.
+/// Bytes of all allocated (live) depth-texture twins and through buffers.
 pub(crate) static TWIN_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Colour twins alive, depth textures with unordered access left without
@@ -421,13 +487,13 @@ pub(crate) fn twin_resource<'a>(
         return None;
     }
     let (_, twin) = hosted(this, true)?;
+    let twin = twin?;
     #[cfg(feature = "diagnostics")]
-    if let Some(t) = &twin {
-        t.asked[0].store(true, std::sync::atomic::Ordering::Relaxed);
-    }
+    twin.asked[0].store(true, std::sync::atomic::Ordering::Relaxed);
+    let colour = twin.colour()?;
     // SAFETY: as in `host_resource`: the twin lives as long as the host
     // copy, which a depth texture keeps until the title releases it.
-    twin.map(|t| unsafe { &*std::ptr::from_ref(&t.colour.texture) })
+    Some(unsafe { &*std::ptr::from_ref(&colour.texture) })
 }
 
 /// The texture of the twin of the depth plane of `this`, a depth texture
@@ -441,13 +507,10 @@ pub(crate) fn twin_plane_resource<'a>(
     let (_, twin) = hosted(this, true)?;
     let twin = twin?;
     #[cfg(feature = "diagnostics")]
-    if twin.plane.is_some() {
-        twin.asked[1].store(true, std::sync::atomic::Ordering::Relaxed);
-    }
+    twin.asked[1].store(true, std::sync::atomic::Ordering::Relaxed);
+    let plane = twin.plane()?;
     // SAFETY: as in `twin_resource`.
-    twin.plane
-        .as_ref()
-        .map(|p| unsafe { &*std::ptr::from_ref(&p.texture) })
+    Some(unsafe { &*std::ptr::from_ref(&plane.texture) })
 }
 
 /// The colour twin for a texture described by `desc` whose host copy is
@@ -458,36 +521,19 @@ pub(crate) fn twin_plane_resource<'a>(
 /// access only. A format with a stencil plane gets a twin for its depth
 /// plane too, R16 for the console's 16-bit depth-stencil formats and R32
 /// otherwise. Without a twin such views stay null.
-fn twin_texture(
-    desc: &ResourceDesc,
-    depth: &windows::Win32::Graphics::Direct3D12::ID3D12Resource,
-) -> Option<std::sync::Arc<Twin>> {
+fn make_twin_colour(twin: &Twin) -> Option<std::sync::Arc<HostTexture>> {
     use std::sync::atomic::Ordering::Relaxed;
     use windows::Win32::Graphics::Direct3D12::*;
-    const DEPTH_AND_UNORDERED: u32 = 6;
     const UNORDERED: u32 = 4;
     const UNORDERED_ACCESS: u32 = 0x8;
-    // R32 and R16 typeless: the families of the depth formats of one plane.
-    const ONE_PLANE: [u32; 2] = [39, 53];
-    if desc.dimension == BUFFER || desc.flags & DEPTH_AND_UNORDERED != DEPTH_AND_UNORDERED {
-        return None;
-    }
-    // R32G8X24 and R24G8 typeless: depth with a stencil plane, whose twin
-    // is R8 typeless.
-    const WITH_STENCIL: [u32; 2] = [19, 44];
-    const R8_TYPELESS: u32 = 60;
-    let typeless = family(pc_format(desc.format));
-    let stencil = WITH_STENCIL.contains(&typeless);
-    if !(stencil || ONE_PLANE.contains(&typeless)) || desc.sample_count > 1 {
-        TWINS[1].fetch_add(1, Relaxed);
-        return None;
-    }
     let host = crate::host::host()?;
-    let mut d = *desc;
+    let mut d = twin.desc;
     d.layout = 0;
     d.alignment = 0;
     d.flags = UNORDERED;
-    d.format = if stencil { R8_TYPELESS } else { typeless };
+    let typeless = family(pc_format(d.format));
+    let stencil = twin.has_plane();
+    d.format = if stencil { 60 } else { typeless };
     let heap = D3D12_HEAP_PROPERTIES {
         Type: D3D12_HEAP_TYPE_DEFAULT,
         ..Default::default()
@@ -517,85 +563,116 @@ fn twin_texture(
         format!("depth twin {}x{} f{}", d.width, d.height, d.format)
     });
     crate::host::note_texture("depth twin", &texture);
-    // The buffer a stencil plane and its twin are copied through: as big
-    // as the plane's mips and slices laid out for a copy (they follow the
-    // depth plane's in the texture's subresources).
-    let mut through_bytes = 0u64;
-    let through = if stencil {
-        // SAFETY: a live texture.
-        let of = unsafe { depth.GetDesc() };
-        let planes = u32::from(of.MipLevels) * u32::from(of.DepthOrArraySize);
-        let mut bytes = 0;
-        // SAFETY: a plain query; the out pointer is ours.
-        unsafe {
-            host.device.GetCopyableFootprints(
-                &of,
-                planes,
-                planes,
-                0,
-                None,
-                None,
-                None,
-                Some(&mut bytes),
-            );
-        }
-        through_bytes = bytes;
-        let Some(buffer) = host.uav_buffer(crate::hostmem::Pool::Textures, bytes) else {
-            TWINS[1].fetch_add(1, Relaxed);
-            return None;
-        };
-        Some(buffer)
-    } else {
-        None
+    let colour = HostTexture::own(texture, UNORDERED_ACCESS);
+    twin.add_bytes(colour.bytes);
+    Some(std::sync::Arc::new(colour))
+}
+
+fn make_twin_through(twin: &Twin) -> Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !twin.has_through() {
+        return None;
+    }
+    let host = crate::host::host()?;
+    // SAFETY: a live texture.
+    let of = unsafe { twin.depth.texture.GetDesc() };
+    let planes = u32::from(of.MipLevels) * u32::from(of.DepthOrArraySize);
+    let mut bytes = 0;
+    // SAFETY: a plain query; the out pointer is ours.
+    unsafe {
+        host.device.GetCopyableFootprints(
+            &of,
+            planes,
+            planes,
+            0,
+            None,
+            None,
+            None,
+            Some(&mut bytes),
+        );
+    }
+    let Some(buffer) = host.uav_buffer(crate::hostmem::Pool::Textures, bytes) else {
+        TWINS[1].fetch_add(1, Relaxed);
+        return None;
     };
+    // SAFETY: plain query of the allocated buffer for its 64 KiB-rounded size.
+    let allocated = unsafe { buffer.GetDesc() }.Width.next_multiple_of(KIB_64);
+    twin.add_bytes(allocated);
+    Some(buffer)
+}
+
+fn make_twin_plane(twin: &Twin) -> Option<std::sync::Arc<HostTexture>> {
+    use windows::Win32::Graphics::Direct3D12::*;
+    const UNORDERED_ACCESS: u32 = 0x8;
+    if !twin.has_plane() {
+        return None;
+    }
+    let host = crate::host::host()?;
+    let mut d = twin.desc;
+    d.layout = 0;
+    d.alignment = 0;
+    d.flags = 4;
     // The twin of the depth plane of a format with a stencil plane: R16
     // typeless (53) for the console's 16-bit depth-stencil formats (118 to
     // 120), whose shaders write 16-bit steps, R32 typeless (39) otherwise.
-    let plane = if stencil {
-        d.format = if (118..=120).contains(&desc.format) {
-            53
-        } else {
-            39
-        };
-        let mut texture: Option<ID3D12Resource> = None;
-        // SAFETY: as for the first twin.
-        let made = unsafe {
-            host.device.CreateCommittedResource(
-                &heap,
-                D3D12_HEAP_FLAG_NONE,
-                (&raw const d).cast(),
-                D3D12_RESOURCE_STATES(UNORDERED_ACCESS as i32),
-                None,
-                &mut texture,
-            )
-        };
-        if let Err(e) = made {
-            tracing::warn!(error = %e, desc = ?d, "no twin for a depth plane");
-        }
-        texture.map(|texture| {
-            crate::hostmem::committed(crate::hostmem::Pool::Textures, &heap, &texture);
-            crate::host::name(&texture, || {
-                format!("depth plane twin {}x{} f{}", d.width, d.height, d.format)
-            });
-            std::sync::Arc::new(HostTexture::own(texture, UNORDERED_ACCESS))
-        })
-    } else {
-        None
+    d.format = if (118..=120).contains(&twin.desc.format) { 53 } else { 39 };
+    let heap = D3D12_HEAP_PROPERTIES {
+        Type: D3D12_HEAP_TYPE_DEFAULT,
+        ..Default::default()
     };
+    let mut texture: Option<ID3D12Resource> = None;
+    // SAFETY: as for the colour twin.
+    let made = unsafe {
+        host.device.CreateCommittedResource(
+            &heap,
+            D3D12_HEAP_FLAG_NONE,
+            (&raw const d).cast(),
+            D3D12_RESOURCE_STATES(UNORDERED_ACCESS as i32),
+            None,
+            &mut texture,
+        )
+    };
+    if let Err(e) = made {
+        tracing::warn!(error = %e, desc = ?d, "no twin for a depth plane");
+    }
+    let texture = texture?;
+    crate::hostmem::committed(crate::hostmem::Pool::Textures, &heap, &texture);
+    crate::host::name(&texture, || {
+        format!("depth plane twin {}x{} f{}", d.width, d.height, d.format)
+    });
+    crate::host::note_texture("depth plane twin", &texture);
+    let plane = HostTexture::own(texture, UNORDERED_ACCESS);
+    twin.add_bytes(plane.bytes);
+    Some(std::sync::Arc::new(plane))
+}
+
+fn twin_texture(
+    desc: &ResourceDesc,
+    depth: std::sync::Arc<HostTexture>,
+) -> Option<std::sync::Arc<Twin>> {
+    use std::sync::atomic::Ordering::Relaxed;
+    const DEPTH_AND_UNORDERED: u32 = 6;
+    // R32 and R16 typeless: the families of the depth formats of one plane.
+    const ONE_PLANE: [u32; 2] = [39, 53];
+    if desc.dimension == BUFFER || desc.flags & DEPTH_AND_UNORDERED != DEPTH_AND_UNORDERED {
+        return None;
+    }
+    let typeless = family(pc_format(desc.format));
+    let stencil = TWIN_WITH_STENCIL.contains(&typeless);
+    if !(stencil || ONE_PLANE.contains(&typeless)) || desc.sample_count > 1 {
+        TWINS[1].fetch_add(1, Relaxed);
+        return None;
+    }
     TWINS[0].fetch_add(1, Relaxed);
-    let colour = HostTexture::own(texture, UNORDERED_ACCESS);
-    let bytes = colour
-        .bytes
-        .saturating_add(through_bytes)
-        .saturating_add(plane.as_ref().map_or(0, |p| p.bytes));
-    TWIN_BYTES.fetch_add(bytes, Relaxed);
     Some(std::sync::Arc::new(Twin {
-        colour: std::sync::Arc::new(colour),
-        through,
-        plane,
+        desc: *desc,
+        depth,
+        colour: std::sync::OnceLock::new(),
+        through: std::sync::OnceLock::new(),
+        plane: std::sync::OnceLock::new(),
         #[cfg(feature = "diagnostics")]
         asked: Default::default(),
-        bytes,
+        bytes: std::sync::atomic::AtomicU64::new(0),
     }))
 }
 
@@ -1597,18 +1674,6 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             crate::object::title_name(this).map(|n| format!(" \"{n}\"")).unwrap_or_default()
         )
     });
-    let twin = twin_texture(&r.desc, &texture);
-    // One line per depth texture with unordered access: its address is
-    // the one target dumps and the captured frame's list of commands
-    // name.
-    if r.desc.flags & 6 == 6 {
-        tracing::debug!(
-            resource = ?this,
-            desc = ?r.desc,
-            twin = twin.is_some(),
-            "depth textures: one with unordered access made"
-        );
-    }
     let mut host = HostTexture::new(texture, layout);
     host.filled = fills(&r.desc);
     if !casts.is_empty() {
@@ -1620,6 +1685,18 @@ fn hosted(this: This, make: bool) -> Option<Made> {
     }
     COPIES_MADE.fetch_add(1, Relaxed);
     let host = std::sync::Arc::new(host);
+    let twin = twin_texture(&r.desc, host.clone());
+    // One line per depth texture with unordered access: its address is
+    // the one target dumps and the captured frame's list of commands
+    // name.
+    if r.desc.flags & 6 == 6 {
+        tracing::debug!(
+            resource = ?this,
+            desc = ?r.desc,
+            twin = twin.is_some(),
+            "depth textures: one with unordered access made"
+        );
+    }
     // A texture of the title's events: filled whole from title memory
     // now (what its last event left there), ahead of the next
     // submission, and fed from then on. Under the lock: a thread that
@@ -1803,16 +1880,19 @@ pub(crate) fn census() -> Census {
                     c.in_pool.push((start, start + title, host.bytes));
                 }
                 if let Some(t) = twin {
-                    let mut all_bytes = t.colour.bytes;
+                    let mut all_bytes = 0u64;
                     c.twins[0] += 1;
-                    c.twins[1] += t.colour.bytes;
                     let colour_asked = t.asked[0].load(Relaxed);
-                    if colour_asked {
-                        c.twins[6] += 1;
-                        c.twins[7] += t.colour.bytes;
+                    if let Some(colour) = t.colour_if_made() {
+                        all_bytes += colour.bytes;
+                        c.twins[1] += colour.bytes;
+                        if colour_asked {
+                            c.twins[6] += 1;
+                            c.twins[7] += colour.bytes;
+                        }
                     }
                     let mut plane_asked = false;
-                    if let Some(p) = &t.plane {
+                    if let Some(p) = t.plane_if_made() {
                         all_bytes += p.bytes;
                         c.twins[2] += 1;
                         c.twins[3] += p.bytes;
@@ -1822,7 +1902,7 @@ pub(crate) fn census() -> Census {
                             c.twins[9] += p.bytes;
                         }
                     }
-                    if let Some(through) = &t.through {
+                    if let Some(through) = t.through_if_made() {
                         // As `crate::hostmem` counts a buffer.
                         // SAFETY: a plain query of a live resource.
                         let bytes = unsafe { through.GetDesc() }.Width.next_multiple_of(KIB_64);
