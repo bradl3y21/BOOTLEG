@@ -69,6 +69,7 @@ pub mod xefg;
 mod fsrfg;
 #[path = "diagnostics/capture.rs"]
 pub mod capture;
+pub mod color_filter;
 pub mod console;
 pub mod copyback;
 #[cfg(feature = "diagnostics")]

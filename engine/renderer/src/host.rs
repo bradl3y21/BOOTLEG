@@ -15188,6 +15188,7 @@ struct Presenter {
     /// present in the air, and the submission it last flew as (it is used
     /// again once that one has finished).
     ahead: Vec<(HostList, u64)>,
+    filter: crate::color_filter::Filter,
     hwnd: HWND,
     meter: Meter,
 }
@@ -15940,6 +15941,7 @@ impl Host {
             match resized {
                 Ok(()) => {
                     (p.width, p.height, p.format) = (width, height, format);
+                    p.filter.resize();
                     let was = SWAPCHAIN_SIZE.swap(
                         (u64::from(width) << 32) | u64::from(height),
                         Ordering::AcqRel,
@@ -15972,11 +15974,15 @@ impl Host {
         // Select one scene for generation, both warp paths, readbacks and direct
         // presentation. The title keeps its unmodified image and temporal history.
         let enhanced = crate::dlss::nr::present(self, shown, size, format);
-        let shown = enhanced.as_deref().unwrap_or(shown);
+        let corrected = p.filter.present(self, enhanced.as_deref().unwrap_or(shown), size, format);
+        let selected = corrected.or(enhanced);
+        let shown = selected.as_deref().unwrap_or(shown);
         let texture = &shown.texture;
         // Frame generation shows the frame itself, behind the frames it
         // generates before it, unless the frame is read back at once.
-        let read_now = crate::capture::wanted(frame) || crate::capture::listed(frame);
+        let photo = crate::capture::photo::claim_pending();
+        let diagnostic_capture = crate::capture::wanted(frame);
+        let read_now = diagnostic_capture || crate::capture::listed(frame) || photo.is_some();
         let laid: Vec<crate::dlssfg::Over> = over.iter().map(|plane| (plane.0, plane.1)).collect();
         let xefg = crate::xefg::presents();
         let dlssfg_t0 = std::time::Instant::now();
@@ -16013,7 +16019,7 @@ impl Host {
                 None => &p.copy,
             };
             copy.reset();
-            if let Some(scene) = enhanced.as_ref() {
+            if let Some(scene) = selected.as_ref() {
                 copy.hold(Box::new(scene.clone()));
             }
             copy.note_gpu_work();
@@ -16074,18 +16080,18 @@ impl Host {
             if drawn {
                 to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
                 for plane in &over {
-                    crate::planes::record(self, list, &back, size, format, &plane.0.texture, plane.1, true);
+                    crate::planes::record(self, list, &back, size, format, &plane.0.texture, plane.1, crate::planes::Layer::Overlay);
                 }
             }
-            let capture = crate::capture::wanted(frame)
+            let diagnostic_composed = diagnostic_capture && drawn && !crate::capture::scene_only();
+            let composed_capture = (diagnostic_composed || photo.is_some())
                 .then(|| {
-                    if drawn && !crate::capture::scene_only() {
-                        to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                        crate::capture::read_back(&self.device, list, &back)
-                    } else {
-                        crate::capture::read_back(&self.device, list, texture)
-                    }
+                    to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    crate::capture::read_back(&self.device, list, &back)
                 })
+                .flatten();
+            let scene_capture = (diagnostic_capture && !diagnostic_composed)
+                .then(|| crate::capture::read_back(&self.device, list, texture))
                 .flatten();
             // The layer's panel over the frame, if one shows (expects and leaves `back` in COPY_DEST).
             // When the overlay is hidden, skip the redundant `state -> COPY_DEST` barrier and
@@ -16126,8 +16132,13 @@ impl Host {
                 // Until the list that copies from it has run.
                 retire(panel);
             }
-            if let Some((buffer, footprint)) = capture {
-                crate::capture::save_read_back(frame, &buffer, &footprint);
+            let diagnostic = if diagnostic_composed { composed_capture.as_ref() } else { scene_capture.as_ref() };
+            if let Some((buffer, footprint)) = diagnostic {
+                crate::capture::save_read_back(frame, buffer, footprint);
+            }
+            if let (Some(photo), Some((buffer, footprint))) = (photo, composed_capture) {
+                let hdr_paper_white = crate::hdr::hdr_active().then(crate::hdr::paper_white);
+                let _ = photo.send(crate::capture::photo::PhotoFrame { buffer, footprint, hdr_paper_white });
             }
             {
                 let _zone = kovak_tracy::zone!("swap chain Present");
@@ -16293,6 +16304,7 @@ impl Host {
                 format,
                 copy,
                 ahead: Vec::new(),
+                filter: Default::default(),
                 hwnd,
                 meter: Meter::new(),
             })

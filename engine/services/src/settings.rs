@@ -191,6 +191,27 @@ fn parse_panel_scale_env(text: &str) -> Option<f64> {
     parse_scale_env(text, 0.75, 2.0)
 }
 
+fn parse_color_filter_env(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let percent = text.strip_suffix('%').unwrap_or(text).trim().parse::<f64>().ok()?;
+    (percent.is_finite() && (0.0..=100.0).contains(&percent)).then_some(percent)
+}
+
+#[cfg(test)]
+mod color_filter_tests {
+    use super::parse_color_filter_env;
+
+    #[test]
+    fn color_filter_env_accepts_percent_values_only_within_range() {
+        for (text, value) in [("0", 0.0), ("50%", 50.0), (" 100 ", 100.0)] {
+            assert_eq!(parse_color_filter_env(text), Some(value), "{text}");
+        }
+        for text in ["-1", "100.1", "NaN", "inf", "bad"] {
+            assert_eq!(parse_color_filter_env(text), None, "{text}");
+        }
+    }
+}
+
 fn parse_scale_env(text: &str, min: f64, max: f64) -> Option<f64> {
     let t = text.trim();
     let v = if let Some(pct) = t.strip_suffix('%') {
@@ -278,6 +299,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PanelScale => parse_panel_scale_env(&text),
+        Target::ColorFilter => parse_color_filter_env(&text),
         Target::TreeFix | Target::Lod(_) => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
     };
     match value {
@@ -333,6 +355,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Hdr => kovak_gpu::hdr::ask_hdr(value.is_some_and(|v| v >= 0.5)),
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
+        Target::ColorFilter => kovak_gpu::color_filter::ask(value),
         Target::PanelScale => kovak_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         // Read once, before the title runs, by `runtime` through [`start_value`].
         Target::TreeFix | Target::Lod(_) => {}
@@ -357,6 +380,7 @@ fn ours_status(target: Target) -> String {
         Target::Hdr => kovak_gpu::hdr::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
+        Target::ColorFilter => kovak_gpu::color_filter::status(),
         Target::FirstPerson
         | Target::FirstPersonFov
         | Target::ScreenEffect(_)
@@ -840,6 +864,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::DrawScale
             | Target::CrowdDensity
             | Target::TrafficDensity
+            | Target::ColorFilter
             | Target::PanelScale
             | Target::TreeFix
             | Target::Lod(_) => None,
@@ -882,6 +907,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::DrawScale
             | Target::CrowdDensity
             | Target::TrafficDensity
+            | Target::ColorFilter
             | Target::PanelScale
             | Target::TreeFix
             | Target::Lod(_) => {}
