@@ -1,5 +1,5 @@
 [package]
-name = "kovak-formats"
+name = "bootleg-formats"
 description = "Platform-level data formats: texture layouts, compressed textures, audio codecs."
 version.workspace = true
 edition.workspace = true

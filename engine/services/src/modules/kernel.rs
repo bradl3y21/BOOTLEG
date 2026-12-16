@@ -210,7 +210,7 @@ pub extern "system" fn FreeLibrary(module: *mut c_void) -> i32 {
 }
 
 /// Title images hear of thread starts and ends from us, not from the
-/// Windows loader (`kovak_loader::disable_thread_calls`).
+/// Windows loader (`bootleg_loader::disable_thread_calls`).
 pub extern "system" fn DisableThreadLibraryCalls(module: *mut c_void) -> i32 {
     host::disable_thread_library_calls(module)
 }
@@ -239,7 +239,7 @@ pub extern "C" fn exit(code: i32) -> ! {
     tracing::info!(code, from = %host::callers(), "title: exits");
     super::lifecycle::drain_saves();
     super::gameinput::shutdown();
-    kovak_gpu::pipeline::save_pipeline_cache();
+    bootleg_gpu::pipeline::save_pipeline_cache();
     host::exit(code)
 }
 
@@ -254,7 +254,7 @@ pub fn save_pipelines_on_console_close() {
         // CTRL_C_EVENT, CTRL_BREAK_EVENT, or CTRL_CLOSE_EVENT.
         if event <= 2 {
             super::xgamesave::flush_on_console_event();
-            kovak_gpu::pipeline::save_pipeline_cache();
+            bootleg_gpu::pipeline::save_pipeline_cache();
         }
         0
     }
@@ -301,10 +301,10 @@ pub fn report_host_aborts() {
         };
         let stack: Vec<_> = frames[..usize::from(n)]
             .iter()
-            .map(|&f| kovak_loader::locate(f as usize))
+            .map(|&f| bootleg_loader::locate(f as usize))
             .collect();
         let thread = std::thread::current();
-        kovak_loader::log_crash(&format!(
+        bootleg_loader::log_crash(&format!(
             "host abort (the process exits with code 3) on thread {:?} ({}): {}",
             thread.id(),
             thread.name().unwrap_or("unnamed"),
@@ -344,7 +344,7 @@ pub extern "system" fn TerminateProcess(process: *mut c_void, code: u32) -> i32 
         tracing::info!(code, from = %host::callers(), "title: terminates the process");
         super::lifecycle::drain_saves();
         super::gameinput::shutdown();
-        kovak_core::logging::shutdown();
+        bootleg_core::logging::shutdown();
     }
     host::terminate_process(process, code)
 }
@@ -477,7 +477,7 @@ pub extern "C" fn _register_thread_local_exe_atexit_callback(_callback: usize) {
 const ERROR_MOD_NOT_FOUND: u32 = 126;
 const ERROR_PROC_NOT_FOUND: u32 = 127;
 
-/// Validates a BCP-47 locale override from `KOVAK_GAME_LANGUAGE` (e.g. `"es-MX"`,
+/// Validates a BCP-47 locale override from `BOOTLEG_GAME_LANGUAGE` (e.g. `"es-MX"`,
 /// `"zh-CN"`, `"fr-FR"`). Returns `None` for empty / `"auto"` / `"default"` / `"system"`.
 fn parse_game_language(raw: Option<&str>) -> Option<String> {
     let tag = raw?.trim();
@@ -495,18 +495,18 @@ fn parse_game_language(raw: Option<&str>) -> Option<String> {
     {
         Some(tag.replace('_', "-"))
     } else {
-        tracing::warn!(value = tag, "KOVAK_GAME_LANGUAGE: invalid locale tag, ignoring");
+        tracing::warn!(value = tag, "BOOTLEG_GAME_LANGUAGE: invalid locale tag, ignoring");
         None
     }
 }
 
-/// Configured in-game language override from `KOVAK_GAME_LANGUAGE`, if any.
+/// Configured in-game language override from `BOOTLEG_GAME_LANGUAGE`, if any.
 pub(crate) fn game_language_override() -> Option<&'static str> {
     static LANG: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     LANG.get_or_init(|| {
-        let parsed = parse_game_language(std::env::var("KOVAK_GAME_LANGUAGE").ok().as_deref());
+        let parsed = parse_game_language(std::env::var("BOOTLEG_GAME_LANGUAGE").ok().as_deref());
         if let Some(ref locale) = parsed {
-            tracing::info!(locale = %locale, "game language: overriding system locale (KOVAK_GAME_LANGUAGE)");
+            tracing::info!(locale = %locale, "game language: overriding system locale (BOOTLEG_GAME_LANGUAGE)");
         }
         parsed
     })
@@ -529,7 +529,7 @@ fn write_locale_wide(locale: &str, out: *mut u16, cap: i32) -> i32 {
 
 /// `int GetUserDefaultLocaleName(LPWSTR lpLocaleName, int cchLocaleName)`:
 /// GTA VI calls this at startup (followed by `LocaleNameToLCID`) to choose its
-/// in-game text/subtitle language. Overrides with `KOVAK_GAME_LANGUAGE` when set.
+/// in-game text/subtitle language. Overrides with `BOOTLEG_GAME_LANGUAGE` when set.
 pub extern "system" fn GetUserDefaultLocaleName(out: *mut u16, cap: i32) -> i32 {
     if let Some(locale) = game_language_override() {
         let written = write_locale_wide(locale, out, cap);
@@ -662,7 +662,7 @@ mod host {
     }
 
     pub(super) fn disable_thread_library_calls(module: *mut c_void) -> i32 {
-        match kovak_loader::disable_thread_calls(module as usize) {
+        match bootleg_loader::disable_thread_calls(module as usize) {
             Some(done) => i32::from(done),
             // SAFETY: see above.
             None => unsafe { DisableThreadLibraryCalls(module) },
@@ -698,11 +698,11 @@ mod host {
 
     pub(super) fn report_unhandled(info: *const c_void) {
         // SAFETY: the system's exception pointers, passed to the filter.
-        unsafe { kovak_loader::report_unhandled(info.cast()) };
+        unsafe { bootleg_loader::report_unhandled(info.cast()) };
     }
 
     pub(super) fn note_title_output(line: &str) {
-        kovak_loader::note_title_output(line);
+        bootleg_loader::note_title_output(line);
     }
 
     /// Our caller's callers, as `module+rva`.
@@ -719,7 +719,7 @@ mod host {
         };
         let names: Vec<_> = frames[..usize::from(n)]
             .iter()
-            .map(|&f| kovak_loader::locate(f as usize))
+            .map(|&f| bootleg_loader::locate(f as usize))
             .collect();
         names.join(" < ")
     }

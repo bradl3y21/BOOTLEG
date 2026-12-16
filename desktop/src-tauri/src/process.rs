@@ -111,7 +111,7 @@ pub(crate) fn run_nvprofile_elevated(_exe: &Path, _root: &Path) -> bool {
 
 /// Warns in the launcher console before Play / Prepare Shaders when foreign
 /// files (such as Victory/ReVictory or upstream project shader packs) are mixed into
-/// Project Kovak's `shader-replace/` folder.
+/// BOOTLEG's `shader-replace/` folder.
 fn warn_foreign_shaders(config: &Config, root: &Path, output: &mut Output) {
     let Some(dir) = crate::pcsetup::resolve_shader_replace_dir(config, root) else {
         return;
@@ -131,7 +131,7 @@ fn warn_foreign_shaders(config: &Config, root: &Path, output: &mut Output) {
     ));
 }
 
-const RAW_MOUSE_THREAD: &str = "KOVAK_MOUSE_RAW_THREAD";
+const RAW_MOUSE_THREAD: &str = "BOOTLEG_MOUSE_RAW_THREAD";
 
 // A manual uninstall can leave the backup and INI beside the restored
 // loader. Only read contents when the two nonempty files are the same size.
@@ -180,7 +180,7 @@ fn apply_truekeys_compat(
 }
 
 /// Silently ensures the NVIDIA driver shader-heap profile is registered for
-/// `kovak.exe` before launching Play; prompts UAC once only when exit code 2
+/// `bootleg.exe` before launching Play; prompts UAC once only when exit code 2
 /// indicates the profile needs administrator privileges to be created/updated.
 fn ensure_nvprofile(exe: &Path, root: &Path, output: &mut Output) {
     let is_nvidia = crate::hardware::detect()
@@ -204,10 +204,10 @@ fn ensure_nvprofile(exe: &Path, root: &Path, output: &mut Output) {
 }
 
 pub fn runtime_dir(exe: &Path) -> Result<PathBuf> {
-    config::validate_path("kovakExe", exe)?;
+    config::validate_path("bootlegExe", exe)?;
     Ok(exe
         .parent()
-        .context("The KOVAK executable needs a parent directory")?
+        .context("The BOOTLEG executable needs a parent directory")?
         .to_owned())
 }
 
@@ -289,86 +289,86 @@ fn overlay_theme_env(theme: &config::Theme) -> String {
     parts.join(";")
 }
 
-/// The `KOVAK_*` variables `prepare_command` sets (or leaves unset on purpose) from the
+/// The `BOOTLEG_*` variables `prepare_command` sets (or leaves unset on purpose) from the
 /// launcher's settings. The settings page's own launch keys (`SETTINGS` entries with an `env`,
-/// such as `KOVAK_RESOLUTION`) are managed too, through [`is_managed_kovak_env`].
-const MANAGED_KOVAK_ENV_KEYS: &[&str] = &[
-    "KOVAK_LOG",
-    "KOVAK_GAME_DIR",
-    "KOVAK_CACHE_DIR",
-    "KOVAK_SHADER_REPLACE",
-    "KOVAK_DATA_DIR",
-    "KOVAK_DLSS_PATH",
-    "KOVAK_FSR_PATH",
-    "KOVAK_XESS_PATH",
-    "KOVAK_STREAMLINE_DIR",
-    "KOVAK_MNK_BINDINGS",
-    "KOVAK_OVERLAY_THEME",
-    "KOVAK_XESS_FG",
-    "KOVAK_MFG_UNLOCKER",
-    "KOVAK_DLSS_PRESET",
-    "KOVAK_DLSS_INT8",
-    "KOVAK_DLSS_INT8_DIR",
-    "KOVAK_OWNED",
-    "KOVAK_RT",
-    "KOVAK_SUBRENDER_WORKERS",
-    "KOVAK_LAZY_PIPELINES",
-    "KOVAK_PERF_OVERLAY",
-    "KOVAK_HIDE_PIPELINE_BANNER",
-    "KOVAK_GAME_LANGUAGE",
-    "KOVAK_ULTRAWIDE",
-    "KOVAK_MODS_DIR",
-    "KOVAK_NO_TEARING",
-    "KOVAK_VSYNC",
-    "KOVAK_ASYNC_COMPUTE",
-    "KOVAK_WEATHER_FIX",
-    "KOVAK_DS_TRIGGERS",
-    "KOVAK_DS_HAPTICS",
-    "KOVAK_DS_TRIGGER_STRENGTH",
-    "KOVAK_DS_LIGHTBAR",
-    "KOVAK_MIP_BIAS",
-    "KOVAK_KEPT_MIPS_MB",
-    "KOVAK_DSTORAGE_CACHE_GB",
+/// such as `BOOTLEG_RESOLUTION`) are managed too, through [`is_managed_bootleg_env`].
+const MANAGED_BOOTLEG_ENV_KEYS: &[&str] = &[
+    "BOOTLEG_LOG",
+    "BOOTLEG_GAME_DIR",
+    "BOOTLEG_CACHE_DIR",
+    "BOOTLEG_SHADER_REPLACE",
+    "BOOTLEG_DATA_DIR",
+    "BOOTLEG_DLSS_PATH",
+    "BOOTLEG_FSR_PATH",
+    "BOOTLEG_XESS_PATH",
+    "BOOTLEG_STREAMLINE_DIR",
+    "BOOTLEG_MNK_BINDINGS",
+    "BOOTLEG_OVERLAY_THEME",
+    "BOOTLEG_XESS_FG",
+    "BOOTLEG_MFG_UNLOCKER",
+    "BOOTLEG_DLSS_PRESET",
+    "BOOTLEG_DLSS_INT8",
+    "BOOTLEG_DLSS_INT8_DIR",
+    "BOOTLEG_OWNED",
+    "BOOTLEG_RT",
+    "BOOTLEG_SUBRENDER_WORKERS",
+    "BOOTLEG_LAZY_PIPELINES",
+    "BOOTLEG_PERF_OVERLAY",
+    "BOOTLEG_HIDE_PIPELINE_BANNER",
+    "BOOTLEG_GAME_LANGUAGE",
+    "BOOTLEG_ULTRAWIDE",
+    "BOOTLEG_MODS_DIR",
+    "BOOTLEG_NO_TEARING",
+    "BOOTLEG_VSYNC",
+    "BOOTLEG_ASYNC_COMPUTE",
+    "BOOTLEG_WEATHER_FIX",
+    "BOOTLEG_DS_TRIGGERS",
+    "BOOTLEG_DS_HAPTICS",
+    "BOOTLEG_DS_TRIGGER_STRENGTH",
+    "BOOTLEG_DS_LIGHTBAR",
+    "BOOTLEG_MIP_BIAS",
+    "BOOTLEG_KEPT_MIPS_MB",
+    "BOOTLEG_DSTORAGE_CACHE_GB",
 ];
 
-/// A `KOVAK_*` variable (its name in upper case) the launcher owns: cleared before each launch
+/// A `BOOTLEG_*` variable (its name in upper case) the launcher owns: cleared before each launch
 /// so a value from an earlier run or the launcher's own environment cannot leak into this one.
-/// Any other `KOVAK_*` variable is a user's diagnostic or tuning override and passes through.
-fn is_managed_kovak_env(upper_name: &str) -> bool {
-    MANAGED_KOVAK_ENV_KEYS.contains(&upper_name)
+/// Any other `BOOTLEG_*` variable is a user's diagnostic or tuning override and passes through.
+fn is_managed_bootleg_env(upper_name: &str) -> bool {
+    MANAGED_BOOTLEG_ENV_KEYS.contains(&upper_name)
         || SETTINGS
             .iter()
             .filter_map(|def| def.env)
             .any(|key| key.eq_ignore_ascii_case(upper_name))
 }
 
-const NATIVE_MODS_OVERRIDE: &str = "KOVAK_NO_MODS";
+const NATIVE_MODS_OVERRIDE: &str = "BOOTLEG_NO_MODS";
 
 fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> {
     let paths = &config.paths;
     ensure!(
-        !config::is_launcher_exe(&paths.kovak_exe),
-        "Project Kovak Executable is set to kovak-launcher.exe (the launcher itself). Select kovak.exe in Settings -> Game & Paths."
+        !config::is_launcher_exe(&paths.bootleg_exe),
+        "BOOTLEG Executable is set to bootleg-launcher.exe (the launcher itself). Select bootleg.exe in Settings -> Game & Paths."
     );
-    if let Some(reason) = crate::cpu::incompatibility(&paths.kovak_exe) {
+    if let Some(reason) = crate::cpu::incompatibility(&paths.bootleg_exe) {
         anyhow::bail!(reason);
     }
-    let mut child = command(&paths.kovak_exe);
+    let mut child = command(&paths.bootleg_exe);
     child.current_dir(root);
     child
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    // Clear only the launcher's own `KOVAK_*` keys: user overrides such as
-    // `KOVAK_PIPELINE_WORKERS` or `KOVAK_RT_FAST_TRACE` reach the game (#57, #66).
+    // Clear only the launcher's own `BOOTLEG_*` keys: user overrides such as
+    // `BOOTLEG_PIPELINE_WORKERS` or `BOOTLEG_RT_FAST_TRACE` reach the game (#57, #66).
     for (key, _) in std::env::vars_os() {
         let name = key.to_string_lossy().to_ascii_uppercase();
-        if is_managed_kovak_env(&name) {
+        if is_managed_bootleg_env(&name) {
             child.env_remove(key);
         }
     }
-    child.env("KOVAK_LOG", "info").env("NO_COLOR", "1");
+    child.env("BOOTLEG_LOG", "info").env("NO_COLOR", "1");
     if kind == Kind::Profile {
         return Ok(child);
     }
@@ -379,13 +379,13 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
 
     fs::create_dir_all(&paths.cache_dir).context("Creating the shader cache directory")?;
     child
-        .env("KOVAK_GAME_DIR", &paths.game_dir)
-        .env("KOVAK_CACHE_DIR", &paths.cache_dir);
+        .env("BOOTLEG_GAME_DIR", &paths.game_dir)
+        .env("BOOTLEG_CACHE_DIR", &paths.cache_dir);
     let source_shaders = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/shaders/replace");
     let shader_replace = if !paths.shader_replace.as_os_str().is_empty() {
         if !paths.shader_replace.is_dir() {
             anyhow::bail!(
-                "The configured shader-replace folder does not exist: {}. Extract the full kovak-win64.zip archive or fix Shader Replacements in Settings -> Advanced.",
+                "The configured shader-replace folder does not exist: {}. Extract the full bootleg-win64.zip archive or fix Shader Replacements in Settings -> Advanced.",
                 paths.shader_replace.display()
             );
         }
@@ -397,11 +397,11 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     };
     let Some(dir) = shader_replace else {
         anyhow::bail!(
-            "Missing 'shader-replace' folder next to kovak.exe ({}). Extract the full kovak-win64.zip archive (including the shader-replace folder) into one folder, not just the .exe files.",
+            "Missing 'shader-replace' folder next to bootleg.exe ({}). Extract the full bootleg-win64.zip archive (including the shader-replace folder) into one folder, not just the .exe files.",
             root.join("shader-replace").display()
         );
     };
-    child.env("KOVAK_SHADER_REPLACE", dir);
+    child.env("BOOTLEG_SHADER_REPLACE", dir);
     if kind == Kind::Shaders {
         return Ok(child);
     }
@@ -418,7 +418,7 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
             .context("Key bindings file (Settings -> Keybinds)")?;
     }
     let data = config::data_dir(&paths.data_dir)?;
-    child.env("KOVAK_DATA_DIR", data);
+    child.env("BOOTLEG_DATA_DIR", data);
     let dlss_dir = resolve_runtime_dir(root, &paths.game_dir, "dlss", "nvngx_dlss.dll")
         .unwrap_or_else(|| root.join("dlss"));
     let fsr_dir = resolve_runtime_dir(
@@ -434,11 +434,11 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     let streamline_dir =
         resolve_runtime_dir(root, &paths.game_dir, "streamline", "sl.interposer.dll");
     child
-        .env("KOVAK_DLSS_PATH", dlss_dir)
-        .env("KOVAK_FSR_PATH", fsr_dir)
-        .env("KOVAK_XESS_PATH", &xess_dir);
+        .env("BOOTLEG_DLSS_PATH", dlss_dir)
+        .env("BOOTLEG_FSR_PATH", fsr_dir)
+        .env("BOOTLEG_XESS_PATH", &xess_dir);
     if let Some(ref dir) = streamline_dir {
-        child.env("KOVAK_STREAMLINE_DIR", dir);
+        child.env("BOOTLEG_STREAMLINE_DIR", dir);
     }
     let bindings_file = if saved_bindings {
         Some(paths.bindings.clone())
@@ -460,9 +460,9 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         }
     };
     if let Some(bindings) = bindings_file {
-        child.env("KOVAK_MNK_BINDINGS", bindings);
+        child.env("BOOTLEG_MNK_BINDINGS", bindings);
     }
-    child.env("KOVAK_OVERLAY_THEME", overlay_theme_env(&config.theme));
+    child.env("BOOTLEG_OVERLAY_THEME", overlay_theme_env(&config.theme));
 
     let launch = &config.launch;
     let saved_settings = crate::settings::load(&paths.data_dir).unwrap_or_default();
@@ -481,12 +481,12 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         None
     };
     if let Some(mult) = xess_fg_mult {
-        child.env("KOVAK_XESS_FG", mult);
+        child.env("BOOTLEG_XESS_FG", mult);
     } else if let Some(mfg) =
         resolve_mfg_unlocker(root, &paths.game_dir, launch, streamline_dir.is_some())?
     {
-        child.env("KOVAK_MFG_UNLOCKER", mfg);
-        // Project Kovak already configures the unlocker: keep its first-launch menu closed.
+        child.env("BOOTLEG_MFG_UNLOCKER", mfg);
+        // BOOTLEG already configures the unlocker: keep its first-launch menu closed.
         let ini = root.join(MFG_UI_INI);
         // Only a missing file is an empty one: a file that cannot be read as
         // text keeps the user's settings instead of being replaced.
@@ -509,14 +509,14 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         child.env(resolution.env.unwrap(), &launch.resolution);
     }
     if launch.dlss_preset != DEFAULT {
-        child.env("KOVAK_DLSS_PRESET", &launch.dlss_preset);
+        child.env("BOOTLEG_DLSS_PRESET", &launch.dlss_preset);
     }
     if launch.dlss_int8 != "off" {
         let dir = resolve_runtime_dir(root, &paths.game_dir, "dlss-int8", "dlssg_sm86.dll")
             .unwrap_or_else(|| root.join("dlss-int8"));
         child
-            .env("KOVAK_DLSS_INT8", &launch.dlss_int8)
-            .env("KOVAK_DLSS_INT8_DIR", dir);
+            .env("BOOTLEG_DLSS_INT8", &launch.dlss_int8)
+            .env("BOOTLEG_DLSS_INT8_DIR", dir);
     }
     let owned = [
         (launch.ultimate_edition, "9PN4LLBR8RCH"),
@@ -526,54 +526,54 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     .filter_map(|(owned, id)| owned.then_some(id))
     .collect::<Vec<_>>();
     if !owned.is_empty() {
-        child.env("KOVAK_OWNED", owned.join(","));
+        child.env("BOOTLEG_OWNED", owned.join(","));
     }
 
     child
-        .env("KOVAK_RT", "hardware")
+        .env("BOOTLEG_RT", "hardware")
         .env(
-            "KOVAK_SUBRENDER_WORKERS",
+            "BOOTLEG_SUBRENDER_WORKERS",
             launch.subrender_workers.to_string(),
         )
         .env(
-            "KOVAK_LAZY_PIPELINES",
+            "BOOTLEG_LAZY_PIPELINES",
             if launch.lazy_pipelines { "1" } else { "0" },
         )
         .env(
-            "KOVAK_PERF_OVERLAY",
+            "BOOTLEG_PERF_OVERLAY",
             if launch.perf_overlay { "1" } else { "0" },
         )
-        .env("KOVAK_ULTRAWIDE", if launch.ultrawide { "1" } else { "0" });
+        .env("BOOTLEG_ULTRAWIDE", if launch.ultrawide { "1" } else { "0" });
     // Optional mods never block shader preparation or Play. A missing
     // custom folder is reported in Mods and can be cleared there.
     if launch.disable_native_mods {
         child.env(NATIVE_MODS_OVERRIDE, "1");
     } else if let Ok(Some(dir)) = crate::mods::extra_dir(config) {
-        child.env("KOVAK_MODS_DIR", dir);
+        child.env("BOOTLEG_MODS_DIR", dir);
     }
     if launch.hide_pipeline_banner {
-        child.env("KOVAK_HIDE_PIPELINE_BANNER", "1");
+        child.env("BOOTLEG_HIDE_PIPELINE_BANNER", "1");
     }
     if !launch.game_language.is_empty() && launch.game_language != "auto" {
-        child.env("KOVAK_GAME_LANGUAGE", &launch.game_language);
+        child.env("BOOTLEG_GAME_LANGUAGE", &launch.game_language);
     }
     if !launch.allow_tearing {
-        child.env("KOVAK_NO_TEARING", "1");
+        child.env("BOOTLEG_NO_TEARING", "1");
     }
     if launch.vsync {
-        child.env("KOVAK_VSYNC", "1");
+        child.env("BOOTLEG_VSYNC", "1");
     }
     if !launch.async_compute {
-        child.env("KOVAK_ASYNC_COMPUTE", "0");
+        child.env("BOOTLEG_ASYNC_COMPUTE", "0");
     }
     if launch.weather_fix {
-        child.env("KOVAK_WEATHER_FIX", "1");
+        child.env("BOOTLEG_WEATHER_FIX", "1");
     }
     // GPU crash diagnostics: the engine's device-removed data (DRED) switch,
-    // set only when on. Not managed: a `KOVAK_D3D12_DRED` a user set by hand
+    // set only when on. Not managed: a `BOOTLEG_D3D12_DRED` a user set by hand
     // is a diagnostic override and still reaches the game with this off.
     if launch.gpu_crash_diagnostics {
-        child.env("KOVAK_D3D12_DRED", "1");
+        child.env("BOOTLEG_D3D12_DRED", "1");
     }
     // Auto inherits both overrides, including a disabled HID reader. Native
     // wins over SDL in the runtime, so reset that preference when requesting
@@ -581,34 +581,34 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     match launch.ds_input {
         PlayStationInput::Auto => {}
         PlayStationInput::Native => {
-            child.env("KOVAK_DUALSENSE", "native").env("KOVAK_DS_SDL", "0");
+            child.env("BOOTLEG_DUALSENSE", "native").env("BOOTLEG_DS_SDL", "0");
         }
         PlayStationInput::Sdl => {
-            child.env("KOVAK_DUALSENSE", "auto").env("KOVAK_DS_SDL", "1");
+            child.env("BOOTLEG_DUALSENSE", "auto").env("BOOTLEG_DS_SDL", "1");
         }
     }
     // DualSense: left unset when on, so they turn on only while a PlayStation
     // pad is connected (`1` would force the PS5 rumble curve on Xbox pads too).
     if !launch.ds_triggers {
-        child.env("KOVAK_DS_TRIGGERS", "0");
+        child.env("BOOTLEG_DS_TRIGGERS", "0");
     }
     if !launch.ds_haptics {
-        child.env("KOVAK_DS_HAPTICS", "0");
+        child.env("BOOTLEG_DS_HAPTICS", "0");
     }
     if matches!(launch.ds_trigger_strength.as_str(), "strong" | "medium" | "weak" | "off") {
-        child.env("KOVAK_DS_TRIGGER_STRENGTH", &launch.ds_trigger_strength);
+        child.env("BOOTLEG_DS_TRIGGER_STRENGTH", &launch.ds_trigger_strength);
     }
     if launch.ds_lightbar != "dynamic" && !launch.ds_lightbar.is_empty() {
-        child.env("KOVAK_DS_LIGHTBAR", &launch.ds_lightbar);
+        child.env("BOOTLEG_DS_LIGHTBAR", &launch.ds_lightbar);
     }
     if let Some(bias) = launch.mip_bias {
-        child.env("KOVAK_MIP_BIAS", bias.to_string());
+        child.env("BOOTLEG_MIP_BIAS", bias.to_string());
     }
     if let Some(mb) = launch.kept_mips_mb {
-        child.env("KOVAK_KEPT_MIPS_MB", mb.to_string());
+        child.env("BOOTLEG_KEPT_MIPS_MB", mb.to_string());
     }
     if let Some(cap) = launch.dstorage_cache_gb {
-        child.env("KOVAK_DSTORAGE_CACHE_GB", cap.to_string());
+        child.env("BOOTLEG_DSTORAGE_CACHE_GB", cap.to_string());
     }
 
     child
@@ -711,7 +711,7 @@ enum SdkFailure {
 
 fn packs_breakpoint(header: &str) -> bool {
     header
-        .strip_prefix("kovak: unhandled exception 0x80000003 at kovak-image-")
+        .strip_prefix("bootleg: unhandled exception 0x80000003 at bootleg-image-")
         .and_then(|site| site.strip_suffix(".dll+0x4da6315"))
         .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
 }
@@ -736,9 +736,9 @@ impl Diagnostics {
             self.panic = Some(line.text[at..].trim().to_owned());
         }
         let trimmed = lower.trim();
-        if trimmed.starts_with("kovak: unhandled exception ")
-            || trimmed.starts_with("kovak: host gpu failure:")
-            || trimmed.starts_with("kovak: windows commit limit reached")
+        if trimmed.starts_with("bootleg: unhandled exception ")
+            || trimmed.starts_with("bootleg: host gpu failure:")
+            || trimmed.starts_with("bootleg: windows commit limit reached")
             || trimmed.starts_with("llvm error: out of memory")
         {
             // #908: the runtime can continue after device creation failed. Only
@@ -758,7 +758,7 @@ impl Diagnostics {
             .then(Instant::now);
             self.fault.clear();
             self.fault
-                .push(line.text.trim().trim_start_matches("kovak: ").to_owned());
+                .push(line.text.trim().trim_start_matches("bootleg: ").to_owned());
         } else if !self.fault.is_empty()
             && self.fault.len() < 9
             && trimmed.starts_with("title said:")
@@ -787,13 +787,13 @@ impl Diagnostics {
             self.observe_storage(trace);
         }
         self.terminal = if trace.starts_with(
-            "error kovak_gpu::host: host device: no d3d12 device; command lists will not run error=",
+            "error bootleg_gpu::host: host device: no d3d12 device; command lists will not run error=",
         ) {
             self.sdk = (self.fault.is_empty() && trace.ends_with("(0x887e0003)"))
                 .then_some(SdkFailure::Host);
             self.sdk.is_some().then_some(StartupError::Agility)
         } else {
-            if trace.starts_with("info kovak_gpu::host: host device: d3d12 device made")
+            if trace.starts_with("info bootleg_gpu::host: host device: d3d12 device made")
                 || trimmed.starts_with("error:")
             {
                 self.sdk = None;
@@ -816,7 +816,7 @@ impl Diagnostics {
         // Only fail_with_read reports a terminal zlib failure. A retry can
         // succeed, and the request's free-form name is not the file identity.
         if let Some(reason) =
-            trace.strip_prefix("warn kovak_hle::modules::dstorage: dstorage: request failed: ")
+            trace.strip_prefix("warn bootleg_hle::modules::dstorage: dstorage: request failed: ")
         {
             if let Some(offset) = reason
                 .strip_prefix("zlib (")
@@ -834,7 +834,7 @@ impl Diagnostics {
                 self.packs = [None; 2];
             }
         } else if let Some(fields) = trace.strip_prefix(
-            "warn kovak_hle::modules::dstorage::inflate_cache: dstorage: retried archive read \
+            "warn bootleg_hle::modules::dstorage::inflate_cache: dstorage: retried archive read \
              with zlib-rs archive=\"packs.rpf\" offset=",
         ) {
             // Multiple streaming requests can be in flight for the same archive.
@@ -926,7 +926,7 @@ impl Runner {
             if let Some(child) = active.child.as_mut()
                 && child.try_wait()?.is_none()
             {
-                child.kill().context("Stopping kovak.exe")?;
+                child.kill().context("Stopping bootleg.exe")?;
             }
         }
         Ok(())
@@ -943,7 +943,7 @@ impl Runner {
         let mut active = self.active.lock().unwrap();
         ensure!(active.kind.is_none(), "An operation is already running");
         config.validate()?;
-        let root = runtime_dir(&config.paths.kovak_exe)?;
+        let root = runtime_dir(&config.paths.bootleg_exe)?;
         // A portable config may have been created on an RTX machine. Only
         // change this launch, preserving the saved choices for that PC.
         let mut config = config;
@@ -990,7 +990,7 @@ impl Runner {
             output.note(format!(
                 "{} • {}",
                 kind.label(),
-                config.paths.kovak_exe.display()
+                config.paths.bootleg_exe.display()
             ));
             let result = runner.run(first, &config, &root, nvidia, &mut output);
             if kind == Kind::Play && config.launch.auto_minimize {
@@ -1063,7 +1063,7 @@ impl Runner {
             std::env::var_os(RAW_MOUSE_THREAD).as_deref(),
         ) {
             output.note(
-                "TrueKeys files detected. Selected game-window mouse input for this launch (KOVAK_MOUSE_RAW_THREAD=0).",
+                "TrueKeys files detected. Selected game-window mouse input for this launch (BOOTLEG_MOUSE_RAW_THREAD=0).",
             );
         }
         match kind {
@@ -1077,7 +1077,7 @@ impl Runner {
                 }
                 warn_foreign_shaders(config, root, output);
                 if nvidia {
-                    ensure_nvprofile(&config.paths.kovak_exe, root, output);
+                    ensure_nvprofile(&config.paths.bootleg_exe, root, output);
                 }
             }
             Kind::Shaders => {
@@ -1097,7 +1097,7 @@ impl Runner {
             && !self.active.lock().unwrap().cancelled
         {
             output.message("Applying NVIDIA shader profile (UAC prompt)…");
-            if run_nvprofile_elevated(&config.paths.kovak_exe, root) {
+            if run_nvprofile_elevated(&config.paths.bootleg_exe, root) {
                 let mut recheck = prepare_command(config, root, kind)?;
                 recheck.arg("nvprofile");
                 return self.execute(recheck, output, false);
@@ -1110,7 +1110,7 @@ impl Runner {
         {
             ensure!(
                 config.launch.prepare_mode != "balanced",
-                "Balanced requires a newer kovak.exe. Update or choose Fast or Full."
+                "Balanced requires a newer bootleg.exe. Update or choose Fast or Full."
             );
             output.status.done = None;
             output.status.total = None;
@@ -1135,7 +1135,7 @@ impl Runner {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-        let mut child = command.spawn().context("Starting kovak.exe")?;
+        let mut child = command.spawn().context("Starting bootleg.exe")?;
         let pid = child.id();
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
@@ -1278,7 +1278,7 @@ fn diagnose_exit(
     (message, diagnostics.startup_error(kind, code, &tail))
 }
 
-/// Project Kovak stopped on an internal error of its own (a Rust panic). Those also
+/// BOOTLEG stopped on an internal error of its own (a Rust panic). Those also
 /// end with 0xC0000409 (a panic on a thread that cannot unwind) or exit code
 /// 101, which must not be reported as a VRAM, pagefile or GPU problem.
 fn diagnose_panic(kind: Kind, code: Option<i32>, panic: &str) -> String {
@@ -1288,7 +1288,7 @@ fn diagnose_panic(kind: Kind, code: Option<i32>, panic: &str) -> String {
         at.push('…');
     }
     format!(
-        "{} stopped on an internal Project Kovak error{code}: {at}. Update Project Kovak to the latest version; if it still happens, report it on GitHub with your logs (Console → Open Logs Folder).",
+        "{} stopped on an internal BOOTLEG error{code}: {at}. Update BOOTLEG to the latest version; if it still happens, report it on GitHub with your logs (Console → Open Logs Folder).",
         kind.label()
     )
 }
@@ -1298,7 +1298,7 @@ fn diagnose_panic(kind: Kind, code: Option<i32>, panic: &str) -> String {
 fn fault_site(lower: &str, code: u32) -> Option<(&str, u64)> {
     let header = lower.lines().rev().find_map(|line| {
         let line = line.trim();
-        line.strip_prefix("kovak: ")
+        line.strip_prefix("bootleg: ")
             .unwrap_or(line)
             .strip_prefix("unhandled exception ")
     })?;
@@ -1353,7 +1353,7 @@ fn diagnose_run(kind: Kind, code: Option<i32>, panic: Option<&str>, crash_tail: 
     let site = fault_site(&lower, hex);
     let module = site.map_or("", |(name, _)| name);
     let game_offset = site.and_then(|(name, offset)| {
-        (name.starts_with("kovak-image-") && name.ends_with(".dll")).then_some(offset)
+        (name.starts_with("bootleg-image-") && name.ends_with(".dll")).then_some(offset)
     });
     match hex {
         0xC000_001D => {
@@ -1411,7 +1411,7 @@ fn diagnose_run(kind: Kind, code: Option<i32>, panic: Option<&str>, crash_tail: 
 }
 
 /// An unhandled C++ exception (0xE06D7363): thrown by the game or by a graphics
-/// component (driver, Streamline, frame generation). Project Kovak's crash line names
+/// component (driver, Streamline, frame generation). BOOTLEG's crash line names
 /// what was thrown; it is shown, with a hint for the causes it points to.
 fn diagnose_cpp_exception(kind: Kind, crash_tail: &str) -> String {
     let lower = crash_tail.to_ascii_lowercase();
@@ -1448,7 +1448,7 @@ fn diagnose_cpp_exception(kind: Kind, crash_tail: &str) -> String {
 }
 
 fn sdk_throw(line: &str) -> bool {
-    let header = line.strip_prefix("kovak: ").unwrap_or(line);
+    let header = line.strip_prefix("bootleg: ").unwrap_or(line);
     header.starts_with("unhandled exception 0xe06d7363 at ")
         && header.ends_with(" (c++ .j = 0x887e0003 thrown)")
 }
@@ -1478,10 +1478,10 @@ fn cpp_specific_hint(lower: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    const HOST: &str = "2026-12-12T10:41:33.655710Z ERROR kovak_gpu::host: host device: no D3D12 device; command lists will not run error=Fehler (0x887E0003)";
+    const HOST: &str = "2026-12-12T10:41:33.655710Z ERROR bootleg_gpu::host: host device: no D3D12 device; command lists will not run error=Fehler (0x887E0003)";
     const SDK: &str = "Error: The D3D12 SDK version configuration of the host exe is invalid.";
     const PIECES: &str = "Error: no table of the pieces' functions for this build (pieces): streamed buffers cannot be bound";
-    const THROW: &str = "kovak: unhandled exception 0xe06d7363 at KERNELBASE.dll+0xc56ca (C++ .J = 0x887e0003 thrown)";
+    const THROW: &str = "bootleg: unhandled exception 0xe06d7363 at KERNELBASE.dll+0xc56ca (C++ .J = 0x887e0003 thrown)";
     const XDXR: &str = "  title said: D3D12 XDXR Error:";
     const CPP: i32 = 0xE06D_7363_u32 as i32;
 
@@ -1500,9 +1500,9 @@ mod tests {
         d.startup_error(kind, Some(code), &d.fault.join("\n"))
     }
 
-    const PACKS_FAILURE: &str = "2026-12-12T12:06:13.169408Z  WARN kovak_hle::modules::dstorage: dstorage: request failed: zlib (invalid stored block lengths) options=0x1 archive=\"packs.rpf\" offset=4166680592 source_size=426 read=426 destination_size=672 intermediate_size=0 tag=0 name=\"\" hr=0x8007000d";
-    const RETRY: &str = "WARN kovak_hle::modules::dstorage::inflate_cache: dstorage: retried archive read with zlib-rs archive=\"packs.rpf\" offset=4166680592 requested=426 read=426 trailer_read=0 digest=abcd changed=false written=672 recovered=true";
-    const BREAK: &str = "kovak: unhandled exception 0x80000003 at kovak-image-b99f876b74d4a77f.dll+0x4da6315";
+    const PACKS_FAILURE: &str = "2026-12-12T12:06:13.169408Z  WARN bootleg_hle::modules::dstorage: dstorage: request failed: zlib (invalid stored block lengths) options=0x1 archive=\"packs.rpf\" offset=4166680592 source_size=426 read=426 destination_size=672 intermediate_size=0 tag=0 name=\"\" hr=0x8007000d";
+    const RETRY: &str = "WARN bootleg_hle::modules::dstorage::inflate_cache: dstorage: retried archive read with zlib-rs archive=\"packs.rpf\" offset=4166680592 requested=426 read=426 trailer_read=0 digest=abcd changed=false written=672 recovered=true";
+    const BREAK: &str = "bootleg: unhandled exception 0x80000003 at bootleg-image-b99f876b74d4a77f.dll+0x4da6315";
     const BREAK_EXIT: Option<i32> = Some(0x8000_0003_u32 as i32);
 
     #[test]
@@ -1516,7 +1516,7 @@ mod tests {
         // Ten failures in #927, each with its own retry on development builds.
         let mut lines = [&retry[..], PACKS_FAILURE, &retry, &other].repeat(5);
         lines.push(&first);
-        lines.extend(["  #0  kovak-image-b99f876b74d4a77f.dll+0x4da6315"; 40]);
+        lines.extend(["  #0  bootleg-image-b99f876b74d4a77f.dll+0x4da6315"; 40]);
         lines.extend([BREAK, "INFO title: BacktraceBreakpad"]);
         let d = diagnostics(&lines);
         assert_eq!(
@@ -1527,7 +1527,7 @@ mod tests {
         assert_eq!(d.packs_hint(Kind::Profile, BREAK_EXIT), None);
         assert_eq!(d.packs_hint(Kind::Play, Some(0xc0000005_u32 as i32)), None);
         assert_eq!(d.packs_hint(Kind::Play, None), None);
-        assert_eq!(d.fault, [BREAK.trim_start_matches("kovak: ")]);
+        assert_eq!(d.fault, [BREAK.trim_start_matches("bootleg: ")]);
 
         let hint = |lines: &[&str]| diagnostics(lines).packs_hint(Kind::Play, BREAK_EXIT);
         let other_record = RETRY.replace("4166680592", "4166668784");
@@ -1561,7 +1561,7 @@ mod tests {
         }
         for fault in [
             unrelated,
-            BREAK.replace("kovak-image-", "other-"),
+            BREAK.replace("bootleg-image-", "other-"),
             BREAK.replace("0x80000003", "0xc0000005"),
         ] {
             assert_eq!(hint(&[PACKS_FAILURE, &other, &fault]), None, "{fault}");
@@ -1714,12 +1714,12 @@ mod tests {
             vec![HOST, XDXR, THROW],
             vec![
                 HOST,
-                "INFO kovak_gpu::host: host device: D3D12 device made",
+                "INFO bootleg_gpu::host: host device: D3D12 device made",
                 THROW,
                 XDXR,
             ],
             vec![HOST, "panicked at shader.rs:1", THROW, XDXR],
-            vec![HOST, THROW, XDXR, "kovak: host GPU failure: device removed"],
+            vec![HOST, THROW, XDXR, "bootleg: host GPU failure: device removed"],
             vec![HOST, THROW, XDXR, "title said: os error 1455"],
             vec![HOST, THROW, XDXR, "title said: bad_alloc"],
             vec![HOST, THROW, XDXR, "title said: 0x887a0005"],
@@ -1728,7 +1728,7 @@ mod tests {
                 HOST,
                 THROW,
                 XDXR,
-                "kovak: unhandled exception 0xe06d7363 at other.dll+0x1",
+                "bootleg: unhandled exception 0xe06d7363 at other.dll+0x1",
                 XDXR,
             ],
         ] {
@@ -1784,22 +1784,22 @@ mod tests {
     #[test]
     fn breakpoint_hints_require_the_actual_game_fault_site() {
         let diagnose = |tail: &str| diagnose_run(Kind::Play, Some(0x8000_0003_u32 as i32), None, tail);
-        let direct = "unhandled exception 0x80000003 at kovak-image-test.dll+0x2219650";
+        let direct = "unhandled exception 0x80000003 at bootleg-image-test.dll+0x2219650";
         // #485: +0x2219650 was frame 1. The breakpoint was at +0x22106e0.
-        let frame = "kovak: unhandled exception 0x80000003 at kovak-image-test.dll+0x22106e0\n\
-                     #1  kovak-image-test.dll+0x2219650\n#2  kovak-image-test.dll+0x2237178";
+        let frame = "bootleg: unhandled exception 0x80000003 at bootleg-image-test.dll+0x22106e0\n\
+                     #1  bootleg-image-test.dll+0x2219650\n#2  bootleg-image-test.dll+0x2237178";
         for tail in [
             frame.to_owned(),
             format!("{direct}\n{frame}"),
             format!("{direct}0"),
-            direct.replace("kovak-image-test", "other"),
+            direct.replace("bootleg-image-test", "other"),
             direct.replace("0x80000003", "0xc0000005"),
             direct.replace("unhandled exception", "first-chance exception"),
         ] {
             let message = diagnose(&tail);
             assert!(!message.contains("DLAA") && !message.contains("appdata0"), "{message}");
         }
-        for header in [direct.to_owned(), format!("kovak: {direct}")] {
+        for header in [direct.to_owned(), format!("bootleg: {direct}")] {
             assert!(diagnose(&header).contains("If you use Native/DLAA"));
         }
     }
@@ -1807,13 +1807,13 @@ mod tests {
     #[test]
     fn crash_record_is_scoped_to_this_process_and_launch() {
         let log = format!(
-            "unix time 17, process 42\nkovak: panic on thread \"worker\": os error 1455\n\
-             unix time 19, process 42\nkovak: unhandled exception 0xc000001d at kovak.exe+0x28589f\n{}\
-             unix time 20, process 142\nkovak: host GPU failure: device removed\n",
+            "unix time 17, process 42\nbootleg: panic on thread \"worker\": os error 1455\n\
+             unix time 19, process 42\nbootleg: unhandled exception 0xc000001d at bootleg.exe+0x28589f\n{}\
+             unix time 20, process 142\nbootleg: host GPU failure: device removed\n",
             "  #1  other.dll+0x1\n".repeat(40)
         );
         let record = latest_crash_record(&log, 42, 18).unwrap();
-        assert!(record.starts_with("kovak: unhandled exception"));
+        assert!(record.starts_with("bootleg: unhandled exception"));
         assert!(!record.contains("1455") && !record.contains("device removed"));
         assert_eq!(latest_crash_record(&log, 42, 20), None);
         assert_eq!(latest_crash_record(&log, 2, 18), None);
@@ -1822,14 +1822,14 @@ mod tests {
     #[test]
     fn illegal_instruction_only_reports_a_matching_site() {
         let code = Some(0xC000_001D_u32 as i32);
-        let tail = "kovak: unhandled exception 0xc000001d at kovak.exe+0x28589f (code 07 85 e9)";
+        let tail = "bootleg: unhandled exception 0xc000001d at bootleg.exe+0x28589f (code 07 85 e9)";
         let message = diagnose_run(Kind::Play, code, None, tail);
-        assert!(message.contains("illegal instruction (0xC000001D) at kovak.exe+0x28589f"));
+        assert!(message.contains("illegal instruction (0xC000001D) at bootleg.exe+0x28589f"));
         assert!(!message.contains("07 85"));
         for invalid in [
             String::new(),
             tail.replace("28589f", "xyz"),
-            format!("{tail}\nkovak: unhandled exception 0xc0000005 at other.dll+0x1"),
+            format!("{tail}\nbootleg: unhandled exception 0xc0000005 at other.dll+0x1"),
         ] {
             let text = diagnose_run(Kind::Shaders, code, None, &invalid);
             assert!(text.starts_with("Prepare Shaders stopped on an illegal instruction (0xC000001D)."));
@@ -1852,13 +1852,13 @@ mod tests {
         let code = Some(0xC000_0409_u32 as i32);
         for exit in [code, Some(101)] {
             let text = diagnose_run(Kind::Play, exit, panic, "");
-            assert!(text.contains("internal Project Kovak error") && text.contains("mips.rs:42"));
+            assert!(text.contains("internal BOOTLEG error") && text.contains("mips.rs:42"));
             let pagefile = diagnose_run(Kind::Play, exit, panic, "The paging file is too small (os error 1455)");
             assert!(pagefile.contains("os error 1455"));
             let memory = diagnose_run(Kind::Play, exit, panic, "LLVM ERROR: out of memory");
             assert!(memory.contains("LLVM") && !memory.contains("1455"));
-            let gpu = diagnose_run(Kind::Play, exit, panic, "kovak: host GPU failure: device removed");
-            assert!(gpu.contains("GPU failure") && !gpu.contains("internal Project Kovak error"));
+            let gpu = diagnose_run(Kind::Play, exit, panic, "bootleg: host GPU failure: device removed");
+            assert!(gpu.contains("GPU failure") && !gpu.contains("internal BOOTLEG error"));
         }
         let fault = "unhandled exception 0xc0000409 at other.dll+0x1234";
         for text in [
@@ -1866,7 +1866,7 @@ mod tests {
             diagnose_run(Kind::Play, code, panic, fault),
             diagnose_run(Kind::Play, Some(0xC000_0005_u32 as i32), panic, ""),
         ] {
-            assert!(!text.contains("internal Project Kovak error") && !text.contains("VRAM"), "{text}");
+            assert!(!text.contains("internal BOOTLEG error") && !text.contains("VRAM"), "{text}");
         }
     }
 
@@ -1884,14 +1884,14 @@ mod tests {
     #[test]
     fn shader_prepare_identifies_only_the_faulting_amd_compiler() {
         let code = Some(0xC000_0005_u32 as i32);
-        let site = "kovak: unhandled exception 0xc0000005 at amdxc64.dll+0xd5aab3 (read 0x0: nothing mapped there)";
+        let site = "bootleg: unhandled exception 0xc0000005 at amdxc64.dll+0xd5aab3 (read 0x0: nothing mapped there)";
         let message = diagnose_run(Kind::Shaders, code, None, site);
         assert!(message.contains("AMD shader compiler"), "{message}");
         assert!(!message.contains("pagefile"));
         for unrelated in [
-            "kovak: first-chance exception 0xc0000005 at amdxc64.dll+0xd5aab3",
-            "kovak: unhandled exception 0xc0000005 at other.dll+0x18\n#1 amdxc64.dll+0xd5aab3",
-            "kovak: unhandled exception 0xc000001d at amdxc64.dll+0xd5aab3",
+            "bootleg: first-chance exception 0xc0000005 at amdxc64.dll+0xd5aab3",
+            "bootleg: unhandled exception 0xc0000005 at other.dll+0x18\n#1 amdxc64.dll+0xd5aab3",
+            "bootleg: unhandled exception 0xc000001d at amdxc64.dll+0xd5aab3",
         ] {
             assert!(!diagnose_run(Kind::Shaders, code, None, unrelated).contains("AMD"));
         }
@@ -1911,7 +1911,7 @@ mod tests {
             Some(101),
             "panicked at engine\\translation\\src\\emit\\bitcode\\opt.rs:4211:27:",
         );
-        assert!(text.contains("internal Project Kovak error (0x00000065)"));
+        assert!(text.contains("internal BOOTLEG error (0x00000065)"));
         assert!(text.contains("opt.rs:4211"));
         assert!(!text.contains("VRAM"));
     }
@@ -1946,7 +1946,7 @@ mod tests {
         let original = game.join("amd_fidelityfx_loader_xbox_original.dll");
         let loader = game.join("amd_fidelityfx_loader_xbox.dll");
         let check = |dir: &Path, expected: bool| {
-            let mut child = command("kovak.exe");
+            let mut child = command("bootleg.exe");
             assert_eq!(apply_truekeys_compat(&mut child, Kind::Play, dir, None), expected);
             let change = child.get_envs().find(|(key, _)| *key == RAW_MOUSE_THREAD);
             if expected {
@@ -1986,7 +1986,7 @@ mod tests {
         ] {
             fs::write(game.join(file), file.as_bytes()).unwrap();
         }
-        assert!(!is_managed_kovak_env(RAW_MOUSE_THREAD));
+        assert!(!is_managed_bootleg_env(RAW_MOUSE_THREAD));
         for (kind, value) in [
             (Kind::Play, Some("1")),
             (Kind::Play, Some("0")),
@@ -1994,7 +1994,7 @@ mod tests {
             (Kind::Profile, None),
             (Kind::Shaders, None),
         ] {
-            let mut child = command("kovak.exe");
+            let mut child = command("bootleg.exe");
             assert!(!apply_truekeys_compat(&mut child, kind, game, value.map(AsRef::as_ref)));
             assert!(!child.get_envs().any(|(key, _)| key == RAW_MOUSE_THREAD));
         }
@@ -2011,7 +2011,7 @@ mod tests {
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game.clone(),
-                kovak_exe: root.join("kovak.exe"),
+                bootleg_exe: root.join("bootleg.exe"),
                 data_dir: root.join("data"),
                 cache_dir: root.join("cache"),
                 bindings: root.join("moved").join("bindings.ini"),
@@ -2023,7 +2023,7 @@ mod tests {
             let child = prepare_command(cfg, root, Kind::Play).unwrap();
             child
                 .get_envs()
-                .find(|(k, _)| *k == "KOVAK_MNK_BINDINGS")
+                .find(|(k, _)| *k == "BOOTLEG_MNK_BINDINGS")
                 .and_then(|(_, v)| v.map(PathBuf::from))
                 .unwrap()
         };
@@ -2053,7 +2053,7 @@ mod tests {
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game,
-                kovak_exe: root.join("kovak.exe"),
+                bootleg_exe: root.join("bootleg.exe"),
                 data_dir: temp.path().join("data"),
                 cache_dir: temp.path().join("cache"),
                 ..Default::default()
@@ -2063,18 +2063,18 @@ mod tests {
 
         let child = prepare_command(&config, &root, Kind::Play).unwrap();
         assert!(child.get_envs().all(|(key, value)| {
-            !key.to_string_lossy().starts_with("KOVAK_DLSS_INT8") || value.is_none()
+            !key.to_string_lossy().starts_with("BOOTLEG_DLSS_INT8") || value.is_none()
         }));
 
         config.launch.dlss_int8 = "m-int8".into();
         let child = prepare_command(&config, &root, Kind::Play).unwrap();
         let env: std::collections::HashMap<_, _> = child.get_envs().collect();
         assert_eq!(
-            env[std::ffi::OsStr::new("KOVAK_DLSS_INT8")],
+            env[std::ffi::OsStr::new("BOOTLEG_DLSS_INT8")],
             Some(std::ffi::OsStr::new("m-int8"))
         );
         assert_eq!(
-            env[std::ffi::OsStr::new("KOVAK_DLSS_INT8_DIR")],
+            env[std::ffi::OsStr::new("BOOTLEG_DLSS_INT8_DIR")],
             Some(runtime.as_os_str())
         );
     }
@@ -2125,10 +2125,10 @@ mod tests {
     }
 
     /// These overrides pass through unless the user explicitly selects a mode.
-    const OPTIONAL_OVERRIDES: &[&str] = &["KOVAK_D3D12_DRED", "KOVAK_DUALSENSE", "KOVAK_DS_SDL"];
+    const OPTIONAL_OVERRIDES: &[&str] = &["BOOTLEG_D3D12_DRED", "BOOTLEG_DUALSENSE", "BOOTLEG_DS_SDL"];
 
-    /// Every `"KOVAK_*"` key literal in `prepare_command`'s source, so a key added there later
-    /// without adding it to [`MANAGED_KOVAK_ENV_KEYS`] fails this test.
+    /// Every `"BOOTLEG_*"` key literal in `prepare_command`'s source, so a key added there later
+    /// without adding it to [`MANAGED_BOOTLEG_ENV_KEYS`] fails this test.
     fn prepare_command_literal_keys() -> Vec<String> {
         let source = include_str!("process.rs");
         let start = source.find("fn prepare_command(").expect("prepare_command in process.rs");
@@ -2141,7 +2141,7 @@ mod tests {
                 break;
             }
             let mut rest = line;
-            while let Some(at) = rest.find("\"KOVAK_") {
+            while let Some(at) = rest.find("\"BOOTLEG_") {
                 let tail = &rest[at + 1..];
                 let end = tail.find('"').expect("closing quote");
                 keys.push(tail[..end].to_owned());
@@ -2156,19 +2156,19 @@ mod tests {
     fn every_key_prepare_command_sets_is_managed() {
         let literals = prepare_command_literal_keys();
         // (a sanity check that the scan found the body: these are set on every launch)
-        for key in ["KOVAK_LOG", "KOVAK_GAME_DIR", "KOVAK_RT", "KOVAK_NO_TEARING", "KOVAK_XESS_FG", "KOVAK_XESS_PATH"] {
+        for key in ["BOOTLEG_LOG", "BOOTLEG_GAME_DIR", "BOOTLEG_RT", "BOOTLEG_NO_TEARING", "BOOTLEG_XESS_FG", "BOOTLEG_XESS_PATH"] {
             assert!(literals.iter().any(|k| k == key), "{key} not found in prepare_command");
         }
         for key in &literals {
             if OPTIONAL_OVERRIDES.contains(&key.as_str()) {
-                assert!(!is_managed_kovak_env(key), "{key} must pass through by default");
+                assert!(!is_managed_bootleg_env(key), "{key} must pass through by default");
                 continue;
             }
-            assert!(is_managed_kovak_env(key), "{key} is set by prepare_command but not managed");
+            assert!(is_managed_bootleg_env(key), "{key} is set by prepare_command but not managed");
         }
         for def in SETTINGS {
             if let Some(key) = def.env {
-                assert!(is_managed_kovak_env(&key.to_ascii_uppercase()), "SETTINGS env key {key} not managed");
+                assert!(is_managed_bootleg_env(&key.to_ascii_uppercase()), "SETTINGS env key {key} not managed");
             }
         }
 
@@ -2183,7 +2183,7 @@ mod tests {
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game,
-                kovak_exe: root.join("kovak.exe"),
+                bootleg_exe: root.join("bootleg.exe"),
                 data_dir: temp.path().join("data"),
                 cache_dir: temp.path().join("cache"),
                 ..Default::default()
@@ -2210,17 +2210,17 @@ mod tests {
             .get_envs()
             .filter(|(_, value)| value.is_some())
             .map(|(key, _)| key.to_string_lossy().to_ascii_uppercase())
-            .filter(|key| key.starts_with("KOVAK_"))
+            .filter(|key| key.starts_with("BOOTLEG_"))
             .collect();
         for key in [
-            "KOVAK_RESOLUTION",
-            "KOVAK_NO_TEARING",
-            "KOVAK_MIP_BIAS",
-            "KOVAK_KEPT_MIPS_MB",
-            "KOVAK_DSTORAGE_CACHE_GB",
-            "KOVAK_D3D12_DRED",
-            "KOVAK_DUALSENSE",
-            "KOVAK_DS_SDL",
+            "BOOTLEG_RESOLUTION",
+            "BOOTLEG_NO_TEARING",
+            "BOOTLEG_MIP_BIAS",
+            "BOOTLEG_KEPT_MIPS_MB",
+            "BOOTLEG_DSTORAGE_CACHE_GB",
+            "BOOTLEG_D3D12_DRED",
+            "BOOTLEG_DUALSENSE",
+            "BOOTLEG_DS_SDL",
         ] {
             assert!(set.iter().any(|k| k == key), "{key} not set by the test launch");
         }
@@ -2228,7 +2228,7 @@ mod tests {
             if OPTIONAL_OVERRIDES.contains(&key.as_str()) {
                 continue;
             }
-            assert!(is_managed_kovak_env(key), "{key} is set by prepare_command but not managed");
+            assert!(is_managed_bootleg_env(key), "{key} is set by prepare_command but not managed");
         }
     }
 
@@ -2242,7 +2242,7 @@ mod tests {
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game,
-                kovak_exe: root.join("kovak.exe"),
+                bootleg_exe: root.join("bootleg.exe"),
                 data_dir: temp.path().join("data"),
                 cache_dir: temp.path().join("cache"),
                 ..Default::default()
@@ -2257,9 +2257,9 @@ mod tests {
                 .and_then(|(_, value)| value.map(|v| v.to_owned()))
         };
         let child = prepare_command(&config, &root, Kind::Play).unwrap();
-        assert_eq!(launch_env(&child, "KOVAK_D3D12_DRED"), None);
+        assert_eq!(launch_env(&child, "BOOTLEG_D3D12_DRED"), None);
         assert_eq!(config.launch.ds_input, PlayStationInput::Auto);
-        for key in ["KOVAK_DUALSENSE", "KOVAK_DS_SDL", "KOVAK_SDL_PATH"] {
+        for key in ["BOOTLEG_DUALSENSE", "BOOTLEG_DS_SDL", "BOOTLEG_SDL_PATH"] {
             // No explicit assignment or removal, even when inherited.
             assert!(!child.get_envs().any(|(k, _)| k.eq_ignore_ascii_case(key)));
         }
@@ -2275,12 +2275,12 @@ mod tests {
                 config.launch.ds_trigger_strength = "weak".into();
                 config.launch.ds_lightbar = "amber".into();
                 let child = prepare_command(&config, &root, Kind::Play).unwrap();
-                assert_eq!(launch_env(&child, "KOVAK_D3D12_DRED"), Some("1".into()));
-                assert_eq!(launch_env(&child, "KOVAK_DUALSENSE"), Some(hid.into()));
-                assert_eq!(launch_env(&child, "KOVAK_DS_SDL"), Some(sdl.into()));
-                assert_eq!(launch_env(&child, "KOVAK_DS_TRIGGER_STRENGTH"), Some("weak".into()));
-                assert_eq!(launch_env(&child, "KOVAK_DS_LIGHTBAR"), Some("amber".into()));
-                for key in ["KOVAK_DS_TRIGGERS", "KOVAK_DS_HAPTICS"] {
+                assert_eq!(launch_env(&child, "BOOTLEG_D3D12_DRED"), Some("1".into()));
+                assert_eq!(launch_env(&child, "BOOTLEG_DUALSENSE"), Some(hid.into()));
+                assert_eq!(launch_env(&child, "BOOTLEG_DS_SDL"), Some(sdl.into()));
+                assert_eq!(launch_env(&child, "BOOTLEG_DS_TRIGGER_STRENGTH"), Some("weak".into()));
+                assert_eq!(launch_env(&child, "BOOTLEG_DS_LIGHTBAR"), Some("amber".into()));
+                for key in ["BOOTLEG_DS_TRIGGERS", "BOOTLEG_DS_HAPTICS"] {
                     assert_eq!(launch_env(&child, key), (!enabled).then(|| "0".into()));
                 }
             }
@@ -2288,21 +2288,21 @@ mod tests {
     }
 
     #[test]
-    fn unmanaged_kovak_overrides_pass_through() {
+    fn unmanaged_bootleg_overrides_pass_through() {
         for key in [
-            "KOVAK_PIPELINE_WORKERS",
-            "KOVAK_SL_BUFFERS",
-            "KOVAK_RT_FAST_TRACE",
-            "KOVAK_SLFG_NO_CAMERA",
-            "KOVAK_SHADER_OPT",
-            "KOVAK_NO_MODS",
-            "KOVAK_D3D12_DRED",
+            "BOOTLEG_PIPELINE_WORKERS",
+            "BOOTLEG_SL_BUFFERS",
+            "BOOTLEG_RT_FAST_TRACE",
+            "BOOTLEG_SLFG_NO_CAMERA",
+            "BOOTLEG_SHADER_OPT",
+            "BOOTLEG_NO_MODS",
+            "BOOTLEG_D3D12_DRED",
         ] {
-            assert!(!is_managed_kovak_env(key), "{key} is a user override and must not be cleared");
+            assert!(!is_managed_bootleg_env(key), "{key} is a user override and must not be cleared");
         }
         // (a managed key matches whatever case the variable was set in)
-        assert!(is_managed_kovak_env("KOVAK_RESOLUTION"));
-        assert!(is_managed_kovak_env("KOVAK_CACHE_DIR"));
+        assert!(is_managed_bootleg_env("BOOTLEG_RESOLUTION"));
+        assert!(is_managed_bootleg_env("BOOTLEG_CACHE_DIR"));
     }
 
     #[test]
@@ -2321,7 +2321,7 @@ mod tests {
         let config = Config {
             paths: config::Paths {
                 game_dir: game,
-                kovak_exe: root.join("kovak.exe"),
+                bootleg_exe: root.join("bootleg.exe"),
                 data_dir: temp.path().join("data"),
                 cache_dir: temp.path().join("cache"),
                 ..Default::default()
@@ -2332,7 +2332,7 @@ mod tests {
         let ansi = b"[Overlay]\r\nLayoutScale=1.5\r\nFont=Caf\xe9\r\n[Hotkeys]\r\nMenu=45\r\n";
         fs::write(&ini, ansi).unwrap();
         let child = prepare_command(&config, &root, Kind::Play).unwrap();
-        assert!(child.get_envs().any(|(key, value)| key == "KOVAK_MFG_UNLOCKER" && value.is_some()));
+        assert!(child.get_envs().any(|(key, value)| key == "BOOTLEG_MFG_UNLOCKER" && value.is_some()));
         assert_eq!(fs::read(&ini).unwrap(), ansi);
 
         // A missing file is still created, and a readable one still updated.
@@ -2346,7 +2346,7 @@ mod tests {
 
     #[test]
     fn powershell_quoting_doubles_every_quote_powershell_reads_as_one() {
-        assert_eq!(ps_single_quote(r"C:\Games\Project Kovak 1"), r"'C:\Games\Project Kovak 1'");
+        assert_eq!(ps_single_quote(r"C:\Games\BOOTLEG 1"), r"'C:\Games\BOOTLEG 1'");
         assert_eq!(ps_single_quote(r"C:\It's"), r"'C:\It''s'");
         // PowerShell also ends a single-quoted string at U+2018, U+2019,
         // U+201A and U+201B, and reads a doubled one as that character.

@@ -5,7 +5,7 @@
 //! `look_pull` (`0x140e4e3d0`) fills the `LookInputBlock` both cameras read
 //! (`camOrbitAimRigNode::Update`, `camFirstPersonOrFreeCam::Update`) with
 //! their heading and pitch deltas in radians. Its entry is hooked
-//! (`kovak_loader::callhook`) to take its return; when it returns, the raw
+//! (`bootleg_loader::callhook`) to take its return; when it returns, the raw
 //! mouse counts gathered since (`WM_INPUT`) are scaled by the sensitivity
 //! and the camera's own zoom scale (`+0x30`, `+0x34`) and added to its
 //! heading (`+0x00`) and pitch (`+0x04`).
@@ -25,7 +25,7 @@
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-use kovak_loader::callhook::{self, Regs};
+use bootleg_loader::callhook::{self, Regs};
 
 /// The build these offsets are of.
 pub const BUILD: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
@@ -290,7 +290,7 @@ unsafe extern "C" fn look_returned(_rax: u64, slot: *mut u64) {
     let locked = tick.record(now_us(), now_ms, block_locked);
     let changed = LOOK_LOCKED_BY_BLOCK.swap(locked, Ordering::Relaxed) != locked;
     if changed {
-        kovak_gpu::framewarp::set_look_locked(locked);
+        bootleg_gpu::framewarp::set_look_locked(locked);
     }
     drop(tick);
     if changed {
@@ -405,12 +405,12 @@ fn take_delta(block: usize, engine_ms: u32, scale: [f32; 2]) -> (i32, i32) {
     }
     let Some((dx, dy)) = RAW_DELTA.take(last, now) else {
         *latch = (0, 0, 0, 0, 0);
-        kovak_gpu::framewarp::discard_mouse();
+        bootleg_gpu::framewarp::discard_mouse();
         return (0, 0);
     };
     // Only a fresh drain advances the watermark. A second camera can reuse
     // this latch while new raw packets are already queued for the next tick.
-    kovak_gpu::framewarp::mark_input_consumed(scale);
+    bootleg_gpu::framewarp::mark_input_consumed(scale);
     *latch = (block, now, engine_ms, dx, dy);
     (dx, dy)
 }
@@ -455,7 +455,7 @@ fn discard_raw() {
     let mut latch = LATCH.lock().unwrap_or_else(|e| e.into_inner());
     *latch = (0, 0, 0, 0, 0);
     RAW_DELTA.clear();
-    kovak_gpu::framewarp::discard_mouse();
+    bootleg_gpu::framewarp::discard_mouse();
 }
 
 /// Discards accumulated raw mouse counts so camera transitions do not jump.
@@ -522,7 +522,7 @@ pub fn set_captured(hwnd: *mut std::ffi::c_void, on: bool) {
 
 fn raw_thread_enabled() -> bool {
     !matches!(
-        std::env::var("KOVAK_MOUSE_RAW_THREAD").ok().as_deref().map(str::trim),
+        std::env::var("BOOTLEG_MOUSE_RAW_THREAD").ok().as_deref().map(str::trim),
         Some("0" | "off" | "OFF" | "false" | "FALSE" | "no" | "NO")
     )
 }
@@ -551,13 +551,13 @@ unsafe extern "system" fn raw_wndproc(
 fn start_raw_input_thread() {
     static STARTED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
     if !raw_thread_enabled() {
-        tracing::info!("mouse aiming: dedicated raw-input thread disabled (KOVAK_MOUSE_RAW_THREAD=0); using game window pump");
+        tracing::info!("mouse aiming: dedicated raw-input thread disabled (BOOTLEG_MOUSE_RAW_THREAD=0); using game window pump");
         return;
     }
     STARTED.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
         let spawned = std::thread::Builder::new()
-            .name("kovak-raw-mouse".into())
+            .name("bootleg-raw-mouse".into())
             .spawn(move || {
                 use windows_sys::Win32::Foundation::ERROR_CLASS_ALREADY_EXISTS;
                 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -575,7 +575,7 @@ fn start_raw_input_thread() {
                 unsafe {
                     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
                 }
-                let class_name: Vec<u16> = "KovakRawMouseInput\0".encode_utf16().collect();
+                let class_name: Vec<u16> = "BOOTLEGRawMouseInput\0".encode_utf16().collect();
                 // SAFETY: null requests the current executable's HMODULE.
                 let hinstance = unsafe { GetModuleHandleW(std::ptr::null()) };
                 let wc = WNDCLASSEXW {
@@ -838,10 +838,10 @@ fn raw_input(lparam: isize) {
             STICK_DELTA.add(mouse.lLastX, mouse.lLastY);
         } else {
             // Serialize the pair of writes with the drain in take_delta.
-            let _guard = kovak_gpu::framewarp::active()
+            let _guard = bootleg_gpu::framewarp::active()
                 .then(|| LATCH.lock().unwrap_or_else(|e| e.into_inner()));
             RAW_DELTA.add(mouse.lLastX, mouse.lLastY, now_us());
-            kovak_gpu::framewarp::record_mouse_counts(mouse.lLastX, mouse.lLastY);
+            bootleg_gpu::framewarp::record_mouse_counts(mouse.lLastX, mouse.lLastY);
         }
     }
 }
@@ -1924,7 +1924,7 @@ mod tests {
         }
     }
 
-    /// End to end: the real `kovak-raw-mouse` thread notices a later
+    /// End to end: the real `bootleg-raw-mouse` thread notices a later
     /// registration of the mouse and clears `RAW_THREAD_ACTIVE` so the game
     /// window path can take over.
     #[test]

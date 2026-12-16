@@ -1,5 +1,5 @@
 //! NVIDIA DLSS or AMD FSR in place of the title's FidelityFX upscaler
-//! (on by default; `KOVAK_UPSCALER=off` leaves the title as it is).
+//! (on by default; `BOOTLEG_UPSCALER=off` leaves the title as it is).
 //!
 //! The title calls FidelityFX through four imports of
 //! `amd_fidelityfx_loader_xbox.dll`; `runtime` puts [`create_context`],
@@ -57,10 +57,10 @@ pub mod nr;
 
 /// The title's upscaler is answered by DLSS or FSR where the host has one
 /// (checked when the title loads; with neither, the title keeps its own).
-/// `KOVAK_UPSCALER=off` leaves the title's own, unhooked.
+/// `BOOTLEG_UPSCALER=off` leaves the title's own, unhooked.
 pub fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("KOVAK_UPSCALER").map_or(true, |v| !v.trim().eq_ignore_ascii_case("off")))
+    *ON.get_or_init(|| std::env::var("BOOTLEG_UPSCALER").map_or(true, |v| !v.trim().eq_ignore_ascii_case("off")))
 }
 
 /// The upscalers: the title's own (TAA2), DLSS, FSR, XeSS.
@@ -167,7 +167,7 @@ pub fn native_available() -> bool {
 }
 
 // Keep the previous Series S guard for custom near-native scales. Only
-// exactly 1.0 opts into DLAA, including KOVAK_UPSCALER_SCALE overrides.
+// exactly 1.0 opts into DLAA, including BOOTLEG_UPSCALER_SCALE overrides.
 const NATIVE: f32 = 0.98;
 const QUALITY: f32 = 2.0 / 3.0;
 
@@ -719,7 +719,7 @@ fn export(module: usize, name: &std::ffi::CStr) -> Result<usize, String> {
     }
 }
 
-/// NGX's own log lines (`KOVAK_DLSS_LOG=1`).
+/// NGX's own log lines (`BOOTLEG_DLSS_LOG=1`).
 unsafe extern "C" fn ngx_log(message: *const u8, _level: u32, _feature: i32) {
     if message.is_null() {
         return;
@@ -752,9 +752,9 @@ fn probe(allocate: GetParams, destroy: DestroyParams) -> Option<Layout> {
     None
 }
 
-/// The preset asked (`KOVAK_DLSS_PRESET`: a letter or the number), else K.
+/// The preset asked (`BOOTLEG_DLSS_PRESET`: a letter or the number), else K.
 fn preset() -> u32 {
-    match std::env::var("KOVAK_DLSS_PRESET") {
+    match std::env::var("BOOTLEG_DLSS_PRESET") {
         Ok(v) => {
             let v = v.trim();
             match v.parse::<u32>() {
@@ -794,9 +794,9 @@ fn rr_runtime_present(model: Option<&str>) -> bool {
 /// there and checks the parameter maps' layout. Ok: the line to print;
 /// Err: why DLSS is not used.
 pub fn prepare() -> Result<String, String> {
-    let _zone = kovak_tracy::zone!("upscaler: prepare");
+    let _zone = bootleg_tracy::zone!("upscaler: prepare");
     let host = crate::host::host().ok_or("no host D3D12 device")?;
-    if !kovak_shader::emit::host_nvidia() {
+    if !bootleg_shader::emit::host_nvidia() {
         return Err("DLSS requires an NVIDIA adapter".to_owned());
     }
     let (module, core) = load_core()?;
@@ -828,11 +828,11 @@ pub fn prepare() -> Result<String, String> {
         )
     };
     // The model's folder (plus any Reflex 2 latewarp folder), searched after the program's own.
-    let model = std::env::var("KOVAK_DLSS_PATH").ok().filter(|p| !p.trim().is_empty());
+    let model = std::env::var("BOOTLEG_DLSS_PATH").ok().filter(|p| !p.trim().is_empty());
     let mut extra_dirs: Vec<String> = Vec::new();
     for extra in [
-        std::env::var("KOVAK_LATEWARP_PATH").ok(),
-        std::env::var("KOVAK_STREAMLINE_DIR").ok(),
+        std::env::var("BOOTLEG_LATEWARP_PATH").ok(),
+        std::env::var("BOOTLEG_STREAMLINE_DIR").ok(),
         crate::framewarp::latewarp_search_dir(),
     ]
     .into_iter()
@@ -852,7 +852,7 @@ pub fn prepare() -> Result<String, String> {
             .collect::<Vec<_>>()
             .into_boxed_slice(),
     );
-    let log = std::env::var_os("KOVAK_DLSS_LOG").is_some_and(|v| v == "1");
+    let log = std::env::var_os("BOOTLEG_DLSS_LOG").is_some_and(|v| v == "1");
     let info: &'static CommonInfo = Box::leak(Box::new(CommonInfo {
         paths: if paths.is_empty() { std::ptr::null() } else { paths.as_ptr() },
         path_count: paths.len() as u32,
@@ -905,11 +905,11 @@ pub fn prepare() -> Result<String, String> {
         return Err(format!(
             "DLSS is not available (SuperSampling.Available {available:?}, FeatureInitResult {init_result:?}; \
              model folder {})",
-            model.as_deref().unwrap_or("none: KOVAK_DLSS_PATH unset")
+            model.as_deref().unwrap_or("none: BOOTLEG_DLSS_PATH unset")
         ));
     }
     let preset = preset();
-    let negate_jitter = std::env::var("KOVAK_DLSS_JITTER").as_deref() == Ok("negate");
+    let negate_jitter = std::env::var("BOOTLEG_DLSS_JITTER").as_deref() == Ok("negate");
     let _ = NGX.set(Ngx {
         allocate,
         capability: get_capability,
@@ -930,7 +930,7 @@ pub fn prepare() -> Result<String, String> {
         preset_name(preset),
         if rr_available { "available" } else { "unavailable" },
         layout.name,
-        if negate_jitter { ", jitter negated (KOVAK_DLSS_JITTER=negate)" } else { "" }
+        if negate_jitter { ", jitter negated (BOOTLEG_DLSS_JITTER=negate)" } else { "" }
     ))
 }
 
@@ -1109,7 +1109,7 @@ fn read<T: Copy>(desc: *const u8, offset: usize) -> T {
 /// A context is written whatever the runtime answered: the title does not
 /// test the result (`gctx_ffx_fsr_create_context_q`).
 pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8, _alloc: *const c_void) -> u32 {
-    let _zone = kovak_tracy::zone!("upscaler: create context");
+    let _zone = bootleg_tracy::zone!("upscaler: create context");
     if context.is_null() || desc.is_null() {
         return FFX_PARAMETER;
     }
@@ -1306,7 +1306,7 @@ fn make_feature(
     request: FeatureRequest,
 ) -> Option<Feature> {
     let FeatureRequest { render, output, quality, auto_exposure, packed } = request;
-    let _zone = kovak_tracy::zone!("upscaler: make the feature");
+    let _zone = bootleg_tracy::zone!("upscaler: make the feature");
     let mut params = std::ptr::null_mut();
     // SAFETY: the export; it writes the map's pointer.
     let result = unsafe { (ngx.allocate)(&mut params) };
@@ -1513,13 +1513,13 @@ fn release_idle(slot: &Mutex<FeatureSlot>) -> bool {
 }
 
 /// Keep the DLSS Super Resolution feature resident in VRAM while DLSS Ray
-/// Reconstruction is active (`KOVAK_DLSS_KEEP_SR`: default on; set `0`/`off`
+/// Reconstruction is active (`BOOTLEG_DLSS_KEEP_SR`: default on; set `0`/`off`
 /// to free SR when RR runs). Prevents synchronous NGX feature re-creation
 /// freezes on cutscenes and black fades that briefly drop back from RR to SR
 /// (credit: Xmarc / @recompdev).
 fn keep_sr_with_rr() -> bool {
     static KEEP: OnceLock<bool> = OnceLock::new();
-    *KEEP.get_or_init(|| crate::enabled_by_default("KOVAK_DLSS_KEEP_SR"))
+    *KEEP.get_or_init(|| crate::enabled_by_default("BOOTLEG_DLSS_KEEP_SR"))
 }
 
 // Tequila 94e3ef8: RR can first succeed well after dispatch one. Prepare
@@ -1724,7 +1724,7 @@ fn reactive_input<T, F: Fn(u32, u32)>(
 /// dispatch ([`crate::fsr::dispatch`]), else DLSS evaluated where the
 /// title's list stands.
 pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u32 {
-    let _zone = kovak_tracy::zone!("upscaler: evaluate");
+    let _zone = bootleg_tracy::zone!("upscaler: evaluate");
     if context.is_null() || desc.is_null() {
         return FFX_PARAMETER;
     }
@@ -1979,7 +1979,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 if evaluated_reset.is_some() {
                     if !keep_sr_with_rr() {
                         release_idle(&ctx.feature);
-                    } else if made && crate::enabled_by_default("KOVAK_RR_PREWARM_SR") {
+                    } else if made && crate::enabled_by_default("BOOTLEG_RR_PREWARM_SR") {
                         let mut slot = ctx.feature.lock().unwrap_or_else(|e| e.into_inner());
                         if let Some(sr) = standby_request(request, slot.feature.is_some(), slot.refused)
                             && crate::cardmem::fresh_figures().is_some_and(|m| prewarm_room(m.budget, m.used))
@@ -2101,7 +2101,7 @@ pub(crate) fn report(frames: f64) {
     let fsr = crate::fsr::report(frames);
     let xess = crate::xess::report(frames);
     tracing::debug!(
-        "  upscaler (KOVAK_UPSCALER) per frame: DLSS {:.2} evaluated, {:.2} failed, {:.2} resets, {:.2} dispatches \
+        "  upscaler (BOOTLEG_UPSCALER) per frame: DLSS {:.2} evaluated, {:.2} failed, {:.2} resets, {:.2} dispatches \
          with nothing recorded (no host list or resource), {:.2} without an exposure texture; {fsr}; {xess}; queries {:.2} \
          phase counts, {:.2} jitters, {:.2} memory, {:.2} other; jitter passed {jitter}; pre-exposure passed {pre}; \
          last render {}x{}, output {}x{}; since the start {} DLSS features made, {} released, {} mode picks answered \

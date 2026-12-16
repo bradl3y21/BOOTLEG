@@ -229,7 +229,7 @@ pub(crate) fn figures() -> Option<Figures> {
     look().0
 }
 
-/// The texture detail the player asked for (`kovak_game` `settings.rs`
+/// The texture detail the player asked for (`bootleg_game` `settings.rs`
 /// `Target::TextureDetail`): how many levels below the title's choice every
 /// streamed texture is asked for, 0 to 2. The title's own band choice is
 /// replaced whole by one that takes this many bands off its answer
@@ -772,10 +772,10 @@ fn placement_room() -> u64 {
 /// title's resources share pages (`crate::poolheap`): on a card whose
 /// budget is under [`SHARE_UNDER`]. Sharing saves memory and nothing else,
 /// so a card with room keeps a host copy of its own for each resource.
-/// `KOVAK_ALIAS_SHARE=1` or `0` says it for the run, whatever the card.
+/// `BOOTLEG_ALIAS_SHARE=1` or `0` says it for the run, whatever the card.
 pub(crate) fn share_pool() -> bool {
     static ASKED: std::sync::LazyLock<Option<bool>> =
-        std::sync::LazyLock::new(|| match std::env::var("KOVAK_ALIAS_SHARE").as_deref() {
+        std::sync::LazyLock::new(|| match std::env::var("BOOTLEG_ALIAS_SHARE").as_deref() {
             Ok("1") => Some(true),
             Ok("0") => Some(false),
             _ => None,
@@ -790,7 +790,7 @@ pub(crate) fn share_pool() -> bool {
 }
 
 /// Whether the card's budget is under [`SHARE_UNDER`] (e.g. 8 GB GPUs),
-/// independent of `KOVAK_ALIAS_SHARE`: used to pick smaller streamed-texture
+/// independent of `BOOTLEG_ALIAS_SHARE`: used to pick smaller streamed-texture
 /// pool blocks to curb heap slack and WDDM paging near the VRAM budget.
 pub(crate) fn tight_budget() -> bool {
     static TIGHT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

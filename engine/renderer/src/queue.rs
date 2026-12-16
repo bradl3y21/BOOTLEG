@@ -192,7 +192,7 @@ fn stands_at_value(stands: bool) {
     if stands {
         static WATCHER: std::sync::Once = std::sync::Once::new();
         WATCHER.call_once(|| {
-            if let Err(e) = std::thread::Builder::new().name("kovak-value-wait".into()).spawn(watch_values) {
+            if let Err(e) = std::thread::Builder::new().name("bootleg-value-wait".into()).spawn(watch_values) {
                 tracing::warn!(error = %e, "queues: no thread to watch the memory values they wait for");
             }
         });
@@ -237,7 +237,7 @@ fn submit_cut(this: This, lists: &[This]) {
     let Some(host) = crate::host::host() else {
         return;
     };
-    // `KOVAK_SUBMIT_AHEAD`: detach host lists on the title thread and prepare/submit on the layer thread.
+    // `BOOTLEG_SUBMIT_AHEAD`: detach host lists on the title thread and prepare/submit on the layer thread.
     if crate::submitahead::on() {
         let began = std::time::Instant::now();
         let ahead = Ahead::take(this, lists);
@@ -324,8 +324,8 @@ fn submit_cut(this: This, lists: &[This]) {
     release_held(false, Releaser::Queue);
 }
 
-/// `KOVAK_SUBMIT_AHEAD` (`crate::submitahead`): detached title submission sent on the layer thread.
-/// Ported from upstream project PR #5706 (GPL-3.0-or-later), adapted to Project Kovak's
+/// `BOOTLEG_SUBMIT_AHEAD` (`crate::submitahead`): detached title submission sent on the layer thread.
+/// Ported from upstream project PR #5706 (GPL-3.0-or-later), adapted to BOOTLEG's
 /// queue (`VecDeque<Held>` with the `WAITING_LEN` mirror).
 pub(crate) struct Ahead {
     queue: usize,
@@ -428,7 +428,7 @@ pub(crate) fn release_held(all: bool, by: Releaser) {
         return;
     }
     let _zones = crate::submitzones::enter(crate::submitzones::Place::Release);
-    // `KOVAK_OPT_RELEASE_HELD`: passes that do not wait for another.
+    // `BOOTLEG_OPT_RELEASE_HELD`: passes that do not wait for another.
     if crate::renderopt::release_held() {
         release_held_flagged(all, by);
         return;
@@ -437,7 +437,7 @@ pub(crate) fn release_held(all: bool, by: Releaser) {
     drain_held(all);
 }
 
-/// `KOVAK_OPT_RELEASE_HELD` (ported from the newer source tree): set by a
+/// `BOOTLEG_OPT_RELEASE_HELD` (ported from the newer source tree): set by a
 /// pass that found [`RELEASING`] held and left; the holder, having let the
 /// lock go, finds it and runs one more pass (not forced).
 ///
@@ -450,7 +450,7 @@ pub(crate) fn release_held(all: bool, by: Releaser) {
 /// in its turn. Every holder of [`RELEASING`] does so ([`release`] too).
 static RECHECK: AtomicBool = AtomicBool::new(false);
 
-/// [`release_held`] with `KOVAK_OPT_RELEASE_HELD`: a title queue call, the
+/// [`release_held`] with `BOOTLEG_OPT_RELEASE_HELD`: a title queue call, the
 /// helper and the value watcher, not forcing, leave at a held lock (the
 /// flag set); a fence signal and the present wait for it as before.
 fn release_held_flagged(all: bool, by: Releaser) {
@@ -780,7 +780,7 @@ extern "system" fn release(this: This) -> u32 {
         WAITING_LEN.store(waiting.len(), Ordering::Release);
         (one, waiting)
     });
-    // `KOVAK_OPT_RELEASE_HELD`: a holder of `RELEASING` too, so it reads the
+    // `BOOTLEG_OPT_RELEASE_HELD`: a holder of `RELEASING` too, so it reads the
     // flag a pass that left it set ([`RECHECK`]).
     if crate::renderopt::release_held() && RECHECK.load(Ordering::SeqCst) {
         release_held(false, Releaser::Queue);
@@ -806,7 +806,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
         } else {
             lists
         };
-        kovak_tracy::title_thread_name("title: submits");
+        bootleg_tracy::title_thread_name("title: submits");
         let _zones = crate::submitzones::enter(crate::submitzones::Place::Queue);
         #[cfg(feature = "diagnostics")]
         crate::passes::submitted(
@@ -1082,7 +1082,7 @@ fn system_timestamp() -> u64 {
 static FRAMES: AtomicU64 = AtomicU64::new(0);
 
 /// What runs after each present, on the presenting thread, once the host's
-/// Present has returned (`kovak-hle` gameinput: the time from a change of
+/// Present has returned (`bootleg-hle` gameinput: the time from a change of
 /// pad state to the presents after it).
 static ON_PRESENT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
 
@@ -1108,7 +1108,7 @@ extern "system" fn present(
     plane_parameters: *const Plane,
     _parameters: *const u8,
 ) -> HRESULT {
-    kovak_tracy::title_thread_name("title: presents");
+    bootleg_tracy::title_thread_name("title: presents");
     let _zones = crate::submitzones::enter(crate::submitzones::Place::Present);
     let _timed = crate::framewaits::call(crate::framewaits::Call::Present);
     crate::submitahead::drain(crate::submitahead::Drain::Present);
@@ -1224,7 +1224,7 @@ extern "system" fn present(
         hook();
     }
     // The profiler's frame: from present to present.
-    kovak_tracy::frame_mark();
+    bootleg_tracy::frame_mark();
     S_OK
 }
 /// Diagnostics: logs a presented frame that is black after one that was

@@ -52,7 +52,7 @@ impl Fields {
             AddressU: D3D12_TEXTURE_ADDRESS_MODE(self.address[0] as i32),
             AddressV: D3D12_TEXTURE_ADDRESS_MODE(self.address[1] as i32),
             AddressW: D3D12_TEXTURE_ADDRESS_MODE(self.address[2] as i32),
-            // Tequila 94e3ef8: leave KOVAK_MIP_BIAS to the shared host policy.
+            // Tequila 94e3ef8: leave BOOTLEG_MIP_BIAS to the shared host policy.
             MipLODBias: self.bias,
             MaxAnisotropy: if aniso {
                 self.anisotropy.clamp(1, 16)

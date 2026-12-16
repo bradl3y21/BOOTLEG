@@ -17,12 +17,12 @@
 //! So the pair is copied where the view is, right after the prepare
 //! ([`prepared`]), and the build's two reads are pointed at the copy
 //! ([`read`]). The hooks: `runtime` `hooks.rs` `rain_height_range`;
-//! their table: `kovak_game::hooks::RainHeightRange`.
+//! their table: `bootleg_game::hooks::RainHeightRange`.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-use kovak_game::hooks::RainHeightRange;
+use bootleg_game::hooks::RainHeightRange;
 
 static TABLE: OnceLock<&'static RainHeightRange> = OnceLock::new();
 /// The top and the bottom as the phase had them at its last prepare (the
@@ -34,7 +34,7 @@ static RANGE: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 pub fn hooked(table: &'static RainHeightRange) {
     if TABLE.set(table).is_ok() {
         #[cfg(feature = "diagnostics")]
-        kovak_gpu::on_report(count::report);
+        bootleg_gpu::on_report(count::report);
     }
 }
 

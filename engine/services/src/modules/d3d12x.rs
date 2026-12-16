@@ -1,11 +1,11 @@
 //! `d3d12_xs.dll`: virtual memory setup, device creation, root signature
 //! serialization. The device and everything it creates live in
-//! `kovak-gpu`.
+//! `bootleg-gpu`.
 
 use std::ffi::c_void;
 
-use kovak_gpu::device;
-use kovak_gpu::object::{HRESULT, Iid, Object};
+use bootleg_gpu::device;
+use bootleg_gpu::object::{HRESULT, Iid, Object};
 
 use crate::{HleExport, HleModule};
 
@@ -17,9 +17,9 @@ extern "system" fn create_device(
     iid: *const Iid,
     out: *mut *const Object,
 ) -> HRESULT {
-    kovak_gpu::resource::use_allocator(super::xmem::XMemAlloc, super::xmem::XMemFree);
-    kovak_gpu::on_failure(host_gpu_failed);
-    kovak_gpu::on_window_gone(super::lifecycle::window_gone);
+    bootleg_gpu::resource::use_allocator(super::xmem::XMemAlloc, super::xmem::XMemFree);
+    bootleg_gpu::on_failure(host_gpu_failed);
+    bootleg_gpu::on_window_gone(super::lifecycle::window_gone);
     device::create(adapter, parameters, iid, out)
 }
 
@@ -27,7 +27,7 @@ extern "system" fn create_device(
 /// then the process ends as the console ends a title.
 fn host_gpu_failed(what: &str) -> ! {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
-    kovak_loader::log_crash(&format!("kovak: host GPU failure: {what}"));
+    bootleg_loader::log_crash(&format!("bootleg: host GPU failure: {what}"));
     super::gameinput::shutdown();
     const DXGI_ERROR_DEVICE_REMOVED: u32 = 0x887A_0005;
     // SAFETY: ends our own process.
@@ -39,23 +39,23 @@ fn host_gpu_failed(what: &str) -> ! {
 /// folder of the cache) across runs, and its compiled pipelines beside it
 /// (`pipelines`).
 pub fn use_shader_cache(dir: std::path::PathBuf) {
-    kovak_gpu::pipeline::use_pipeline_cache(dir.with_file_name("pipelines"));
-    kovak_gpu::shader_cache::use_shader_cache(dir);
+    bootleg_gpu::pipeline::use_pipeline_cache(dir.with_file_name("pipelines"));
+    bootleg_gpu::shader_cache::use_shader_cache(dir);
 }
 
-pub use kovak_gpu::pipeline::{save_pipeline_cache, stacks_at_stall, wait_until_all_made};
-/// Offline shader cache warming helpers (`kovak prepare-shaders`).
-pub use kovak_gpu::shader_cache::{
+pub use bootleg_gpu::pipeline::{save_pipeline_cache, stacks_at_stall, wait_until_all_made};
+/// Offline shader cache warming helpers (`bootleg prepare-shaders`).
+pub use bootleg_gpu::shader_cache::{
     prepare_host_for_cache, stats as shader_cache_stats, warm_container,
 };
 /// Our own compiled shaders in place of translations, for the run's start and the offline
 /// translator.
-pub use kovak_gpu::shader_replace;
+pub use bootleg_gpu::shader_replace;
 
 /// The title's watchdog heartbeat is at `at`: it is fed while the title's
 /// threads wait for pipelines.
 pub fn feed_watchdog_at(at: usize) {
-    kovak_gpu::pipeline::feed_watchdog_at(at);
+    bootleg_gpu::pipeline::feed_watchdog_at(at);
 }
 
 pub(crate) fn module() -> HleModule {
@@ -73,16 +73,16 @@ pub(crate) fn module() -> HleModule {
             },
             HleExport {
                 name: "D3D12SerializeRootSignature",
-                address: kovak_gpu::root::serialize as *const () as usize,
+                address: bootleg_gpu::root::serialize as *const () as usize,
             },
             HleExport {
                 name: "D3D12SerializeVersionedRootSignature",
-                address: kovak_gpu::root::serialize_versioned as *const () as usize,
+                address: bootleg_gpu::root::serialize_versioned as *const () as usize,
             },
             // The AMD upscaler's (Series S).
             HleExport {
                 name: "D3D12CreateRootSignatureDeserializer",
-                address: kovak_gpu::root::create_deserializer as *const () as usize,
+                address: bootleg_gpu::root::create_deserializer as *const () as usize,
             },
             // A data import: the title reads the id at this address.
             HleExport {

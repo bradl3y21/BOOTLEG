@@ -8,9 +8,9 @@
 //! reads nor consume writes produced by an earlier group's flight. Duplicate
 //! title lists use the original batch so they share their detached recording.
 //!
-//! `KOVAK_SEND_AS_PREPARED` defaults to live. Set it to `0` or `off` to disable
+//! `BOOTLEG_SEND_AS_PREPARED` defaults to live. Set it to `0` or `off` to disable
 //! splitting, or `report` to time proposed cuts in a single submission.
-//! `KOVAK_SEND_AS_PREPARED_PARTS` allows two or three groups. The default three
+//! `BOOTLEG_SEND_AS_PREPARED_PARTS` allows two or three groups. The default three
 //! target a quarter, a quarter and a half of the batch's preparation weight.
 
 use std::cell::RefCell;
@@ -26,11 +26,11 @@ const LIVE: u8 = 2;
 
 /// A call below this weight (steps and 64 KiB units of bytes) is not split.
 /// Defaults to 512 on <=12T CPUs to avoid over-splitting into 6-8 submits/frame
-/// while CPU-bound, and 256 on larger CPUs (`KOVAK_SEND_AS_PREPARED_MIN_WEIGHT`).
+/// while CPU-bound, and 256 on larger CPUs (`BOOTLEG_SEND_AS_PREPARED_MIN_WEIGHT`).
 fn min_weight() -> u64 {
     static MIN: OnceLock<u64> = OnceLock::new();
     *MIN.get_or_init(|| {
-        std::env::var("KOVAK_SEND_AS_PREPARED_MIN_WEIGHT")
+        std::env::var("BOOTLEG_SEND_AS_PREPARED_MIN_WEIGHT")
             .ok()
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or_else(|| {
@@ -47,7 +47,7 @@ const MAX_TRIES: usize = 4;
 fn mode() -> u8 {
     static MODE: OnceLock<u8> = OnceLock::new();
     *MODE.get_or_init(|| {
-        let m = match std::env::var("KOVAK_SEND_AS_PREPARED").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+        let m = match std::env::var("BOOTLEG_SEND_AS_PREPARED").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
             "0" | "off" => OFF,
             "report" => REPORT,
             _ => LIVE,
@@ -78,7 +78,7 @@ fn name(m: u8) -> &'static str {
     }
 }
 
-/// `KOVAK_SEND_AS_PREPARED_PARTS`: the most groups a call is split into.
+/// `BOOTLEG_SEND_AS_PREPARED_PARTS`: the most groups a call is split into.
 /// Defaults to 2 on <=12T CPUs (cuts extra ExecuteCommandLists overhead while
 /// still overlapping GPU work) and 3 on >12T CPUs.
 fn parts() -> usize {
@@ -89,7 +89,7 @@ fn parts() -> usize {
         } else {
             3usize
         };
-        std::env::var("KOVAK_SEND_AS_PREPARED_PARTS")
+        std::env::var("BOOTLEG_SEND_AS_PREPARED_PARTS")
             .ok()
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or(default)
@@ -134,7 +134,7 @@ fn add(i: usize, n: u64) {
 fn said(counter: &str, what: std::fmt::Arguments) {
     static SAID: AtomicU64 = AtomicU64::new(0);
     if SAID.fetch_add(1, Relaxed) < 40 {
-        tracing::warn!("send as prepared (KOVAK_SEND_AS_PREPARED={}): {counter}: {what}", name(mode()));
+        tracing::warn!("send as prepared (BOOTLEG_SEND_AS_PREPARED={}): {counter}: {what}", name(mode()));
     }
 }
 
@@ -679,7 +679,7 @@ fn say(d: &[u64; N], frames: f64, when: &str) {
     let ms = |us: u64| us as f64 / 1e3 / frames;
     let outside = if d[SUBMITS] == 0 { 0.0 } else { d[OUTSIDE_US] as f64 / 1e3 / d[SUBMITS] as f64 };
     tracing::info!(
-        "send as prepared (KOVAK_SEND_AS_PREPARED={}) {when}: frames={frames:.0} calls={} split_calls={} small_calls={} \
+        "send as prepared (BOOTLEG_SEND_AS_PREPARED={}) {when}: frames={frames:.0} calls={} split_calls={} small_calls={} \
          groups_per_frame={:.2} sent_early_per_frame={:.2} ms_gained_per_frame={:.2} ({}) \
          outside_steps_ms_per_submission={outside:.3} submissions={} plan_check_ms_per_frame={:.3} \
          later_groups_waited_for_flights={} unmatched={}; cut-offs: named_twice={} run={} title_write={} read_refresh={} \

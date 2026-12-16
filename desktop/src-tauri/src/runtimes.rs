@@ -134,7 +134,7 @@ const PACKAGES: &[Package] = &[
             pin: Some("032735c063d372d52961ca4583d449fa2f800be74d5d6373da3ee9b574bc0860"),
         },
         members: &[
-            // Use a private name so Windows only loads the DLL when Project Kovak requests it.
+            // Use a private name so Windows only loads the DLL when BOOTLEG requests it.
             Member::new(
                 "dlssg_sm86.dll",
                 "version.dll",
@@ -598,7 +598,7 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>) -> Result<()> {
         .https_only(true)
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(900))
-        .user_agent(concat!("ProjectKovak-Launcher/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("BOOTLEG-Launcher/", env!("CARGO_PKG_VERSION")))
         .build()?;
     if let Some(id) = id {
         let package = lookup(id)?;

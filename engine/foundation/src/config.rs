@@ -10,13 +10,13 @@ use crate::policy::ensure_outside_repo;
 
 #[derive(Debug, Default, Clone)]
 pub struct Config {
-    /// The user's dump of the title (`KOVAK_GAME_DIR`).
+    /// The user's dump of the title (`BOOTLEG_GAME_DIR`).
     pub game_dir: Option<PathBuf>,
-    /// Root for all derived data (`KOVAK_CACHE_DIR`). Always outside the
+    /// Root for all derived data (`BOOTLEG_CACHE_DIR`). Always outside the
     /// repository.
     pub cache_dir: PathBuf,
     /// What titles write and must keep, persistent local storage
-    /// (`KOVAK_DATA_DIR`). Never inside the cache, which may be deleted at
+    /// (`BOOTLEG_DATA_DIR`). Never inside the cache, which may be deleted at
     /// any time.
     pub data_dir: PathBuf,
 }
@@ -25,9 +25,9 @@ impl Config {
     /// Loads configuration from the environment.
     pub fn load() -> Result<Self> {
         let env_path = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let cache_dir = env_path("KOVAK_CACHE_DIR").map_or_else(|| default_dir("cache"), Ok)?;
-        let data_dir = env_path("KOVAK_DATA_DIR").map_or_else(|| default_dir("data"), Ok)?;
-        Ok(Config { game_dir: env_path("KOVAK_GAME_DIR"), cache_dir, data_dir })
+        let cache_dir = env_path("BOOTLEG_CACHE_DIR").map_or_else(|| default_dir("cache"), Ok)?;
+        let data_dir = env_path("BOOTLEG_DATA_DIR").map_or_else(|| default_dir("data"), Ok)?;
+        Ok(Config { game_dir: env_path("BOOTLEG_GAME_DIR"), cache_dir, data_dir })
     }
 
     /// Returns `<cache>/<sub>`, creating it, after checking that it is outside the source tree.
@@ -50,7 +50,7 @@ fn subdir(root: &Path, sub: &str) -> Result<PathBuf> {
 
 /// `<name>` beside the running executable when that folder already exists
 /// (a portable install keeps `data` and `cache` there), else
-/// `%LOCALAPPDATA%/kovak/<name>` (elsewhere the XDG or home cache).
+/// `%LOCALAPPDATA%/bootleg/<name>` (elsewhere the XDG or home cache).
 fn default_dir(name: &str) -> Result<PathBuf> {
     let exe = std::env::current_exe().ok();
     if let Some(dir) = exe
@@ -70,8 +70,8 @@ fn default_dir_from(name: &str, var: impl Fn(&str) -> Option<OsString>) -> Resul
         .or_else(|| var("XDG_CACHE_HOME"))
         .map(PathBuf::from)
         .or_else(|| var("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .context("cannot determine a user directory; set KOVAK_CACHE_DIR and KOVAK_DATA_DIR")?;
-    Ok(base.join("kovak").join(name))
+        .context("cannot determine a user directory; set BOOTLEG_CACHE_DIR and BOOTLEG_DATA_DIR")?;
+    Ok(base.join("bootleg").join(name))
 }
 
 /// `<dir>/<name>` when it is an existing folder outside the source tree.
@@ -105,17 +105,17 @@ mod tests {
         ];
         assert_eq!(
             dir(&all).unwrap(),
-            Path::new("/local").join("kovak").join("cache")
+            Path::new("/local").join("bootleg").join("cache")
         );
         assert_eq!(
             dir(&all[..2]).unwrap(),
-            Path::new("/xdg").join("kovak").join("cache")
+            Path::new("/xdg").join("bootleg").join("cache")
         );
         assert_eq!(
             dir(&all[..1]).unwrap(),
             Path::new("/home/u")
                 .join(".cache")
-                .join("kovak")
+                .join("bootleg")
                 .join("cache")
         );
         assert_eq!(dir(&[]), None);
@@ -134,7 +134,7 @@ mod tests {
             .unwrap(),
             Path::new("/home/u")
                 .join(".cache")
-                .join("kovak")
+                .join("bootleg")
                 .join("cache")
         );
         assert_eq!(dir(&[("XDG_CACHE_HOME", "")]), None);

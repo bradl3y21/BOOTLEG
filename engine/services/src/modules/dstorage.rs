@@ -31,8 +31,8 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use kovak_formats::bcpack::{self, Tables};
-use kovak_gpu::mips::Destination;
+use bootleg_formats::bcpack::{self, Tables};
+use bootleg_gpu::mips::Destination;
 use windows_sys::Win32::System::Threading::{
     THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL,
 };
@@ -548,7 +548,7 @@ fn total_ram_gib() -> Option<u64> {
     None
 }
 
-/// Physical-RAM worker tiers matching `kovak_gpu::pipeline::make::memory_cap`.
+/// Physical-RAM worker tiers matching `bootleg_gpu::pipeline::make::memory_cap`.
 ///
 /// RAM shared with pipeline compilation, staging and per-worker decode
 /// buffers limits the default worker pool. Explicit worker overrides
@@ -649,7 +649,7 @@ fn scheduler() -> Option<&'static Scheduler> {
         });
         let parallelism = std::thread::available_parallelism().map_or(4, |n| n.get());
         let ecores = crate::modules::placement::background_ecores_count();
-        let explicit = std::env::var("KOVAK_DSTORAGE_WORKERS")
+        let explicit = std::env::var("BOOTLEG_DSTORAGE_WORKERS")
             .or_else(|_| std::env::var("DARNER_DSTORAGE_WORKERS"))
             .ok()
             .and_then(|n| n.trim().parse::<usize>().ok());
@@ -687,7 +687,7 @@ fn scheduler() -> Option<&'static Scheduler> {
             "dstorage: workers"
         );
         #[cfg(feature = "diagnostics")]
-        kovak_gpu::on_report(stats::report);
+        bootleg_gpu::on_report(stats::report);
         Some(scheduler)
     })
 }
@@ -780,9 +780,9 @@ fn work(scheduler: &'static Scheduler, burst: bool, reader: usize) {
     crate::modules::placement::bind_background_ecores(true);
     static PRIORITY: OnceLock<(i32, bool)> = OnceLock::new();
     let (primary, auto) = *PRIORITY.get_or_init(|| {
-        let asked = std::env::var("KOVAK_DSTORAGE_PRIORITY").ok();
+        let asked = std::env::var("BOOTLEG_DSTORAGE_PRIORITY").ok();
         (
-            worker_priority(asked.as_deref(), kovak_gpu::list::translator_priority),
+            worker_priority(asked.as_deref(), bootleg_gpu::list::translator_priority),
             asked.is_none(),
         )
     });
@@ -852,7 +852,7 @@ fn work(scheduler: &'static Scheduler, burst: bool, reader: usize) {
         // names a level whose copy is not queued. Its hold on the buffer's
         // memory goes with it.
         if let Some(into) = job.into.take() {
-            kovak_gpu::mips::landed(into, result.is_ok());
+            bootleg_gpu::mips::landed(into, result.is_ok());
         }
         stats::finished(&job.request, *result.as_ref().unwrap_or(&Served::Failed));
         // Release the file handle before taking the scheduler lock and before
@@ -1077,7 +1077,7 @@ impl Lanes {
                 urgent |= lane.class >= 2;
             }
         }
-        let enabled = kovak_gpu::list::update_dstorage_pressure(waiting, oldest, urgent);
+        let enabled = bootleg_gpu::list::update_dstorage_pressure(waiting, oldest, urgent);
         (waiting, enabled)
     }
 }
@@ -1145,12 +1145,12 @@ fn staging_bytes(request: &Request) -> u64 {
     }
 }
 
-/// Notifies `kovak_gpu::mips` that an unrun read's transient mip buffer failed
+/// Notifies `bootleg_gpu::mips` that an unrun read's transient mip buffer failed
 /// so its buffer and open mip-change counter are released. Must be called
 /// without holding the scheduler lock.
 fn drop_unrun(command: Command) {
     if let Command::Read(_, Some(into)) = command {
-        kovak_gpu::mips::landed(into, false);
+        bootleg_gpu::mips::landed(into, false);
     }
 }
 
@@ -1213,7 +1213,7 @@ impl Scheduler {
         drop(lanes);
         drop(dropped_requests);
         for into in dropped {
-            kovak_gpu::mips::landed(into, false);
+            bootleg_gpu::mips::landed(into, false);
         }
     }
 }
@@ -1298,7 +1298,7 @@ impl std::ops::Deref for QueuedRequest {
 /// Whether a read the layer serves, enqueued and not finished or dropped,
 /// writes title memory in `[at, at + len)` by address: the streaming
 /// allocator's question before it hands a released block out again
-/// (`kovak_gpu::pager` `install`).
+/// (`bootleg_gpu::pager` `install`).
 pub fn destination_in_flight(at: usize, len: usize) -> bool {
     let Some(scheduler) = scheduler() else {
         return false;
@@ -1329,7 +1329,7 @@ const ZLIB: u64 = 1;
 /// Bits 1-4: decode BCPack data of this BC format number (0: none).
 const BCPACK: u64 = 0xf << 1;
 /// The destination is physical pages: the title's streaming pager's pool
-/// named its pages so, and it does not run (`kovak_gpu::pager`), so every
+/// named its pages so, and it does not run (`bootleg_gpu::pager`), so every
 /// read names its destination by address. A request with it fails, said
 /// once ([`execute`]).
 const PAGE_DESTINATION: u64 = 1 << 21;
@@ -1339,10 +1339,10 @@ const MEMORY_SOURCE: u64 = 1 << 22;
 
 enum Command {
     /// A read, with where its address destination lies, asked at its
-    /// enqueue (`kovak_gpu::mips::destination`; none for page
+    /// enqueue (`bootleg_gpu::mips::destination`; none for page
     /// destinations): from then on the request names that memory, and one
     /// in a mip handle's transient buffer holds the buffer's memory until
-    /// the request has run (`kovak_gpu::mips::landed`) or is dropped
+    /// the request has run (`bootleg_gpu::mips::landed`) or is dropped
     /// unrun (a queue closed).
     Read(QueuedRequest, Option<Destination>),
     Status(Status),
@@ -1377,7 +1377,7 @@ extern "system" fn enqueue_request(this: QueueRef, request: *const Request) {
     };
     let into = request
         .address_destination()
-        .map(|(at, len)| kovak_gpu::mips::destination(at, len));
+        .map(|(at, len)| bootleg_gpu::mips::destination(at, len));
     queue(this, Command::Read(QueuedRequest::new(request), into));
 }
 
@@ -1478,7 +1478,7 @@ impl Scheduler {
 }
 
 extern "system" fn submit(this: QueueRef) {
-    let _zone = kovak_tracy::zone!("dstorage: the title submits");
+    let _zone = bootleg_tracy::zone!("dstorage: the title submits");
     // SAFETY: as above.
     let id = unsafe { &*this }.state.id;
     let Some(scheduler) = scheduler() else {
@@ -1534,7 +1534,7 @@ fn fail_with_read(request: &Request, hr: HRESULT, why: &str, read: Option<usize>
 /// Reads, inflates and/or unpacks, and writes one request; how it was
 /// served.
 fn execute(request: &Request, into: Option<&Destination>) -> Result<Served, HRESULT> {
-    let _zone = kovak_tracy::zone!("dstorage: request", "{} B", request.destination_size);
+    let _zone = bootleg_tracy::zone!("dstorage: request", "{} B", request.destination_size);
     let options = request.options;
     let fail = |hr: HRESULT, why: &str| fail(request, hr, why);
     if options & PAGE_DESTINATION != 0 {
@@ -1707,21 +1707,21 @@ fn unpack(request: &Request, bc: u8, tables: Option<&Tables>, source: &[u8], out
 /// that ends short of `out` passes: the title's chunks fill it exactly, and
 /// nothing says that is required.
 fn inflate(source: &[u8], out: &mut [u8]) -> Result<usize, HRESULT> {
-    let _zone = kovak_tracy::zone!("dstorage: inflate");
+    let _zone = bootleg_tracy::zone!("dstorage: inflate");
     stats::timed(Phase::Inflate, || inflate_into(source, out))
 }
 
 /// Whether `libdeflate` is used for whole-buffer zlib decompression (default ON;
-/// set `KOVAK_INFLATE=zlib` to fall back to `zlib-rs`).
+/// set `BOOTLEG_INFLATE=zlib` to fall back to `zlib-rs`).
 fn use_libdeflate() -> bool {
     static USE: OnceLock<bool> = OnceLock::new();
     *USE.get_or_init(|| {
         let on = !matches!(
-            std::env::var("KOVAK_INFLATE").as_deref().map(str::trim),
+            std::env::var("BOOTLEG_INFLATE").as_deref().map(str::trim),
             Ok("zlib") | Ok("zlib-rs") | Ok("0")
         );
         if on {
-            tracing::info!("dstorage: zlib streams inflated with libdeflate 1.27 (set KOVAK_INFLATE=zlib for zlib-rs)");
+            tracing::info!("dstorage: zlib streams inflated with libdeflate 1.27 (set BOOTLEG_INFLATE=zlib for zlib-rs)");
         }
         on
     })
@@ -1736,8 +1736,8 @@ fn inflate_into(source: &[u8], out: &mut [u8]) -> Result<usize, HRESULT> {
 
 fn inflate_libdeflate(source: &[u8], out: &mut [u8]) -> Result<usize, HRESULT> {
     thread_local! {
-        static DECOMP: std::cell::RefCell<Option<kovak_deflate::Decompressor>> =
-            std::cell::RefCell::new(kovak_deflate::Decompressor::new());
+        static DECOMP: std::cell::RefCell<Option<bootleg_deflate::Decompressor>> =
+            std::cell::RefCell::new(bootleg_deflate::Decompressor::new());
     }
     DECOMP.with_borrow_mut(|slot| {
         let Some(d) = slot.as_mut() else {
@@ -1864,7 +1864,7 @@ fn read_file_bytes(request: &Request) -> Result<Scratch, HRESULT> {
 /// A compressed request's source: borrowed from memory, or read from the
 /// file.
 fn read_source(request: &Request) -> Result<SourceBytes<'_>, HRESULT> {
-    let _zone = kovak_tracy::zone!("dstorage: read the source");
+    let _zone = bootleg_tracy::zone!("dstorage: read the source");
     let size = request.source_size as usize;
     if request.options & MEMORY_SOURCE != 0 {
         // SAFETY: the title's source holds `size` bytes until completion.
@@ -1876,7 +1876,7 @@ fn read_source(request: &Request) -> Result<SourceBytes<'_>, HRESULT> {
 
 /// Fills `out` (the source size) from the request's file or memory.
 fn read_into(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
-    let _zone = kovak_tracy::zone!("dstorage: read");
+    let _zone = bootleg_tracy::zone!("dstorage: read");
     stats::timed(Phase::Read, || read_from(request, out))
 }
 
@@ -1935,7 +1935,7 @@ fn read_exact_with(
 /// rest (GPU address = CPU address), so the address is written in place.
 /// `into` is where the destination lies, asked at the request's enqueue
 /// ([`Command::Read`]). One inside a mip handle's transient buffer
-/// (`kovak_gpu::mips::read_into`) is the layer's own memory: written
+/// (`bootleg_gpu::mips::read_into`) is the layer's own memory: written
 /// there, with nothing announced. One that is a handle, or that runs past
 /// such a buffer, is no memory to write: the request fails.
 fn into_destination(
@@ -1944,7 +1944,7 @@ fn into_destination(
     len: usize,
     fill: impl FnOnce(&mut [u8]) -> Result<usize, HRESULT>,
 ) -> Result<(), HRESULT> {
-    let _zone = kovak_tracy::zone!("dstorage: into the destination");
+    let _zone = bootleg_tracy::zone!("dstorage: into the destination");
     match into {
         Some(Destination::Title) => {}
         Some(Destination::Buffer(_)) => {
@@ -1956,7 +1956,7 @@ fn into_destination(
             let written = fill(&mut out[..len])?;
             // Every byte of the destination is written: those the request
             // does not bring are zeros. The buffer's bytes are not zeroed
-            // when it is made (`kovak_gpu::mips`, a pooled buffer holds an
+            // when it is made (`bootleg_gpu::mips`, a pooled buffer holds an
             // earlier read's), and its detiling reads every byte.
             zero_rest(out, written);
             return Ok(());
@@ -1967,7 +1967,7 @@ fn into_destination(
     // Opens the guarded blocks. `fill` writes from user mode (a file read is
     // read beside first, see `execute`), so a block guarded again meanwhile
     // faults into the guard instead of failing the write.
-    kovak_gpu::kernel_write_begins(request.destination as usize, len);
+    bootleg_gpu::kernel_write_begins(request.destination as usize, len);
     // SAFETY: the title's destination holds `destination_size` bytes, at
     // least `len`, and nothing else writes it until completion.
     let out = unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
@@ -1976,7 +1976,7 @@ fn into_destination(
     // the file and decodes, and told before it a submission or a texture
     // drain that began meanwhile took the destination half written, with
     // nothing to tell it again. (After a failure too: part may be written.)
-    kovak_gpu::kernel_wrote(request.destination as usize, len);
+    bootleg_gpu::kernel_wrote(request.destination as usize, len);
     #[cfg(test)]
     inflate_cache::tests::NOTIFIED.set(Some((request.destination as usize, len)));
     done.map(drop)
@@ -2902,7 +2902,7 @@ mod queue_tests {
         use std::io::Write;
 
         // Start with an unopened store and fresh process-wide BCPack tables.
-        const CHILD: &str = "KOVAK_TEST_DSTORAGE_COLD_BCPACK";
+        const CHILD: &str = "BOOTLEG_TEST_DSTORAGE_COLD_BCPACK";
         if std::env::var_os(CHILD).is_none() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
@@ -2919,7 +2919,7 @@ mod queue_tests {
         }
 
         // Synthetic GDK vectors from @wish131400 (larpcity/larp#1855) via @SergeAx
-        // (skuza-oss/vodka#470, GPL-3.0-or-later). See kovak-formats/src/bcpack/tests.rs.
+        // (skuza-oss/vodka#470, GPL-3.0-or-later). See bootleg-formats/src/bcpack/tests.rs.
         const BC1: [u8; 72] = [
             0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
             0x03, 0x01, 0x01, 0x20, 0x40, 0x20, 0x20, 0x40, 0x20, 0x01, 0x01, 0x04, 0x10, 0x04, 0x04,

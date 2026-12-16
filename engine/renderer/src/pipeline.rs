@@ -107,13 +107,13 @@ pub(crate) fn kept() -> [u64; 4] {
 }
 
 /// Whether translated DXIL blobs are shed once warmup finishes (default on;
-/// `KOVAK_SHED_DXIL=0` disables). Ported from DarlingLucia `03ad2d8`.
+/// `BOOTLEG_SHED_DXIL=0` disables). Ported from DarlingLucia `03ad2d8`.
 fn shed_dxil_enabled_from(val: Option<&str>) -> bool {
     !val.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
 fn shed_dxil_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| shed_dxil_enabled_from(std::env::var("KOVAK_SHED_DXIL").ok().as_deref()))
+    *ON.get_or_init(|| shed_dxil_enabled_from(std::env::var("BOOTLEG_SHED_DXIL").ok().as_deref()))
 }
 /// Reloads translated DXIL from the on-disk shader cache for `container`.
 fn reload_dxil(container: &[u8], quad: bool) -> Option<Arc<[u8]>> {
@@ -194,8 +194,8 @@ fn shared_shader(stage: &'static str, full: blake3::Hash, bytes: Cow<'_, [u8]>) 
 
 /// A translated shader and the console resources its code reads.
 pub(crate) struct Translated {
-    pub(crate) host: kovak_shader::emit::HostShader,
-    pub(crate) used: Vec<kovak_shader::UsedResource>,
+    pub(crate) host: bootleg_shader::emit::HostShader,
+    pub(crate) used: Vec<bootleg_shader::UsedResource>,
     /// Whether the shader's code can store to buffer memory ([`stores`]);
     /// true when its code is not known.
     pub(crate) stores: bool,
@@ -235,7 +235,7 @@ impl Shader {
     /// (console ray-tracing structure builder), caching the result (#1700).
     pub(crate) fn is_builder_spilled(&self) -> bool {
         *self.builder_spilled.get_or_init(|| {
-            use kovak_shader::{Container, FourCC};
+            use bootleg_shader::{Container, FourCC};
             if self.stage != "compute" {
                 return false;
             }
@@ -243,8 +243,8 @@ impl Shader {
                 return false;
             };
             c.part(FourCC::DXIL)
-                .and_then(|part| kovak_shader::native_programs(part.data).ok())
-                .is_some_and(|programs| programs.iter().any(kovak_shader::spill::is_spilled))
+                .and_then(|part| bootleg_shader::native_programs(part.data).ok())
+                .is_some_and(|programs| programs.iter().any(bootleg_shader::spill::is_spilled))
         })
     }
 
@@ -299,7 +299,7 @@ impl Shader {
             &self.translated,
             || {
                 let spill_cell = (self.stage == "compute").then_some(&self.builder_spilled);
-                let zone = kovak_tracy::zone!("shader translation", "{} {}", self.stage, self.hash);
+                let zone = bootleg_tracy::zone!("shader translation", "{} {}", self.stage, self.hash);
                 let mut done = translate(&self.container, false, spill_cell);
                 drop(zone);
                 // A program that does not translate, with a replacement whose interface is made
@@ -317,9 +317,9 @@ impl Shader {
                     done = Ok(t);
                     without = true;
                 }
-                // `KOVAK_SHADER_SAVE=<dir>`: each shader as the title gave it (`.cdxil`) and as
+                // `BOOTLEG_SHADER_SAVE=<dir>`: each shader as the title gave it (`.cdxil`) and as
                 // translated (`.dxil`), by the hash crash reports name it with
-                if let Some(dir) = std::env::var_os("KOVAK_SHADER_SAVE") {
+                if let Some(dir) = std::env::var_os("BOOTLEG_SHADER_SAVE") {
                     let dir = std::path::PathBuf::from(dir);
                     let _ = std::fs::create_dir_all(&dir);
                     let stem = format!("{}.{}", self.hash, self.stage);
@@ -396,7 +396,7 @@ impl Shader {
                         "shader: does not translate, its pipelines' draws are dropped"
                     ),
                 }
-                if let Some(e) = kovak_shader::emit::live_quads_fell_back() {
+                if let Some(e) = bootleg_shader::emit::live_quads_fell_back() {
                     tracing::debug!(
                         hash = %self.hash,
                         error = %e,
@@ -406,7 +406,7 @@ impl Shader {
                 }
                 #[cfg(feature = "diagnostics")]
                 if done.is_ok() && self.stage == "pixel" {
-                    let kills = kovak_shader::emit::live_quad_kills(&self.container);
+                    let kills = bootleg_shader::emit::live_quad_kills(&self.container);
                     if kills > 0 {
                         use std::sync::atomic::Ordering::Relaxed;
                         LIVE_QUADS[0].fetch_add(1, Relaxed);
@@ -417,7 +417,7 @@ impl Shader {
                 #[cfg(feature = "diagnostics")]
                 if done.is_ok() {
                     use std::sync::atomic::Ordering::Relaxed;
-                    for (k, n) in kovak_shader::emit::lane_reads(&self.container).into_iter().enumerate() {
+                    for (k, n) in bootleg_shader::emit::lane_reads(&self.container).into_iter().enumerate() {
                         if n > 0 {
                             LANE_READS[2 * k].fetch_add(1, Relaxed);
                             LANE_READS[2 * k + 1].fetch_add(n as u64, Relaxed);
@@ -448,7 +448,7 @@ impl Shader {
                 return None;
             }
             let spill_cell = (self.stage == "compute").then_some(&self.builder_spilled);
-            let zone = kovak_tracy::zone!("shader translation (unreplaced fallback)", "{} {}", self.stage, self.hash);
+            let zone = bootleg_tracy::zone!("shader translation (unreplaced fallback)", "{} {}", self.stage, self.hash);
             let done = translate(&self.container, false, spill_cell);
             drop(zone);
             match done {
@@ -469,7 +469,7 @@ impl Shader {
     /// A pixel program's quad mask variant, made on first use: its translation
     /// that begins by killing the pixels the draw's quad sample mask leaves out
     /// and is depth-tested after it runs
-    /// (`kovak_shader::emit::translate_quad_masked`). None for other stages, for
+    /// (`bootleg_shader::emit::translate_quad_masked`). None for other stages, for
     /// a program that does not translate, and for one whose code is a
     /// replacement's (a replacement has no variant): its draws with a quad
     /// sample mask are drawn whole. Each is said once.
@@ -497,7 +497,7 @@ impl Shader {
                     }
                     return None;
                 }
-                let zone = kovak_tracy::zone!("shader translation (quad mask variant)", "{}", self.hash);
+                let zone = bootleg_tracy::zone!("shader translation (quad mask variant)", "{}", self.hash);
                 let done = translate(&self.container, true, None);
                 drop(zone);
                 match done {
@@ -573,13 +573,13 @@ fn timed(cell: &OnceLock<Option<Translated>>, init: impl FnOnce() -> Option<Tran
 /// runs (its depth control's test-before-the-program bit, 12, with no depth,
 /// stencil or coverage export, bits 0 to 2 and 8). For the diagnostics'
 /// counts: the translation declares such a program early depth and stencil
-/// to the host unless its outputs' kinds forbid it (`kovak_shader`
+/// to the host unless its outputs' kinds forbid it (`bootleg_shader`
 /// `lower::early_depth`), and its quad mask variant does not.
 fn depth_first(container: &[u8]) -> bool {
-    use kovak_shader::{Container, FourCC, HwStage, native::StageIo};
+    use bootleg_shader::{Container, FourCC, HwStage, native::StageIo};
     let Some(programs) = Container::parse(container)
         .ok()
-        .and_then(|c| kovak_shader::native_programs(c.part(FourCC::DXIL)?.data).ok())
+        .and_then(|c| bootleg_shader::native_programs(c.part(FourCC::DXIL)?.data).ok())
     else {
         return false;
     };
@@ -590,11 +590,11 @@ fn depth_first(container: &[u8]) -> bool {
 }
 
 /// The pixel stage of the quad mask variant of a pipeline that has none, for
-/// its first stage `first` (`kovak_shader::emit::quad_mask_ps`): it reads
+/// its first stage `first` (`bootleg_shader::emit::quad_mask_ps`): it reads
 /// nothing of the title's and stores nothing.
 pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
     let first_dxil = first.dxil_bytes(false, false)?;
-    let mut host = match kovak_shader::emit::quad_mask_ps(&first_dxil) {
+    let mut host = match bootleg_shader::emit::quad_mask_ps(&first_dxil) {
         Ok(host) => host,
         Err(e) => {
             tracing::warn!(first = %first.hash, error = %e, "quad mask variant: no pixel stage made");
@@ -637,35 +637,35 @@ fn untranslated(
     stage: &str,
     builder_spilled: Option<&OnceLock<bool>>,
 ) -> Option<Translated> {
-    use kovak_shader::{Container, FourCC};
+    use bootleg_shader::{Container, FourCC};
     let c = Container::parse(container).ok()?;
-    let programs = kovak_shader::native_programs(c.part(FourCC::DXIL)?.data).ok()?;
+    let programs = bootleg_shader::native_programs(c.part(FourCC::DXIL)?.data).ok()?;
     if let Some(cell) = builder_spilled {
-        let _ = cell.set(programs.iter().any(kovak_shader::spill::is_spilled));
+        let _ = cell.set(programs.iter().any(bootleg_shader::spill::is_spilled));
     }
-    use kovak_shader::HwStage;
+    use bootleg_shader::HwStage;
     let native = programs.iter().find(|p| matches!(p.stage, HwStage::Vs | HwStage::Ps | HwStage::Ms | HwStage::Cs))?;
     let host = crate::shader_replace::without_translation(hash, stage, native)?;
     Some(native_half(host, programs))
 }
 
 /// The translation of `container`, or with `quad_masked` its quad mask variant
-/// (`kovak_shader::emit::translate_quad_masked`).
+/// (`bootleg_shader::emit::translate_quad_masked`).
 fn translate(
     container: &[u8],
     quad_masked: bool,
     builder_spilled: Option<&OnceLock<bool>>,
 ) -> Result<Translated, String> {
-    use kovak_shader::{Container, FourCC};
+    use bootleg_shader::{Container, FourCC};
     // The translation depends on it (a view index past a capped heap).
     crate::descriptor::host::probe_view_limit();
     let c = Container::parse(container).map_err(|e| e.to_string())?;
     let programs = match c.part(FourCC::DXIL) {
-        Some(part) => kovak_shader::native_programs(part.data).map_err(|e| e.to_string())?,
+        Some(part) => bootleg_shader::native_programs(part.data).map_err(|e| e.to_string())?,
         None => Vec::new(),
     };
     if let Some(cell) = builder_spilled {
-        let _ = cell.set(programs.iter().any(kovak_shader::spill::is_spilled));
+        let _ = cell.set(programs.iter().any(bootleg_shader::spill::is_spilled));
     }
     let host = if quad_masked {
         crate::shader_cache::host_shader_quad_masked(container)?
@@ -676,8 +676,8 @@ fn translate(
 }
 
 /// [`Translated`] of `host` and the console programs of its container.
-fn native_half(host: kovak_shader::emit::HostShader, programs: Vec<kovak_shader::NativeProgram>) -> Translated {
-    use kovak_shader::HwStage;
+fn native_half(host: bootleg_shader::emit::HostShader, programs: Vec<bootleg_shader::NativeProgram>) -> Translated {
+    use bootleg_shader::HwStage;
     let (mut stores, mut stores_by_address, mut stores_images) = if programs.is_empty() {
         (true, true, true)
     } else {
@@ -693,7 +693,7 @@ fn native_half(host: kovak_shader::emit::HostShader, programs: Vec<kovak_shader:
         stores_images |= i;
     }
     let threads = programs.iter().find_map(|p| match p.io {
-        kovak_shader::native::StageIo::Cs(cs) => Some(cs.threads),
+        bootleg_shader::native::StageIo::Cs(cs) => Some(cs.threads),
         _ => None,
     });
     let used = programs
@@ -728,8 +728,8 @@ pub(crate) fn is_builder(this: This) -> bool {
 /// Classifies a console program's store capabilities in a single GFX10 decode pass (#1700):
 /// `(stores, stores_by_address, stores_images)`. Unknown/undecodable programs or indirect
 /// jumps fail closed (`true`). Scratch stores never count as buffer or address stores.
-fn store_flags(program: &kovak_shader::NativeProgram) -> (bool, bool, bool) {
-    use kovak_shader::gfx10::{Encoding, decode};
+fn store_flags(program: &bootleg_shader::NativeProgram) -> (bool, bool, bool) {
+    use bootleg_shader::gfx10::{Encoding, decode};
     let Ok(code) = decode(&program.code) else {
         return (true, true, true);
     };
@@ -874,7 +874,7 @@ fn parse_skip_hashes(value: &str) -> Vec<String> {
             } else {
                 tracing::warn!(
                     hash,
-                    "KOVAK_SKIP_PIPELINES: expects 16-digit shader hashes, this one is ignored"
+                    "BOOTLEG_SKIP_PIPELINES: expects 16-digit shader hashes, this one is ignored"
                 );
                 None
             }
@@ -885,7 +885,7 @@ fn parse_skip_hashes(value: &str) -> Vec<String> {
 fn skipped_shader(shaders: &[Arc<Shader>]) -> Option<&str> {
     static HASHES: OnceLock<Vec<String>> = OnceLock::new();
     let hashes = HASHES.get_or_init(|| {
-        let value = std::env::var("KOVAK_SKIP_PIPELINES").unwrap_or_default();
+        let value = std::env::var("BOOTLEG_SKIP_PIPELINES").unwrap_or_default();
         parse_skip_hashes(&value)
     });
     if hashes.is_empty() || shaders.iter().any(|shader| shader.cull) {
@@ -1126,7 +1126,7 @@ pub(crate) extern "system" fn create_stream(
             break;
         };
         if let Some(stage) = stage {
-            // SAFETY: a shader subobject has its bytecode at +8 (may be unaligned; kovak #5473).
+            // SAFETY: a shader subobject has its bytecode at +8 (may be unaligned; bootleg #5473).
             let code = unsafe { desc.stream.add(at + 8).cast::<Bytecode>().read_unaligned() };
             shaders.extend(copy(stage, &code));
         }
@@ -1177,7 +1177,7 @@ pub(crate) fn removal_note() -> String {
     blobs::removal_note()
 }
 
-/// `dump` prints every thread's stack (`kovak_loader::dump_stacks`); the
+/// `dump` prints every thread's stack (`bootleg_loader::dump_stacks`); the
 /// stall observer calls it once a run, at its second report of a stall
 /// (`crate::stall`).
 pub fn stacks_at_stall(dump: fn()) {
@@ -1190,7 +1190,7 @@ pub fn use_pipeline_cache(dir: std::path::PathBuf) {
     blobs::use_pipeline_cache(dir);
 }
 
-/// The title's watchdog heartbeat is at `at` (`kovak_loader::watchdog_heartbeat`):
+/// The title's watchdog heartbeat is at `at` (`bootleg_loader::watchdog_heartbeat`):
 /// while the title's threads wait for pipelines it is fed ([`make`]).
 pub fn feed_watchdog_at(at: usize) {
     make::feed_watchdog_at(at);
@@ -1282,10 +1282,10 @@ pub fn left_out_on_amd(hash: &str) -> bool {
 /// Shader translation and pipeline creation can share a deferred list
 /// worker's stack (#481). Reserve 8 MiB by default, or 64 MiB on Wine
 /// for vkd3d's DXIL-to-SPIR-V compiler (PR #204). An explicit zero in
-/// KOVAK_WORKER_STACK_MB leaves the stack size to Rust.
+/// BOOTLEG_WORKER_STACK_MB leaves the stack size to Rust.
 pub fn worker_builder() -> std::thread::Builder {
     let builder = std::thread::Builder::new();
-    let mb = worker_stack_mb(crate::host::on_wine(), std::env::var("KOVAK_WORKER_STACK_MB").ok().as_deref());
+    let mb = worker_stack_mb(crate::host::on_wine(), std::env::var("BOOTLEG_WORKER_STACK_MB").ok().as_deref());
     if mb == 0 { builder } else { builder.stack_size(mb << 20) }
 }
 
@@ -1331,13 +1331,13 @@ pub(crate) fn blobs_report() {
 }
 
 /// Pixel programs translated (or taken from the cache) whose killed lanes go on with their
-/// quad, and their kills (`kovak_shader::emit::live_quad_kills`).
+/// quad, and their kills (`bootleg_shader::emit::live_quad_kills`).
 #[cfg(feature = "diagnostics")]
 static LIVE_QUADS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// Compute programs translated (or taken from the cache), not replaced, whose console waves run
 /// as two host waves that meet around their LDS accesses, with their meetings made and left out
-/// (`kovak_shader::emit::HostShader::lds_meetings`).
+/// (`bootleg_shader::emit::HostShader::lds_meetings`).
 #[cfg(feature = "diagnostics")]
 static LDS_MEETINGS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
@@ -1356,7 +1356,7 @@ pub(crate) fn lds_meetings_report() {
 }
 
 /// Programs translated (or taken from the cache) that read other lanes as the console's lanes, and
-/// those instructions, by kind (`kovak_shader::emit::lane_reads`): pixel reads within a quad,
+/// those instructions, by kind (`bootleg_shader::emit::lane_reads`): pixel reads within a quad,
 /// compute samples with implicit derivatives, `ds_bpermute_b32` in a compute wave of 64.
 #[cfg(feature = "diagnostics")]
 static LANE_READS: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
@@ -1399,9 +1399,9 @@ mod shed_tests {
     // Keep the store/shed/cleanup sequences from overlapping the counter assertions.
     static DXIL_FIXTURES: Mutex<()> = Mutex::new(());
 
-    // Ported from DarlingLucia 03ad2d8 (KOVAK_SHED_DXIL).
-    fn host_shader(dxil: Vec<u8>) -> kovak_shader::emit::HostShader {
-        kovak_shader::emit::HostShader { stage: kovak_shader::HwStage::Ps, dxil, user_data: Vec::new(), samplers: Vec::new(), static_samplers: Vec::new(), root_cbvs: Vec::new(), root_srvs: Vec::new(), root_uavs: Vec::new(), root_indexed_views: Vec::new(), half_views: Vec::new(), half_accesses: 0, lds_meetings: [0; 2], constant_reads: Vec::new(), slot_views: Vec::new(), promoted_cbvs: Vec::new(), promoted_srvs: Vec::new(), promoted_table_srvs: Vec::new(), promoted_bundle: 0, promoted_samplers: Vec::new(), promoted_table_uavs: Vec::new(), raw_uav_shift_base: 0, packed_shifts: false }
+    // Ported from DarlingLucia 03ad2d8 (BOOTLEG_SHED_DXIL).
+    fn host_shader(dxil: Vec<u8>) -> bootleg_shader::emit::HostShader {
+        bootleg_shader::emit::HostShader { stage: bootleg_shader::HwStage::Ps, dxil, user_data: Vec::new(), samplers: Vec::new(), static_samplers: Vec::new(), root_cbvs: Vec::new(), root_srvs: Vec::new(), root_uavs: Vec::new(), root_indexed_views: Vec::new(), half_views: Vec::new(), half_accesses: 0, lds_meetings: [0; 2], constant_reads: Vec::new(), slot_views: Vec::new(), promoted_cbvs: Vec::new(), promoted_srvs: Vec::new(), promoted_table_srvs: Vec::new(), promoted_bundle: 0, promoted_samplers: Vec::new(), promoted_table_uavs: Vec::new(), raw_uav_shift_base: 0, packed_shifts: false }
     }
     fn translated(dxil: Vec<u8>, replaced: bool) -> Translated {
         let mut t = Translated { host: host_shader(dxil), used: Vec::new(), stores: false, stores_by_address: false, stores_images: false, threads: None, replaced, dxil: Mutex::new(None), plan: OnceLock::new() };

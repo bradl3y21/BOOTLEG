@@ -1,5 +1,5 @@
 //! Requested heap bytes during gfx10::decode, including reallocation requests.
-use kovak_shader::gfx10::decode;
+use bootleg_shader::gfx10::decode;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 

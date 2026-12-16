@@ -1,4 +1,4 @@
-//! Mouse and keyboard as a pad, from `bindings.ini` (`KOVAK_MNK_BINDINGS`,
+//! Mouse and keyboard as a pad, from `bindings.ini` (`BOOTLEG_MNK_BINDINGS`,
 //! the file's path; unset or a file that does not read: off). Ported from
 //! Darner's `mnk.rs` (v2026.12.04.01): keys and mouse buttons press the
 //! pad's buttons, triggers and left stick as the file binds them; the
@@ -141,7 +141,7 @@ pub(crate) fn note_button(message: u32, wparam: usize) -> bool {
     let Some((vk, held)) = button_message(message, wparam) else {
         return false;
     };
-    if held && (MENU_OPEN.load(Relaxed) || kovak_gpu::pipeline::holding_input()) {
+    if held && (MENU_OPEN.load(Relaxed) || bootleg_gpu::pipeline::holding_input()) {
         // The menu or hold may end before the next poll sees this press.
         SWALLOWED.fetch_or(1 << vk, Relaxed);
         return true;
@@ -256,7 +256,7 @@ pub(crate) fn mouse_button_held(vk: u8, presses: u32) -> bool {
     if !is_mouse_button(vk) || MENU_OPEN.load(Relaxed) || crate::mouselook::ui_mode() != UiMode::None {
         return false;
     }
-    if kovak_gpu::pipeline::holding_input() || ignored_buttons() & (1 << vk) != 0 {
+    if bootleg_gpu::pipeline::holding_input() || ignored_buttons() & (1 << vk) != 0 {
         return false;
     }
     // SAFETY: plain Win32 query.
@@ -1098,7 +1098,7 @@ struct LiveStore {
 }
 
 /// Resolves an existing `bindings.ini` (env override -> package root -> exe dir ->
-/// `%LOCALAPPDATA%\kovak`), or picks where to auto-create one when none exists.
+/// `%LOCALAPPDATA%\bootleg`), or picks where to auto-create one when none exists.
 fn resolve_bindings_path(
     env_path: Option<PathBuf>,
     exe_dir: Option<&Path>,
@@ -1122,15 +1122,15 @@ fn resolve_bindings_path(
         candidates.push(dir.join("bindings.ini"));
     }
     if let Some(lad) = local_app_data {
-        candidates.push(lad.join("kovak").join("bindings.ini"));
+        candidates.push(lad.join("bootleg").join("bindings.ini"));
     }
     for cand in &candidates {
         if cand.is_file() {
             return (cand.clone(), true);
         }
     }
-    // None exist yet: prefer package root if `kovak.exe` lives in `bin\` beside
-    // `options.ini` or `series-x.cmd`, else beside `kovak.exe`, else `%LOCALAPPDATA%\kovak`.
+    // None exist yet: prefer package root if `bootleg.exe` lives in `bin\` beside
+    // `options.ini` or `series-x.cmd`, else beside `bootleg.exe`, else `%LOCALAPPDATA%\bootleg`.
     if let Some(root) = parent_root
         && (root.join("options.ini").is_file() || root.join("series-x.cmd").is_file())
     {
@@ -1140,19 +1140,19 @@ fn resolve_bindings_path(
         return (dir.join("bindings.ini"), false);
     }
     if let Some(lad) = local_app_data {
-        return (lad.join("kovak").join("bindings.ini"), false);
+        return (lad.join("bootleg").join("bindings.ini"), false);
     }
     (PathBuf::from("bindings.ini"), false)
 }
 
 fn fallback_base() -> Option<PathBuf> {
-    std::env::var_os("KOVAK_DATA_DIR")
+    std::env::var_os("BOOTLEG_DATA_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
 }
 
 fn configured_path() -> (PathBuf, bool) {
-    let env_path = std::env::var_os("KOVAK_MNK_BINDINGS").map(PathBuf::from);
+    let env_path = std::env::var_os("BOOTLEG_MNK_BINDINGS").map(PathBuf::from);
     let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
     resolve_bindings_path(env_path, exe_dir.as_deref(), fallback_base().as_deref())
 }
@@ -1168,12 +1168,12 @@ fn store() -> Option<&'static LiveStore> {
     static STORE: OnceLock<Option<LiveStore>> = OnceLock::new();
     STORE
         .get_or_init(|| {
-            if std::env::var("KOVAK_MNK")
+            if std::env::var("BOOTLEG_MNK")
                 .ok()
                 .and_then(|v| flag(&v))
                 == Some(false)
             {
-                tracing::info!("mouse and keyboard: off (KOVAK_MNK=0)");
+                tracing::info!("mouse and keyboard: off (BOOTLEG_MNK=0)");
                 return None;
             }
             let (mut path, exists) = configured_path();
@@ -1190,7 +1190,7 @@ fn store() -> Option<&'static LiveStore> {
                 // without a pre-copied bindings.ini.
                 if let Err(e) = save_atomic(&path, DEFAULT_BINDINGS_INI) {
                     if let Some(base) = fallback_base() {
-                        let fallback = base.join("kovak").join("bindings.ini");
+                        let fallback = base.join("bootleg").join("bindings.ini");
                         if save_atomic(&fallback, DEFAULT_BINDINGS_INI).is_ok() {
                             path = fallback;
                             tracing::info!(file = %path.display(), "mouse and keyboard: created default bindings.ini");
@@ -1302,7 +1302,7 @@ impl BindingWatch {
 }
 
 #[cfg(test)]
-const BRACKET_TEST_CHILD: &str = "KOVAK_TEST_BRACKET_STEPS";
+const BRACKET_TEST_CHILD: &str = "BOOTLEG_TEST_BRACKET_STEPS";
 
 fn watch_bindings() {
     // Keep the isolated bracket test's external edit pending until the keypress.
@@ -1395,24 +1395,24 @@ pub(crate) fn set_prompt_mode(mode: PromptMode) -> Result<PathBuf, String> {
 }
 
 /// Maps `bindings.ini` bindings to `PadControl` (first choice first) for
-/// `kovak_game::prompts::use_bound_keys`. Right-stick directions are omitted
+/// `bootleg_game::prompts::use_bound_keys`. Right-stick directions are omitted
 /// so camera-look prompts keep the stick/mouse picture.
-pub fn bound_keys() -> Vec<(kovak_core::pad::PadControl, Vec<u8>)> {
+pub fn bound_keys() -> Vec<(bootleg_core::pad::PadControl, Vec<u8>)> {
     let Some(b) = load_bindings() else {
         return Vec::new();
     };
-    kovak_game::prompts::use_driving_keys(driving_keys_of(&b));
+    bootleg_game::prompts::use_driving_keys(driving_keys_of(&b));
     bound_keys_of(&b)
 }
 
-fn driving_caps(b: &Bindings, seat: Seat, layout: PadLayout) -> kovak_game::prompts::KeyCapLayout {
+fn driving_caps(b: &Bindings, seat: Seat, layout: PadLayout) -> bootleg_game::prompts::KeyCapLayout {
     // Boats free the handbrake binding. If it becomes the first usable fire
     // key, reuse its prebuilt cap at the actual fire destination.
     let boat_fire = seat == Seat::BoatDriver && b.handbrake != 0
         && driving_fire_keys(b, 0).next() == Some(b.handbrake);
     // The inverse considers these only after reserving all action destinations.
     let literal = if seat == Seat::Driver { b.land_literals.as_slice() } else { &[] };
-    kovak_game::prompts::KeyCapLayout::driving_with_literals(|source| match source {
+    bootleg_game::prompts::KeyCapLayout::driving_with_literals(|source| match source {
         6 if boat_fire => Some(layout.source(11)),
         11 if boat_fire => None,
         // Raw stick bindings are not routed through the dedicated Horn action.
@@ -1445,8 +1445,8 @@ fn literal_keys(b: &Bindings, bit: u32) -> impl Iterator<Item = u8> + '_ {
     })
 }
 
-fn driving_keys_of(b: &Bindings) -> Vec<(kovak_core::pad::PadControl, Vec<u8>)> {
-    use kovak_core::pad::PadControl as C;
+fn driving_keys_of(b: &Bindings) -> Vec<(bootleg_core::pad::PadControl, Vec<u8>)> {
+    use bootleg_core::pad::PadControl as C;
     let key = |vk| if vk == 0 { Vec::new() } else { vec![vk] };
     let mut horn = key(b.horn);
     if horn.is_empty() {
@@ -1464,7 +1464,7 @@ fn driving_keys_of(b: &Bindings) -> Vec<(kovak_core::pad::PadControl, Vec<u8>)> 
     vec![
         (C::LeftStick, horn),
         (C::A, key(b.handbrake)),
-        (kovak_game::prompts::LITERAL_A_SLOT, literal(A)),
+        (bootleg_game::prompts::LITERAL_A_SLOT, literal(A)),
         (C::X, literal(X)),
         (C::B, literal(B)),
         (C::LeftTrigger, b.axes[4].clone()),
@@ -1473,8 +1473,8 @@ fn driving_keys_of(b: &Bindings) -> Vec<(kovak_core::pad::PadControl, Vec<u8>)> 
     ]
 }
 
-fn bound_keys_of(b: &Bindings) -> Vec<(kovak_core::pad::PadControl, Vec<u8>)> {
-    use kovak_core::pad::PadControl as C;
+fn bound_keys_of(b: &Bindings) -> Vec<(bootleg_core::pad::PadControl, Vec<u8>)> {
+    use bootleg_core::pad::PadControl as C;
     let dedup = |iter: Vec<u8>| -> Vec<u8> {
         let mut out = Vec::new();
         for vk in iter {
@@ -2249,7 +2249,7 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
     }
     // A button pressed while the title is held for its pipelines does
     // nothing until let go, so one held as the hold ends presses nothing.
-    if kovak_gpu::pipeline::holding_input() {
+    if bootleg_gpu::pipeline::holding_input() {
         SWALLOWED.fetch_or(physical, Relaxed);
         forget_buttons();
     }
@@ -2365,7 +2365,7 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
         && (actual_seat == Seat::None || rs_mouse_held) && crate::vehicle::in_world();
     let foot_gameplay = gameplay && actual_seat == Seat::None;
     let mode = TriggerMode::select(
-        gameplay && !unlocked && context != StickContext::Radio && !kovak_gpu::pipeline::holding_input(),
+        gameplay && !unlocked && context != StickContext::Radio && !bootleg_gpu::pipeline::holding_input(),
         actual_seat,
         foot_gameplay && crate::native_actions::minigame_triggers_active(),
         rs_mouse_held,
@@ -2384,7 +2384,7 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
     // Select pre-rendered keyboard labels for these routes. Menus, the
     // quick-nav overlay, aircraft, F5 and physical pads retain their own icons.
     let layout = gameplay_controls.layout;
-    use kovak_game::prompts::KeyCapLayout;
+    use bootleg_game::prompts::KeyCapLayout;
     let caps = if on_foot && layout != PadLayout::default() {
         KeyCapLayout::foot(|source| layout.source(source))
     } else if in_world && driving && !radial_wheel && !quick_nav && !any_cinematic {
@@ -2594,7 +2594,7 @@ fn pad_cursor_hidden(was_hidden: bool, pad: bool, keyboard: bool, free: bool) ->
 /// Refresh a stationary cursor on its owning window thread when the device changes.
 pub(super) fn update_pad_cursor(pad: bool, keyboard: bool) {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    if !*ENABLED.get_or_init(|| std::env::var("KOVAK_HIDE_PAD_CURSOR").is_ok_and(|s| flag(&s) == Some(true))) {
+    if !*ENABLED.get_or_init(|| std::env::var("BOOTLEG_HIDE_PAD_CURSOR").is_ok_and(|s| flag(&s) == Some(true))) {
         return;
     }
     // A held stick must not take the pointer back immediately after mouse movement.
@@ -2632,7 +2632,7 @@ pub(super) fn update_pad_cursor(pad: bool, keyboard: bool) {
     }
 }
 
-/// The windows' message handler (`kovak_gpu::on_window_input`): mouse
+/// The windows' message handler (`bootleg_gpu::on_window_input`): mouse
 /// buttons and the wheel noted, the buttons forgotten with the focus, and
 /// the cursor hidden over the client area while the look holds it. Every
 /// message but a hidden cursor's goes on to the window as before.
@@ -2736,7 +2736,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
                 }
             }
         }
-        wm::WM_MOUSEWHEEL if !kovak_gpu::pipeline::holding_input() => {
+        wm::WM_MOUSEWHEEL if !bootleg_gpu::pipeline::holding_input() => {
             wheel_scroll(hwnd, i32::from((wparam >> 16) as u16 as i16));
         }
         wm::WM_KILLFOCUS => {
@@ -2815,22 +2815,22 @@ mod tests {
     // Run in a child so the process-wide store and watcher use a private file.
     #[test]
     fn watch_external_saves() {
-        if std::env::var_os("KOVAK_TEST_BINDINGS_CHILD").is_none() {
-            let path = std::env::temp_dir().join(format!("kovak-bindings-{}.ini", std::process::id()));
+        if std::env::var_os("BOOTLEG_TEST_BINDINGS_CHILD").is_none() {
+            let path = std::env::temp_dir().join(format!("bootleg-bindings-{}.ini", std::process::id()));
             save_atomic(&path, "MoveUp = W\n").unwrap();
             let status = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "modules::gameinput::mnk::tests::watch_external_saves"])
-                .env("KOVAK_TEST_BINDINGS_CHILD", &path)
-                .env("KOVAK_MNK", "1")
-                .env("KOVAK_MNK_BINDINGS", &path)
+                .env("BOOTLEG_TEST_BINDINGS_CHILD", &path)
+                .env("BOOTLEG_MNK", "1")
+                .env("BOOTLEG_MNK_BINDINGS", &path)
                 .status()
                 .unwrap();
             std::fs::remove_file(path).unwrap();
             assert!(status.success());
             return;
         }
-        let path = PathBuf::from(std::env::var_os("KOVAK_TEST_BINDINGS_CHILD").unwrap());
-        assert_eq!(path, PathBuf::from(std::env::var_os("KOVAK_MNK_BINDINGS").unwrap()));
+        let path = PathBuf::from(std::env::var_os("BOOTLEG_TEST_BINDINGS_CHILD").unwrap());
+        assert_eq!(path, PathBuf::from(std::env::var_os("BOOTLEG_MNK_BINDINGS").unwrap()));
         assert_eq!(path.parent(), Some(std::env::temp_dir().as_path()));
         let forward = || load_bindings().unwrap().axes[5].clone();
         assert_eq!(forward(), vec![b'W']);
@@ -2876,7 +2876,7 @@ mod tests {
         // The live store and sensitivity are process-wide. Use a fresh store
         // and a private bindings.ini for the actual hotkey/save/reload path.
         if std::env::var_os(BRACKET_TEST_CHILD).is_some() {
-            let ini = PathBuf::from(std::env::var_os("KOVAK_MNK_BINDINGS").unwrap());
+            let ini = PathBuf::from(std::env::var_os("BOOTLEG_MNK_BINDINGS").unwrap());
             assert!(ini.starts_with(std::env::temp_dir()));
             assert_eq!(bindings_path(), Some(ini.clone()));
             let check = |expected: f32| {
@@ -2923,12 +2923,12 @@ mod tests {
             return;
         }
 
-        let dir = std::env::temp_dir().join(format!("kovak-brackets-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("bootleg-brackets-{}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
-            .env("KOVAK_MNK", "1")
-            .env("KOVAK_MNK_BINDINGS", dir.join("bindings.ini"))
+            .env("BOOTLEG_MNK", "1")
+            .env("BOOTLEG_MNK_BINDINGS", dir.join("bindings.ini"))
             .env(BRACKET_TEST_CHILD, "1")
             .output()
             .unwrap();
@@ -3457,7 +3457,7 @@ mod tests {
     fn keyboard_labels_and_input_agree_for_swapped_triggers_and_bumpers() {
         let layout = PadLayout::with_routes(&[(12, 11), (11, 12), (9, 8)]);
         let controls = GameplayControls { layout, ..Default::default() };
-        let caps = kovak_game::prompts::KeyCapLayout::foot(|source| layout.source(source));
+        let caps = bootleg_game::prompts::KeyCapLayout::foot(|source| layout.source(source));
         assert_eq!(controls.route(0, 0.0, 1.0), (RIGHT_SHOULDER, 0.0, 0.0));
         assert_eq!(caps.foot_label(11), Some(12));
         assert_eq!(controls.route(RIGHT_SHOULDER, 0.0, 0.0), (0, 0.0, 1.0));
@@ -3493,7 +3493,7 @@ mod tests {
 
     #[test]
     fn driving_partner_prompts_send_distinct_dpad_right_chords() {
-        use kovak_core::pad::PadControl as C;
+        use bootleg_core::pad::PadControl as C;
         let b = parse(DEFAULT_BINDINGS_INI).unwrap();
         let caps = driving_caps(&b, Seat::Driver, PadLayout::default());
         let normal = bound_keys_of(&b);
@@ -3518,7 +3518,7 @@ mod tests {
 
     #[test]
     fn motorcycle_x_prompt_holds_through_throttle_and_releases_independently() {
-        use kovak_core::pad::PadControl as C;
+        use bootleg_core::pad::PadControl as C;
         // Motorcycles use the land driver seat. The hold ring doesn't
         // change the button, and W must keep driving throughout the hold.
         for (text, expected) in [
@@ -3573,8 +3573,8 @@ mod tests {
 
     #[test]
     fn moving_the_handbrake_frees_a_for_its_literal_key() {
-        use kovak_core::pad::{PadControl as C, VK_RETURN};
-        use kovak_game::prompts::LITERAL_A_SLOT;
+        use bootleg_core::pad::{PadControl as C, VK_RETURN};
+        use bootleg_game::prompts::LITERAL_A_SLOT;
         let b = parse(DEFAULT_BINDINGS_INI).unwrap();
         let layout = PadLayout::with_routes(&[(6, 7)]);
         let drive = |b: &Bindings, seat, ui, vk| {
@@ -3590,7 +3590,7 @@ mod tests {
         let caps = driving_caps(&b, Seat::Driver, layout);
         assert_eq!(caps.driving_label(7), Some(6));
         assert_eq!(caps.driving_label(6), Some(6));
-        assert_eq!(caps, kovak_game::prompts::KeyCapLayout::driving_with_literals(
+        assert_eq!(caps, bootleg_game::prompts::KeyCapLayout::driving_with_literals(
             |from| Some(layout.source(from)), &[6],
         ));
         assert_eq!(drive(&b, Seat::Driver, UiMode::None, 0x20).buttons, X);
@@ -3626,7 +3626,7 @@ mod tests {
 
     #[test]
     fn land_handbrake_fallbacks_respect_custom_bindings_and_explicit_routes() {
-        use kovak_core::pad::PadControl as C;
+        use bootleg_core::pad::PadControl as C;
         let b = parse("Handbrake = J\nHorn = H\nX = J, Shift, H, WheelUp, K, L\nB = J, R\n").unwrap();
         let keys = driving_keys_of(&b);
         assert!(keys.contains(&(C::X, vec![b'K', b'L'])));
@@ -3653,7 +3653,7 @@ mod tests {
 
     #[test]
     fn driving_caps_are_sourced_from_the_players_bindings() {
-        use kovak_core::pad::PadControl as C;
+        use bootleg_core::pad::PadControl as C;
         let b = parse("Horn = none\nLS = Ctrl, Num2\nHandbrake = Z\nMoveUp = I\nMoveDown = K\nRT = P, Mouse5\n").unwrap();
         let caps = driving_keys_of(&b);
         let keys = |control| caps.iter().find(|(c, _)| *c == control).unwrap().1.clone();
@@ -3678,7 +3678,7 @@ mod tests {
 
     #[test]
     fn boat_fire_can_use_the_land_handbrake_key_and_its_cap() {
-        use kovak_core::pad::PadControl as C;
+        use bootleg_core::pad::PadControl as C;
         let b = parse("RT = P\nRB = Space\nHandbrake = Space\n").unwrap();
         let drive = |seat, layout| {
             let pad = eval_pad(
@@ -4175,7 +4175,7 @@ mod tests {
         assert!(!cleared.buttons.iter().any(|&(_, bit)| bit == X));
         assert!(cleared.axes[1].is_empty());
 
-        use kovak_core::pad::PadControl as C;
+        use bootleg_core::pad::PadControl as C;
         let bound = bound_keys_of(&parsed);
         let keys_of = |c: C| bound.iter().find(|(k, _)| *k == c).map(|(_, v)| v.clone()).unwrap_or_default();
         assert_eq!(keys_of(C::A), vec![16, 13], "A prompts show Shift first, then Enter");
@@ -4223,7 +4223,7 @@ mod tests {
         assert!(!disabled.enabled);
 
         // Fallback path resolution checks package root, exe dir, and auto-create target.
-        let tmp = std::env::temp_dir().join(format!("kovak-mnk-resolve-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("bootleg-mnk-resolve-{}", std::process::id()));
         let bin = tmp.join("bin");
         let lad = tmp.join("lad");
         let _ = std::fs::remove_dir_all(&tmp);
@@ -4234,7 +4234,7 @@ mod tests {
             resolve_bindings_path(None, Some(&bin), Some(&lad)),
             (tmp.join("bindings.ini"), false)
         );
-        // Dropping bindings.ini beside bin\kovak.exe (old v2026.12.05 habit) is found automatically.
+        // Dropping bindings.ini beside bin\bootleg.exe (old v2026.12.05 habit) is found automatically.
         std::fs::write(bin.join("bindings.ini"), "A = Shift\n").unwrap();
         assert_eq!(
             resolve_bindings_path(None, Some(&bin), Some(&lad)),
@@ -4385,7 +4385,7 @@ mod tests {
     fn click_sprint_keys(b: &Bindings) -> Vec<u8> {
         bound_keys_of(b)
             .into_iter()
-            .find(|(k, _)| *k == kovak_core::pad::PadControl::A)
+            .find(|(k, _)| *k == bootleg_core::pad::PadControl::A)
             .map(|(_, v)| v)
             .unwrap_or_default()
     }

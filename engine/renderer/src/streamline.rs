@@ -16,15 +16,15 @@
 //! the driver's own ([`crate::reflex`]) and DLSS frame generation is not
 //! offered.
 //!
-//! The files are looked for in `KOVAK_STREAMLINE_DIR`, else in the folder
+//! The files are looked for in `BOOTLEG_STREAMLINE_DIR`, else in the folder
 //! `streamline` beside the program: `sl.interposer.dll` (its signature is
 //! checked before it is loaded; it checks its plugins' itself), `sl.common`,
 //! `sl.dlss_g`, `sl.reflex`, `sl.pcl` and the model `nvngx_dlssg.dll`.
 //! Streamline sets NVIDIA's NGX up in the process with its plugin folders as
 //! NGX's model folders, and the layer's own NGX set-up for DLSS upscaling
 //! ([`crate::dlss`]) then finds its model only there: with Streamline up and
-//! `nvngx_dlss.dll` in `KOVAK_DLSS_PATH` alone, NGX answers "feature not
-//! found" (0xBAD00004). So `KOVAK_DLSS_PATH` is Streamline's second plugin
+//! `nvngx_dlss.dll` in `BOOTLEG_DLSS_PATH` alone, NGX answers "feature not
+//! found" (0xBAD00004). So `BOOTLEG_DLSS_PATH` is Streamline's second plugin
 //! folder, after its own.
 //!
 //! Per frame of the title, at its present (`crate::dlssfg`): its camera as
@@ -339,12 +339,12 @@ pub fn active() -> bool {
 }
 
 /// Swap-chain buffer count when Streamline owns the swap chain.
-/// Defaults to 2 (proven to engage RTX 50 flip metering); `KOVAK_SL_BUFFERS`
+/// Defaults to 2 (proven to engage RTX 50 flip metering); `BOOTLEG_SL_BUFFERS`
 /// overrides within `2..=8` for diagnostics.
 pub(crate) fn buffers() -> u32 {
     static BUFFERS: OnceLock<u32> = OnceLock::new();
     *BUFFERS.get_or_init(|| {
-        std::env::var("KOVAK_SL_BUFFERS")
+        std::env::var("BOOTLEG_SL_BUFFERS")
             .ok()
             .and_then(|s| s.trim().parse::<u32>().ok())
             .map(|n| n.clamp(2, 8))
@@ -388,17 +388,17 @@ pub(crate) fn init(device: &ID3D12Device) {
 pub(crate) fn load_mfg_unlocker() {
     static LOAD: std::sync::Once = std::sync::Once::new();
     LOAD.call_once(|| {
-        let Some(path) = std::env::var_os("KOVAK_MFG_UNLOCKER").filter(|p| !p.is_empty()) else { return };
+        let Some(path) = std::env::var_os("BOOTLEG_MFG_UNLOCKER").filter(|p| !p.is_empty()) else { return };
         if dlss_int8_wanted() && dlss_int8_fg() {
             tracing::info!(
-                "MFG Unlocker: not loaded; DLSS INT8 provides frame generation (the two crash together; KOVAK_DLSS_INT8_FG)"
+                "MFG Unlocker: not loaded; DLSS INT8 provides frame generation (the two crash together; BOOTLEG_DLSS_INT8_FG)"
             );
             return;
         }
         let path = match std::path::absolute(&path) {
             Ok(path) => path,
             Err(error) => {
-                tracing::warn!(?path, %error, "MFG Unlocker: could not resolve KOVAK_MFG_UNLOCKER");
+                tracing::warn!(?path, %error, "MFG Unlocker: could not resolve BOOTLEG_MFG_UNLOCKER");
                 return;
             }
         };
@@ -422,10 +422,10 @@ static MFG_UNLOCKER_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::A
 /// inside DLSS-G, while Streamline still reports the card's own most (one on
 /// RTX 20/30/40), so [`crate::dlssfg`] does not hold to that most. A count
 /// Streamline refuses is still stepped down ([`stepped_down_max`]).
-/// `KOVAK_MFG_STREAMLINE_MOST=1` holds to Streamline's most anyway (#198).
+/// `BOOTLEG_MFG_STREAMLINE_MOST=1` holds to Streamline's most anyway (#198).
 pub(crate) fn mfg_unlocker_loaded() -> bool {
     MFG_UNLOCKER_LOADED.load(Relaxed)
-        && !matches!(std::env::var("KOVAK_MFG_STREAMLINE_MOST").as_deref().map(str::trim), Ok("1"))
+        && !matches!(std::env::var("BOOTLEG_MFG_STREAMLINE_MOST").as_deref().map(str::trim), Ok("1"))
 }
 
 fn dlss_int8_modes(value: &str) -> Result<Option<(&'static str, &'static str)>, ()> {
@@ -448,24 +448,24 @@ fn dlss_int8_modes(value: &str) -> Result<Option<(&'static str, &'static str)>, 
 /// unloads its plugins and a stale sl.common callback left in
 /// nvngx_dlss.dll crashes the first DLSS call. So when both are asked for,
 /// the package does frame generation and the Unlocker is not loaded.
-/// `KOVAK_DLSS_INT8_FG=1`/`0` overrides that choice.
+/// `BOOTLEG_DLSS_INT8_FG=1`/`0` overrides that choice.
 fn dlss_int8_fg() -> bool {
-    match std::env::var("KOVAK_DLSS_INT8_FG").as_deref().map(str::trim) {
+    match std::env::var("BOOTLEG_DLSS_INT8_FG").as_deref().map(str::trim) {
         Ok("1") => true,
         Ok("0") => false,
-        _ => std::env::var_os("KOVAK_MFG_UNLOCKER").is_some_and(|p| !p.is_empty()),
+        _ => std::env::var_os("BOOTLEG_MFG_UNLOCKER").is_some_and(|p| !p.is_empty()),
     }
 }
 
-/// Whether `KOVAK_DLSS_INT8` asks for a mode (the proxy will be loaded).
+/// Whether `BOOTLEG_DLSS_INT8` asks for a mode (the proxy will be loaded).
 fn dlss_int8_wanted() -> bool {
-    std::env::var("KOVAK_DLSS_INT8").ok().is_some_and(|v| matches!(dlss_int8_modes(&v), Ok(Some(_))))
+    std::env::var("BOOTLEG_DLSS_INT8").ok().is_some_and(|v| matches!(dlss_int8_modes(&v), Ok(Some(_))))
 }
 
 fn dlss_int8_ini(sr_mode: &str, rr_mode: &str, fg: bool) -> String {
     let enabled = u8::from(fg);
     format!(
-        "; Generated by VODKA from KOVAK_DLSS_INT8\n\
+        "; Generated by VODKA from BOOTLEG_DLSS_INT8\n\
          [General]\nEnabled={enabled}\n\n\
          [SuperResolution]\nMode={sr_mode}\n\n\
          [RayReconstruction]\nMode={rr_mode}\n\n\
@@ -477,16 +477,16 @@ fn dlss_int8_ini(sr_mode: &str, rr_mode: &str, fg: bool) -> String {
 pub(crate) fn load_dlss_int8() {
     static LOAD: std::sync::Once = std::sync::Once::new();
     LOAD.call_once(|| {
-        let Some(value) = std::env::var_os("KOVAK_DLSS_INT8") else { return };
+        let Some(value) = std::env::var_os("BOOTLEG_DLSS_INT8") else { return };
         let (sr_mode, rr_mode) = match value.to_str().ok_or(()).and_then(dlss_int8_modes) {
             Ok(Some(modes)) => modes,
             Ok(None) => return,
             Err(()) => {
-                tracing::warn!(?value, "DLSS INT8: unrecognized KOVAK_DLSS_INT8 mode");
+                tracing::warn!(?value, "DLSS INT8: unrecognized BOOTLEG_DLSS_INT8 mode");
                 return;
             }
         };
-        let dir = match std::env::var_os("KOVAK_DLSS_INT8_DIR").filter(|dir| !dir.is_empty()) {
+        let dir = match std::env::var_os("BOOTLEG_DLSS_INT8_DIR").filter(|dir| !dir.is_empty()) {
             Some(dir) => std::path::absolute(dir),
             None => std::env::current_exe().map(|exe| exe.with_file_name("dlss-int8")),
         };
@@ -502,7 +502,7 @@ pub(crate) fn load_dlss_int8() {
         if let Some(missing) = [&dll, &backend].into_iter().find(|path| !path.is_file()) {
             tracing::warn!(
                 missing = %missing.display(), directory = %dir.display(),
-                "DLSS INT8: install the DLSS INT8 runtime package in this directory or point KOVAK_DLSS_INT8_DIR to it"
+                "DLSS INT8: install the DLSS INT8 runtime package in this directory or point BOOTLEG_DLSS_INT8_DIR to it"
             );
             return;
         }
@@ -525,7 +525,7 @@ pub(crate) fn load_dlss_int8() {
 
 /// The folder of Streamline's files.
 fn folder() -> Option<std::path::PathBuf> {
-    if let Some(dir) = std::env::var_os("KOVAK_STREAMLINE_DIR").filter(|d| !d.is_empty()) {
+    if let Some(dir) = std::env::var_os("BOOTLEG_STREAMLINE_DIR").filter(|d| !d.is_empty()) {
         return Some(dir.into());
     }
     Some(std::env::current_exe().ok()?.parent()?.join("streamline"))
@@ -651,7 +651,7 @@ fn load(device: &ID3D12Device) -> Result<Api, String> {
     };
     // Kept for the run: Streamline may read the preferences' strings later.
     // Its own folder first, then DLSS's (the module's comment).
-    let dlss = std::env::var_os("KOVAK_DLSS_PATH").filter(|p| !p.is_empty());
+    let dlss = std::env::var_os("BOOTLEG_DLSS_PATH").filter(|p| !p.is_empty());
     let paths: &'static [*const u16] = Box::leak(
         std::iter::once(dir.as_os_str())
             .chain(dlss.as_deref())
@@ -1328,7 +1328,7 @@ mod tests {
         assert_eq!(
             dlss_int8_ini(sr_mode, rr_mode, false),
             concat!(
-                "; Generated by VODKA from KOVAK_DLSS_INT8\n",
+                "; Generated by VODKA from BOOTLEG_DLSS_INT8\n",
                 "[General]\nEnabled=0\n\n",
                 "[SuperResolution]\nMode=L-PERF\n\n",
                 "[RayReconstruction]\nMode=Performance\n\n",

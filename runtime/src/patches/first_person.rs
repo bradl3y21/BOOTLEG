@@ -6,7 +6,7 @@
 //! The director selection and stack call site below come from the local build.
 //! See also upstream project#490 for the horizontal 16:9 convention.
 
-use kovak_loader::callhook::{self, Regs};
+use bootleg_loader::callhook::{self, Regs};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -29,7 +29,7 @@ static BASE: AtomicUsize = AtomicUsize::new(0);
 
 fn trace_lens() -> bool {
     static TRACE: OnceLock<bool> = OnceLock::new();
-    *TRACE.get_or_init(|| std::env::var("KOVAK_TRACE_FOV").as_deref() == Ok("1"))
+    *TRACE.get_or_init(|| std::env::var("BOOTLEG_TRACE_FOV").as_deref() == Ok("1"))
 }
 
 /// The reference is approximate. Apply a constant magnification change to
@@ -154,10 +154,10 @@ fn apply(lens: &mut f32, native: f32, horizontal: f32) {
 }
 
 unsafe extern "C" fn before_publish(regs: *mut Regs) {
-    let Some(horizontal) = kovak_hle::settings::first_person_fov() else {
+    let Some(horizontal) = bootleg_hle::settings::first_person_fov() else {
         return;
     };
-    if !kovak_hle::firstperson::on() {
+    if !bootleg_hle::firstperson::on() {
         return;
     }
     let base = BASE.load(Ordering::Acquire);

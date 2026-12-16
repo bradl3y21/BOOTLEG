@@ -80,7 +80,7 @@ impl CameraTuning {
     }
 }
 
-/// Tunables (initialized once from `KOVAK_FRAME_WARP_*`, live-updatable).
+/// Tunables (initialized once from `BOOTLEG_FRAME_WARP_*`, live-updatable).
 static WITH_FG: AtomicBool = AtomicBool::new(false);
 /// Default 1.9 deg keeps `nvngx_latewarp.dll` on its clean single-pass gather kernel (<2.0 deg).
 static MAX_DEG_BITS: AtomicU32 = AtomicU32::new(1.9f32.to_bits());
@@ -115,32 +115,32 @@ static TRUSTED_NOW: AtomicBool = AtomicBool::new(false);
 static WARPED_FRAMES: AtomicU64 = AtomicU64::new(0);
 static SKIPPED_FRAMES: AtomicU64 = AtomicU64::new(0);
 
-/// Initializes optional tuning overrides from `KOVAK_FRAME_WARP*` environment variables once.
+/// Initializes optional tuning overrides from `BOOTLEG_FRAME_WARP*` environment variables once.
 pub fn init_from_env() {
     camera_tuning();
 }
 
 fn camera_tuning() -> &'static CameraTuning {
     ENV_INIT.get_or_init(|| {
-        TRACE.store(std::env::var("KOVAK_FRAME_WARP_TRACE").as_deref() == Ok("1"), Ordering::Relaxed);
-        if let Ok(v) = std::env::var("KOVAK_FRAME_WARP_WITH_FG") {
+        TRACE.store(std::env::var("BOOTLEG_FRAME_WARP_TRACE").as_deref() == Ok("1"), Ordering::Relaxed);
+        if let Ok(v) = std::env::var("BOOTLEG_FRAME_WARP_WITH_FG") {
             let on = matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes");
             WITH_FG.store(on, Ordering::Relaxed);
         }
-        if let Ok(v) = std::env::var("KOVAK_FRAME_WARP_MAX_DEG")
+        if let Ok(v) = std::env::var("BOOTLEG_FRAME_WARP_MAX_DEG")
             && let Ok(deg) = v.trim().parse::<f32>()
             && deg.is_finite()
         {
             MAX_DEG_BITS.store(deg.clamp(0.5, 15.0).to_bits(), Ordering::Relaxed);
         }
-        if let Ok(v) = std::env::var("KOVAK_FRAME_WARP_INPUT_DELAY_MS")
+        if let Ok(v) = std::env::var("BOOTLEG_FRAME_WARP_INPUT_DELAY_MS")
             && let Ok(ms) = v.trim().parse::<f32>()
             && ms.is_finite()
         {
             INPUT_DELAY_MS_BITS.store(ms.clamp(0.0, 50.0).to_bits(), Ordering::Relaxed);
         }
-        let orbit = std::env::var("KOVAK_FRAME_WARP_ORBIT").ok();
-        let pitch = std::env::var("KOVAK_FRAME_WARP_PITCH").ok();
+        let orbit = std::env::var("BOOTLEG_FRAME_WARP_ORBIT").ok();
+        let pitch = std::env::var("BOOTLEG_FRAME_WARP_PITCH").ok();
         let tuning = CameraTuning::parse(orbit.as_deref(), pitch.as_deref());
         if orbit.is_some() || pitch.is_some() {
             tracing::info!(orbit = tuning.orbit, stick_pitch = tuning.stick_pitch, "frame warp: camera tuning");
@@ -216,7 +216,7 @@ pub(crate) fn generation_path(refused: bool) -> Option<WarpPath> {
     if !with_fg_active() {
         return None;
     }
-    let field = *FIELD.get_or_init(|| std::env::var("KOVAK_FRAME_WARP_FG_FIELD").is_ok_and(|v| v.trim() == "1"));
+    let field = *FIELD.get_or_init(|| std::env::var("BOOTLEG_FRAME_WARP_FG_FIELD").is_ok_and(|v| v.trim() == "1"));
     WarpPath::for_generation(field, refused)
 }
 
@@ -227,7 +227,7 @@ fn margin_pixels(value: Option<&str>) -> u32 {
 
 fn edge_pad() -> u32 {
     static PAD: OnceLock<u32> = OnceLock::new();
-    *PAD.get_or_init(|| margin_pixels(std::env::var("KOVAK_FRAME_WARP_EDGE_PAD").ok().as_deref()))
+    *PAD.get_or_init(|| margin_pixels(std::env::var("BOOTLEG_FRAME_WARP_EDGE_PAD").ok().as_deref()))
 }
 
 /// Snapshot of live Reflex 2 Frame Warp metrics for the expanded F9 overlay.
@@ -993,7 +993,7 @@ pub fn latewarp_dll_path() -> Option<PathBuf> {
     FOUND
         .get_or_init(|| {
             let mut candidates: Vec<PathBuf> = Vec::new();
-            for var in ["KOVAK_LATEWARP_PATH", "KOVAK_DLSS_PATH", "KOVAK_STREAMLINE_DIR"] {
+            for var in ["BOOTLEG_LATEWARP_PATH", "BOOTLEG_DLSS_PATH", "BOOTLEG_STREAMLINE_DIR"] {
                 if let Ok(val) = std::env::var(var) {
                     let trimmed = val.trim();
                     if !trimmed.is_empty() {

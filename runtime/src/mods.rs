@@ -1,13 +1,13 @@
 //! Native mods: every `.dll` and `.asi` in the `mods` folder beside
-//! `kovak.exe` (and in `KOVAK_MODS_DIR`, when set) is loaded before the title
+//! `bootleg.exe` (and in `BOOTLEG_MODS_DIR`, when set) is loaded before the title
 //! starts. Ported from upstream project's `runtime/src/mods.rs` (the `mods\`
 //! loader; its MFG Unlocker, `winmm.dll` and host-name parts are not part of
-//! this port). `KOVAK_NO_MODS=1` turns it off.
+//! this port). `BOOTLEG_NO_MODS=1` turns it off.
 //!
-//! `KOVAK_ULTRAWIDE=1` (the launcher's Ultrawide toggle) starts the built-in
+//! `BOOTLEG_ULTRAWIDE=1` (the launcher's Ultrawide toggle) starts the built-in
 //! VI-Ultrawide by outcome (github.com/outcome/VI-Ultrawide, crate
-//! `kovak-ultrawide`), its options in `ultrawide\uw-options.ini`. Choosing 3440x1440
-//! or a 16:10 preset through `KOVAK_RESOLUTION` starts only the resolution,
+//! `bootleg-ultrawide`), its options in `ultrawide\uw-options.ini`. Choosing 3440x1440
+//! or a 16:10 preset through `BOOTLEG_RESOLUTION` starts only the resolution,
 //! aspect and UI patches at the requested size.
 //!
 //! The `.asi` files beside a plugin host ([`ASI_HOSTS`], ViceHook) are left
@@ -118,11 +118,11 @@ fn load_folders(folders: Vec<Vec<PathBuf>>, mut load: impl FnMut(&Path) -> Resul
     }
 }
 
-/// The folders mods are read from, in order: `KOVAK_MODS_DIR` when set, then
+/// The folders mods are read from, in order: `BOOTLEG_MODS_DIR` when set, then
 /// `mods` beside the executable.
 fn mod_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Some(dir) = std::env::var_os("KOVAK_MODS_DIR").filter(|v| !v.is_empty()) {
+    if let Some(dir) = std::env::var_os("BOOTLEG_MODS_DIR").filter(|v| !v.is_empty()) {
         dirs.push(PathBuf::from(dir));
     }
     if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("mods"))) {
@@ -148,8 +148,8 @@ pub fn ultrawide_target() -> Option<UltrawideTarget> {
     ULTRAWIDE_TARGET.get().copied()
 }
 
-/// Starts the built-in VI-Ultrawide ([`kovak_ultrawide`]) when
-/// `KOVAK_ULTRAWIDE=1`, its options in `ultrawide\uw-options.ini` beside the
+/// Starts the built-in VI-Ultrawide ([`bootleg_ultrawide`]) when
+/// `BOOTLEG_ULTRAWIDE=1`, its options in `ultrawide\uw-options.ini` beside the
 /// executable; or, for a Resolution the title does not list
 /// ([`unlisted_resolution`], 3440x1440 or 16:10), only its resolution, aspect and UI
 /// patches at that size, whatever the toggle says: the ini is not used
@@ -157,7 +157,7 @@ pub fn ultrawide_target() -> Option<UltrawideTarget> {
 /// (`hooks` capacities and `backbuffer_budget`, sized from that output).
 /// `game_dir` is the title's folder (its version check).
 pub fn start_ultrawide(game_dir: Option<&Path>) {
-    let toggled = std::env::var("KOVAK_ULTRAWIDE").is_ok_and(|v| v.trim() == "1");
+    let toggled = std::env::var("BOOTLEG_ULTRAWIDE").is_ok_and(|v| v.trim() == "1");
     let custom = unlisted_resolution();
     if !toggled && custom.is_none() {
         return;
@@ -165,7 +165,7 @@ pub fn start_ultrawide(game_dir: Option<&Path>) {
     let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("ultrawide"))) else {
         return;
     };
-    let started = kovak_ultrawide::start_at(dir, game_dir.map(Path::to_path_buf), custom);
+    let started = bootleg_ultrawide::start_at(dir, game_dir.map(Path::to_path_buf), custom);
     if started.patching
         && let Some(output) = started.res
     {
@@ -174,7 +174,7 @@ pub fn start_ultrawide(game_dir: Option<&Path>) {
             ui: started.ui.unwrap_or(output),
             hosted: started.hosted,
         });
-        kovak_hle::settings::any_size_patches(kovak_ultrawide::settle);
+        bootleg_hle::settings::any_size_patches(bootleg_ultrawide::settle);
     }
     let res = started.res.map_or("the title's own".to_string(), |(w, h)| format!("{w}x{h}"));
     tracing::info!(res = %res, patching = started.patching, toggled, hosted = started.hosted, "ultrawide on");
@@ -189,21 +189,21 @@ pub fn start_ultrawide(game_dir: Option<&Path>) {
     }
 }
 
-/// The Resolution option's size (`KOVAK_RESOLUTION`) when the title's own
+/// The Resolution option's size (`BOOTLEG_RESOLUTION`) when the title's own
 /// mode list lacks it (3440x1440 or a 16:10 preset). These sizes need
-/// [`kovak_ultrawide`]'s any-resolution patches, which this then starts
+/// [`bootleg_ultrawide`]'s any-resolution patches, which this then starts
 /// with that size whatever the Ultrawide toggle says.
 fn unlisted_resolution() -> Option<(u32, u32)> {
-    let text = std::env::var("KOVAK_RESOLUTION").ok()?;
-    let (w, h) = kovak_game::settings::output_choice(&text)?;
-    (!kovak_game::settings::title_lists(w, h)).then_some((w, h))
+    let text = std::env::var("BOOTLEG_RESOLUTION").ok()?;
+    let (w, h) = bootleg_game::settings::output_choice(&text)?;
+    (!bootleg_game::settings::title_lists(w, h)).then_some((w, h))
 }
 
 /// Loads the `.dll` and `.asi` mods ([`mod_dirs`], [`load_folders`]), unless
-/// `KOVAK_NO_MODS=1`.
+/// `BOOTLEG_NO_MODS=1`.
 pub fn load_mods() {
-    if std::env::var("KOVAK_NO_MODS").is_ok_and(|v| v.trim() == "1") {
-        tracing::info!("mods: off (KOVAK_NO_MODS=1)");
+    if std::env::var("BOOTLEG_NO_MODS").is_ok_and(|v| v.trim() == "1") {
+        tracing::info!("mods: off (BOOTLEG_NO_MODS=1)");
         return;
     }
     let folders: Vec<Vec<PathBuf>> = mod_dirs()

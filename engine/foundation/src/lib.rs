@@ -1,4 +1,4 @@
-//! Shared plumbing for every kovak crate and tool.
+//! Shared plumbing for every bootleg crate and tool.
 //!
 //! * [`config`]: where the user's files live (never inside the repository).
 //! * [`policy`]: the runtime half of rule #1, refusing to write
@@ -21,7 +21,7 @@ struct Scratch(std::path::PathBuf);
 #[cfg(test)]
 impl Scratch {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("kovak-core-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("bootleg-core-{name}-{}", std::process::id()));
         std::fs::create_dir(&path).unwrap();
         Self(path)
     }

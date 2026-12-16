@@ -12,7 +12,7 @@
 //! then nothing the title has to follow: its device never changes.
 //!
 //! A poll thread turns host state into readings (a new one per change).
-//! `KOVAK_INPUT_SCRIPT` plays a script of presses on host slot 0 (`script`).
+//! `BOOTLEG_INPUT_SCRIPT` plays a script of presses on host slot 0 (`script`).
 #![allow(non_snake_case)]
 // Title code calls these through the objects, passing pointers the real API
 // would trust.
@@ -135,7 +135,7 @@ impl PadState {
 }
 
 /// The kind of device the player used last, for live auto-switching prompts
-/// (`KOVAK_PROMPTS=auto`).
+/// (`BOOTLEG_PROMPTS=auto`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LastInput {
     /// A key, a mouse button/wheel, or deliberate mouse movement.
@@ -377,14 +377,14 @@ fn with_keys(pad: PadState, keys: &PadState) -> PadState {
     }
 }
 
-/// The performance panel's key, F9 (`kovak_gpu::overlay::perf`): each
+/// The performance panel's key, F9 (`bootleg_gpu::overlay::perf`): each
 /// press shows or hides the panel. The title is not given the key.
 fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     const F9: u8 = 0x78;
     static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let held = keys.iter().any(|k| k.virtual_key == F9);
     if HELD.swap(held, Ordering::Relaxed) != held && held {
-        kovak_gpu::overlay::perf::toggle();
+        bootleg_gpu::overlay::perf::toggle();
     }
     keys.retain(|k| k.virtual_key != F9);
     keys
@@ -398,7 +398,7 @@ fn alert_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     static TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let held = keys.iter().any(|k| k.virtual_key == ALERT_KEY);
     if HELD.swap(held, Ordering::Relaxed) != held && held {
-        TAKEN.store(kovak_gpu::overlay::advisor::hotkey(), Ordering::Relaxed);
+        TAKEN.store(bootleg_gpu::overlay::advisor::hotkey(), Ordering::Relaxed);
     }
     if held && TAKEN.load(Ordering::Relaxed) {
         keys.retain(|k| k.virtual_key != ALERT_KEY);
@@ -407,14 +407,14 @@ fn alert_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
 }
 
 /// Diagnostics: F6 captures the next frame with its targets
-/// (`kovak_gpu::capture::key`); F8, while the pass recorder is on
-/// (`kovak_gpu::passrec`), starts or stops its continuous recording. The
+/// (`bootleg_gpu::capture::key`); F8, while the pass recorder is on
+/// (`bootleg_gpu::passrec`), starts or stops its continuous recording. The
 /// title is not given a key taken here.
 #[cfg(feature = "diagnostics")]
 fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     const KEYS: [u8; 2] = [0x75, 0x77];
     static HELD: [std::sync::atomic::AtomicBool; 2] = [const { std::sync::atomic::AtomicBool::new(false) }; 2];
-    let taken = [true, kovak_gpu::passrec::on()];
+    let taken = [true, bootleg_gpu::passrec::on()];
     for (i, key) in KEYS.into_iter().enumerate() {
         if !taken[i] {
             continue;
@@ -422,9 +422,9 @@ fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
         let held = keys.iter().any(|k| k.virtual_key == key);
         if HELD[i].swap(held, Ordering::Relaxed) != held && held {
             if i == 0 {
-                kovak_gpu::capture::key();
+                bootleg_gpu::capture::key();
             } else {
-                kovak_gpu::passrec::key();
+                bootleg_gpu::passrec::key();
             }
         }
     }
@@ -478,16 +478,16 @@ fn menu_input(pad: PadState, mut keys: Vec<KeyState>) -> (PadState, Vec<KeyState
     keys.retain(|key| key.virtual_key != 0x76);
     mnk::MENU_OPEN.store(taken, Ordering::Relaxed);
     mnk::update_pad_cursor(pad.pressed(), !raw_vks.is_empty());
-    let holding = kovak_gpu::pipeline::holding_input();
-    kovak_gpu::framewarp::set_menu_locked(taken || holding);
+    let holding = bootleg_gpu::pipeline::holding_input();
+    bootleg_gpu::framewarp::set_menu_locked(taken || holding);
     if taken {
         (PadState::default(), Vec::new())
     } else {
         if !holding {
-            if kovak_gpu::framewarp::active() {
-                kovak_gpu::framewarp::set_vehicle(!matches!(crate::vehicle::seat(), crate::vehicle::Seat::None));
+            if bootleg_gpu::framewarp::active() {
+                bootleg_gpu::framewarp::set_vehicle(!matches!(crate::vehicle::seat(), crate::vehicle::Seat::None));
             }
-            kovak_gpu::framewarp::record_stick(pad.right_x, pad.right_y);
+            bootleg_gpu::framewarp::record_stick(pad.right_x, pad.right_y);
         }
         (pad, keys)
     }
@@ -1327,7 +1327,7 @@ fn kind(index: usize) -> u32 {
 impl Device {
     fn new(index: usize) -> Device {
         let mut id = [0; 32];
-        let prefix = b"kovak";
+        let prefix = b"bootleg";
         id[..prefix.len()].copy_from_slice(prefix);
         id[31] = index as u8 + 1;
         let info = DeviceInfo {
@@ -1535,13 +1535,13 @@ impl Hub {
     /// A hub over the host's input, polled from now on.
     fn start(source: Box<dyn Source>) -> &'static Hub {
         let hub = Hub::new(source);
-        kovak_gpu::on_every_report(stats::report);
-        kovak_gpu::queue::on_present(stats::presented);
+        bootleg_gpu::on_every_report(stats::report);
+        bootleg_gpu::queue::on_present(stats::presented);
         let mut auto = AutoHid::default();
         let mut reports = Vec::new();
         hub.poll(&mut auto, &mut reports);
         std::thread::spawn(move || {
-            kovak_tracy::thread_name("gameinput: poll");
+            bootleg_tracy::thread_name("gameinput: poll");
             super::placement::title_thread();
             loop {
                 std::thread::sleep(POLL);
@@ -1549,7 +1549,7 @@ impl Hub {
             }
         });
         std::thread::spawn(move || {
-            kovak_tracy::thread_name("gameinput: rumble");
+            bootleg_tracy::thread_name("gameinput: rumble");
             let mut last = Feedback::default();
             let mut previous = Vec::new();
             loop {
@@ -1683,7 +1683,7 @@ impl State {
         // One hold decision covers the whole poll. Keep sampling the mouse to
         // track releases, but a menu click must not start the world while
         // the layer compiles pipelines, even on the last poll of the hold.
-        let holding = kovak_gpu::pipeline::holding_input();
+        let holding = bootleg_gpu::pipeline::holding_input();
         let (pad, keys) = if holding { (PadState::default(), Vec::new()) } else { (pad, keys) };
         // The keyboard's and mouse's presses on the pad: from bindings.ini
         // when it is on (`mnk`), with a host pad or without; else the fixed
@@ -1773,7 +1773,7 @@ type Out = *mut *const c_void;
 /// The DLL's only export (ordinal 1): the input object, static and shared.
 pub extern "system" fn GameInputCreate(out: *mut This) -> HRESULT {
     tracing::debug!("GameInputCreate: called");
-    kovak_gpu::on_window_input(mnk::window_message);
+    bootleg_gpu::on_window_input(mnk::window_message);
     if out.is_null() {
         return E_INVALIDARG;
     }
@@ -2476,7 +2476,7 @@ mod host {
             EMPTY.call_once(|| {
                 empty_slots();
                 std::thread::spawn(|| {
-                    kovak_tracy::thread_name("gameinput: empty slots");
+                    bootleg_tracy::thread_name("gameinput: empty slots");
                     loop {
                         std::thread::sleep(EMPTY_SLOT_RECHECK);
                         empty_slots();

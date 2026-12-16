@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Full BOOTLEG rebrand: runtime/launcher binaries, Rust crates, environment variables, launcher identifier and window branding, brand assets, scripts, workflows, docs and tests now use BOOTLEG names exclusively.
+- New BOOTLEG wordmark and charcoal/lime square mark replace the previous branding, with matching Windows icon.
+- Breaking for existing test builds: new binaries are `bootleg.exe` / `bootleg-launcher.exe`, environment variables use `BOOTLEG_*`, and the launcher uses a new app identifier/config folder. Existing old-name data folders are not migrated automatically.
+
 ## 0.8.0
 
 - BOOTLEG first public release: isolated saves/settings/shader cache and a performance-tuned Ultra profile for high-end cards.
@@ -15,18 +19,18 @@
 - Launcher Approx. VRAM fit bar, Trim to fit, HDR controls, Perf Alerts and Neural Rendering options.
 - Upstream VODKA v0.7.6 runtime ports: async logger, heapfeed bulk staging, thin/stream-pressure fairness, DStorage recovery, and cache reclaim.
 - Organized source into engine components, desktop integration, runtime commands and patches, shader resources, and vendor dependencies.
-- Unified runtime crates, modules, environment variables, settings keys, and diagnostics under the Kovak name.
+- Unified runtime crates, modules, environment variables, settings keys, and diagnostics under the BOOTLEG name.
 - Rebuilt the portable Windows package with matching, commit-stamped runtime and launcher binaries.
 - Applied the silver K and lime orbit branding to the launcher, Windows icon, favicon, and repository header.
-- Matched the default Kovak palette to the logo's lime accent and charcoal background.
-- Renamed the launcher, runtime, installer, and portable package to Project Kovak.
+- Matched the default BOOTLEG palette to the logo's lime accent and charcoal background.
+- Renamed the launcher, runtime, installer, and portable package to BOOTLEG.
 - Simplified navigation and quick settings, with machine details available on demand.
 - Grouped frontend code into views, components, configuration, runtime helpers, and styles.
 - Preserved saved settings and migration support for existing installations.
 - Disabled in-app updates until a release source is configured.
-- Fixed Kovak build-stamp validation and Windows test fixtures.
+- Fixed BOOTLEG build-stamp validation and Windows test fixtures.
 - Replaced old project labels in save import and removed the previous release shortcut.
 
 ## 0.7.0
 
-Initial Project Kovak source tree.
+Initial BOOTLEG source tree.

@@ -11,7 +11,7 @@
 //! title's frame:
 //!
 //! - The sleep and the simulation's markers stand around the title's
-//!   in-game tick (`kovak_game::hooks::Hooks::ingame_tick`), on its update
+//!   in-game tick (`bootleg_game::hooks::Hooks::ingame_tick`), on its update
 //!   thread: the tick runs the job graph that reads the pads, updates the
 //!   game, then waits for the render thread and builds the frame's draws.
 //! - The submission begins where the title's submit thread begins a frame
@@ -168,12 +168,12 @@ pub fn status() -> String {
     }
 }
 
-/// `KOVAK_REFLEX_WITH_XEFG=1` overrides the automatic pause of NVAPI Reflex while
+/// `BOOTLEG_REFLEX_WITH_XEFG=1` overrides the automatic pause of NVAPI Reflex while
 /// Intel XeSS Frame Generation (which runs its own XeLL pacer and doubles DXGI
 /// presents) is active.
 fn reflex_with_xefg() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("KOVAK_REFLEX_WITH_XEFG").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("BOOTLEG_REFLEX_WITH_XEFG").is_some_and(|v| v == "1"))
 }
 
 /// Where the calls go: Streamline's where it is set up
@@ -198,7 +198,7 @@ fn wanted_now() -> u8 {
             static SAID: AtomicBool = AtomicBool::new(false);
             if !SAID.swap(true, Relaxed) {
                 tracing::info!(
-                    "Reflex: paused while XeSS frame generation uses Intel XeLL (set KOVAK_REFLEX_WITH_XEFG=1 to force both)"
+                    "Reflex: paused while XeSS frame generation uses Intel XeLL (set BOOTLEG_REFLEX_WITH_XEFG=1 to force both)"
                 );
             }
         }
@@ -344,7 +344,7 @@ pub(crate) fn interface() -> Result<Query, String> {
 
 fn load() -> Result<Api, String> {
     let host = crate::host::host().ok_or("no host device")?;
-    if !kovak_shader::emit::host_nvidia() {
+    if !bootleg_shader::emit::host_nvidia() {
         return Err("Reflex requires an NVIDIA adapter".to_owned());
     }
     let query = interface()?;
@@ -442,7 +442,7 @@ pub fn tick_begin() {
     // Numbered first: Streamline's sleep is for the frame about to begin.
     let frame = number();
     {
-        let _zone = kovak_tracy::zone!("Reflex: the driver's sleep before the game tick");
+        let _zone = bootleg_tracy::zone!("Reflex: the driver's sleep before the game tick");
         let before = Instant::now();
         let slept_ok = match api {
             Backend::Streamline => crate::streamline::reflex_sleep(frame),

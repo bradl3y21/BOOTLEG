@@ -1,11 +1,11 @@
-//! Opt-in `KOVAK_SUBMIT_AHEAD=1`: offloads the title's queue submissions and
+//! Opt-in `BOOTLEG_SUBMIT_AHEAD=1`: offloads the title's queue submissions and
 //! subsequent queue `Signal`/`Wait` calls onto a dedicated layer thread
-//! (`kovak-submit-ahead`), preserving strict call order while letting the
+//! (`bootleg-submit-ahead`), preserving strict call order while letting the
 //! title's `ExecuteCommandLists` return as soon as host-side command lists are
 //! detached.
 //!
-//! Ported from upstream project PR #5706 (`KOVAK_SUBMIT_AHEAD`, GPL-3.0-or-later) and
-//! adapted to Project Kovak's queue (`VecDeque<Held>`, `WAITING_LEN` mirror,
+//! Ported from upstream project PR #5706 (`BOOTLEG_SUBMIT_AHEAD`, GPL-3.0-or-later) and
+//! adapted to BOOTLEG's queue (`VecDeque<Held>`, `WAITING_LEN` mirror,
 //! `Releaser::Queue` pass accounting).
 //!
 //! What runs where:
@@ -17,7 +17,7 @@
 //!   memory and draw state) are owned by the queued call, exactly as with a
 //!   submission a waiting queue holds (`Held::Run`, "the title may reset the
 //!   list meanwhile").
-//! - On `kovak-submit-ahead`, in the order of the title's calls across all
+//! - On `bootleg-submit-ahead`, in the order of the title's calls across all
 //!   queues: submission preparation and host `ExecuteCommandLists`
 //!   (`crate::queue::Ahead::run`), plus any queue `Signal` or `Wait` made while
 //!   queued calls are still pending.
@@ -37,7 +37,7 @@
 //! the title's present after the present drain, so no detached list can race
 //! it.
 //!
-//! Disabled automatically when `KOVAK_GPU_TIMING` is enabled (no late flights).
+//! Disabled automatically when `BOOTLEG_GPU_TIMING` is enabled (no late flights).
 //! Logs a periodic summary line alongside the frame line ([`line`]).
 
 use std::cell::Cell;
@@ -55,26 +55,26 @@ fn opted_value(v: &str) -> bool {
     v == "1" || v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("true")
 }
 
-/// Whether `KOVAK_SUBMIT_AHEAD=1` is active (opt-in, default off).
+/// Whether `BOOTLEG_SUBMIT_AHEAD=1` is active (opt-in, default off).
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        if !std::env::var("KOVAK_SUBMIT_AHEAD").is_ok_and(|v| opted_value(&v)) {
+        if !std::env::var("BOOTLEG_SUBMIT_AHEAD").is_ok_and(|v| opted_value(&v)) {
             return false;
         }
         if !crate::host::late() {
-            tracing::warn!("submit ahead (KOVAK_SUBMIT_AHEAD): requires late submission, and KOVAK_GPU_TIMING is set; off");
+            tracing::warn!("submit ahead (BOOTLEG_SUBMIT_AHEAD): requires late submission, and BOOTLEG_GPU_TIMING is set; off");
             return false;
         }
         tracing::info!(
-            "submit ahead (KOVAK_SUBMIT_AHEAD=1): title queue calls run in order on kovak-submit-ahead; \
+            "submit ahead (BOOTLEG_SUBMIT_AHEAD=1): title queue calls run in order on bootleg-submit-ahead; \
              ExecuteCommandLists returns once host lists are detached"
         );
         true
     })
 }
 
-/// A call queued for `kovak-submit-ahead`.
+/// A call queued for `bootleg-submit-ahead`.
 enum Work {
     /// A detached title submission.
     Lists(crate::queue::Ahead),
@@ -99,7 +99,7 @@ static PUSHED: AtomicU64 = AtomicU64::new(0);
 static DONE: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
-    /// True on the `kovak-submit-ahead` worker thread.
+    /// True on the `bootleg-submit-ahead` worker thread.
     static WORKER: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -148,13 +148,13 @@ fn add(i: usize, n: u64) {
     STATS[i].fetch_add(n, Relaxed);
 }
 
-/// Spawns `kovak-submit-ahead` once; returns false if spawning failed (calls run inline).
+/// Spawns `bootleg-submit-ahead` once; returns false if spawning failed (calls run inline).
 fn started() -> bool {
     static STARTED: OnceLock<bool> = OnceLock::new();
-    *STARTED.get_or_init(|| match std::thread::Builder::new().name("kovak-submit-ahead".into()).spawn(worker) {
+    *STARTED.get_or_init(|| match std::thread::Builder::new().name("bootleg-submit-ahead".into()).spawn(worker) {
         Ok(_) => true,
         Err(e) => {
-            tracing::warn!(error = %e, "submit ahead (KOVAK_SUBMIT_AHEAD): failed to spawn worker thread; running inline");
+            tracing::warn!(error = %e, "submit ahead (BOOTLEG_SUBMIT_AHEAD): failed to spawn worker thread; running inline");
             false
         }
     })
@@ -228,7 +228,7 @@ fn run(work: Work) {
     }
 }
 
-/// Worker loop for `kovak-submit-ahead`: executes queued calls in strict FIFO order.
+/// Worker loop for `bootleg-submit-ahead`: executes queued calls in strict FIFO order.
 fn worker() {
     WORKER.set(true);
     crate::host::frame_thread();
@@ -257,7 +257,7 @@ fn worker() {
         let began = Instant::now();
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(work))).is_err() {
             // Mirror the title-thread FFI boundary where unwinding is impossible.
-            tracing::error!("submit ahead (KOVAK_SUBMIT_AHEAD): a queued title call panicked on kovak-submit-ahead; aborting");
+            tracing::error!("submit ahead (BOOTLEG_SUBMIT_AHEAD): a queued title call panicked on bootleg-submit-ahead; aborting");
             std::process::abort();
         }
         add(RUN_US, began.elapsed().as_micros() as u64);
@@ -270,7 +270,7 @@ fn worker() {
     }
 }
 
-/// Logs per-frame `KOVAK_SUBMIT_AHEAD` telemetry alongside the periodic frame line.
+/// Logs per-frame `BOOTLEG_SUBMIT_AHEAD` telemetry alongside the periodic frame line.
 pub(crate) fn line(frames: f64) {
     if !on() || frames <= 0.0 {
         return;
@@ -283,10 +283,10 @@ pub(crate) fn line(frames: f64) {
     let (present, fence, release, other) =
         (drain(Drain::Present), drain(Drain::Fence), drain(Drain::Release), drain(Drain::Other));
     tracing::info!(
-        "submit ahead (KOVAK_SUBMIT_AHEAD), a frame over {frames:.0} frames: {:.1} title submissions ({:.1} lists) \
+        "submit ahead (BOOTLEG_SUBMIT_AHEAD), a frame over {frames:.0} frames: {:.1} title submissions ({:.1} lists) \
          and {:.1} signals and waits behind them; on the title's threads {:.3} ms taking the lists, {:.3} ms waiting \
          at present ({:.1}), {:.3} at a fence ({:.1}), {:.3} at queue release ({:.1}), {:.3} elsewhere ({:.1}), \
-         {:.3} for room in a full line ({:.1}); on kovak-submit-ahead {:.3} ms running them, begun {:.3} ms after \
+         {:.3} for room in a full line ({:.1}); on bootleg-submit-ahead {:.3} ms running them, begun {:.3} ms after \
          enqueue on average and {:.3} at most, {} runs over 8 ms late; at most {} calls waiting",
         per(s[CALLS]),
         per(s[LISTS]),

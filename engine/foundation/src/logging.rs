@@ -1,13 +1,13 @@
 //! One tracing setup for every binary.
 //!
-//! Filter with `KOVAK_LOG` (falls back to `RUST_LOG`), e.g.
-//! `KOVAK_LOG=kovak_loader=trace,info`. A plain release build logs info
+//! Filter with `BOOTLEG_LOG` (falls back to `RUST_LOG`), e.g.
+//! `BOOTLEG_LOG=bootleg_loader=trace,info`. A plain release build logs info
 //! and above whatever the filter asks for; a build with the `diagnostics`
 //! feature can log every level and by default logs the layer's own debug
-//! lines too. Set `KOVAK_LOG_FILE` to an absolute path to mirror the same
+//! lines too. Set `BOOTLEG_LOG_FILE` to an absolute path to mirror the same
 //! events to a plain-text file, replacing the previous run's log.
 //!
-//! Set `KOVAK_SYNC_LOG=1` to write each event synchronously for debugging.
+//! Set `BOOTLEG_SYNC_LOG=1` to write each event synchronously for debugging.
 //!
 //! # Levels
 //!
@@ -26,7 +26,7 @@
 //!   counters, once-per-kind notes, the debugging switches' states, and
 //!   events that come at most a few hundred times a run.
 //! - `trace`: one line per object, call or frame beyond that; shown only
-//!   when `KOVAK_LOG` asks for it.
+//!   when `BOOTLEG_LOG` asks for it.
 //!
 //! # Form
 //!
@@ -66,21 +66,21 @@ const CAP: LevelFilter = if cfg!(feature = "diagnostics") {
     LevelFilter::INFO
 };
 
-/// The filter without `KOVAK_LOG`: info, and in a diagnostics build the
-/// debug lines of the layer's own crates (every target starting `kovak`).
+/// The filter without `BOOTLEG_LOG`: info, and in a diagnostics build the
+/// debug lines of the layer's own crates (every target starting `bootleg`).
 const DEFAULT: &str = if cfg!(feature = "diagnostics") {
-    "info,kovak=debug"
+    "info,bootleg=debug"
 } else {
     "info"
 };
 
 pub fn init() {
-    let filter = std::env::var("KOVAK_LOG")
+    let filter = std::env::var("BOOTLEG_LOG")
         .or_else(|_| std::env::var("RUST_LOG"))
         .ok()
         .and_then(|v| EnvFilter::try_new(v).ok())
         .unwrap_or_else(|| EnvFilter::new(DEFAULT));
-    let path = std::env::var_os("KOVAK_LOG_FILE");
+    let path = std::env::var_os("BOOTLEG_LOG_FILE");
     let writer = AsyncMakeWriter::new(path.as_deref().map(Path::new));
     let queue = writer.queue.clone();
     if with_writer(filter, writer).try_init().is_ok()
@@ -187,7 +187,7 @@ impl Queue {
         let written = Arc::new(AtomicU64::new(0));
         let completed = written.clone();
         let worker = thread::Builder::new()
-            .name("kovak-log".into())
+            .name("bootleg-log".into())
             .spawn(move || {
                 drain(rx, &count, &completed, stderr, file.as_deref());
             })?;
@@ -279,7 +279,7 @@ impl AsyncMakeWriter {
                         None
                     }
                 });
-        let queue = if crate::switch::on("KOVAK_SYNC_LOG") {
+        let queue = if crate::switch::on("BOOTLEG_SYNC_LOG") {
             None
         } else {
             match Queue::start(io::stderr(), file.clone()) {
@@ -716,7 +716,7 @@ mod tests {
     #[test]
     fn flush_drains_active_subscriber_before_exit() {
         // Isolate the process-wide subscriber and its environment from parallel tests.
-        const CHILD: &str = "KOVAK_TEST_LOG_FLUSH";
+        const CHILD: &str = "BOOTLEG_TEST_LOG_FLUSH";
         if let Some(path) = std::env::var_os(CHILD) {
             flush();
             wait_drained_lockfree(150);
@@ -724,7 +724,7 @@ mod tests {
             init();
             assert_eq!(
                 ACTIVE_TX.get().is_none(),
-                crate::switch::on("KOVAK_SYNC_LOG")
+                crate::switch::on("BOOTLEG_SYNC_LOG")
             );
             tracing::info!("before error");
             tracing::error!("urgent");
@@ -772,9 +772,9 @@ mod tests {
                     "logging::tests::flush_drains_active_subscriber_before_exit",
                 ])
                 .env(CHILD, &path)
-                .env("KOVAK_LOG_FILE", &path)
-                .env("KOVAK_LOG", "info")
-                .env("KOVAK_SYNC_LOG", sync)
+                .env("BOOTLEG_LOG_FILE", &path)
+                .env("BOOTLEG_LOG", "info")
+                .env("BOOTLEG_SYNC_LOG", sync)
                 .status()
                 .unwrap();
             assert!(status.success());

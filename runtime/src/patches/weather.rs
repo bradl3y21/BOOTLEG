@@ -1,5 +1,5 @@
 //! Dynamic weather progression and seasonal schedule fixes, installed before
-//! the title runs (`kovak_game::hooks::Weather`).
+//! the title runs (`bootleg_game::hooks::Weather`).
 //!
 //! Ported from the community fix by sov87 (commit 4a675df,
 //! GPL-3.0-or-later; see CREDITS.md). The hooks here are rebased onto
@@ -9,15 +9,15 @@
 //! at runtime from the title's own loaded in-memory `SetEntry` / `CycleEntry` /
 //! `DayPattern` tables — no title data tables or asset strings are embedded.
 //!
-//! Opt-in: the fixes are installed only when `KOVAK_WEATHER_FIX=1` and this
-//! build has a weather hook table (`kovak_game::hooks::Hooks::weather`). They
+//! Opt-in: the fixes are installed only when `BOOTLEG_WEATHER_FIX=1` and this
+//! build has a weather hook table (`bootleg_game::hooks::Hooks::weather`). They
 //! are not installed, and no state of theirs is armed, otherwise.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use kovak_game::hooks::{Function, Weather};
+use bootleg_game::hooks::{Function, Weather};
 
 const MAX_WEATHER_TYPES: usize = 256;
 const MAX_SUBSEASONS: usize = 8;
@@ -39,7 +39,7 @@ fn at() -> &'static At {
     AT.get().expect("weather hooks installed before title runs")
 }
 
-// Original trampolines populated by `kovak_loader::detour`.
+// Original trampolines populated by `bootleg_loader::detour`.
 static ORIG_CLEAR_WEATHER_PERSIST: AtomicUsize = AtomicUsize::new(0);
 static ORIG_RESET_WEATHER_OVERRIDES: AtomicUsize = AtomicUsize::new(0);
 static ORIG_FIND_WEATHER_IN_SEASON: AtomicUsize = AtomicUsize::new(0);
@@ -1085,7 +1085,7 @@ extern "system" fn hook_update_dynamic() {
 // Installation
 // ---------------------------------------------------------------------------
 
-/// Whether `KOVAK_WEATHER_FIX` asks for the fixes: opt-in, only when it is `1`.
+/// Whether `BOOTLEG_WEATHER_FIX` asks for the fixes: opt-in, only when it is `1`.
 ///
 /// The fixes patch a module of the title in memory and arm a season sync and a
 /// watchdog of their own, so they stay off until the user asks for them.
@@ -1095,7 +1095,7 @@ fn parse_enabled(value: Option<&str>) -> bool {
 
 fn env_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| parse_enabled(std::env::var("KOVAK_WEATHER_FIX").ok().as_deref()))
+    *ON.get_or_init(|| parse_enabled(std::env::var("BOOTLEG_WEATHER_FIX").ok().as_deref()))
 }
 
 /// Atomically places the 1 byte patch + 10 detours; if ANY site fails to patch
@@ -1141,24 +1141,24 @@ where
 unsafe fn restore_code_bytes(target: usize, orig: &[u8]) {
     let mut current = vec![0u8; orig.len()];
     // SAFETY: mapped code verified readable at `target`; reading current bytes
-    // lets `kovak_loader::patch` restore `orig` through `VirtualProtect` + `FlushInstructionCache`.
+    // lets `bootleg_loader::patch` restore `orig` through `VirtualProtect` + `FlushInstructionCache`.
     unsafe { core::ptr::copy_nonoverlapping(target as *const u8, current.as_mut_ptr(), orig.len()) };
     if current != orig {
-        if let Err(e) = unsafe { kovak_loader::patch(target, &current, orig) } {
+        if let Err(e) = unsafe { bootleg_loader::patch(target, &current, orig) } {
             tracing::error!("weather: rollback at {target:#x} failed: {e}");
         }
     }
 }
 
 /// Installs the dynamic weather and season fixes in the mapped image at `base`
-/// if this build has a weather hook table (`kovak_game::hooks::Hooks::weather`).
+/// if this build has a weather hook table (`bootleg_game::hooks::Hooks::weather`).
 /// Call before the title runs.
 pub fn install(blake3_hex: &str, base: usize) {
     if !env_enabled() {
-        tracing::debug!("weather: not installed (KOVAK_WEATHER_FIX=1 installs the fixes)");
+        tracing::debug!("weather: not installed (BOOTLEG_WEATHER_FIX=1 installs the fixes)");
         return;
     }
-    let Some(w) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.weather) else {
+    let Some(w) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.weather) else {
         tracing::debug!("weather: no hook table for this build");
         return;
     };
@@ -1262,9 +1262,9 @@ pub fn install(blake3_hex: &str, base: usize) {
         base,
         &detours,
         // SAFETY: all 11 sites were verified above before any title thread runs.
-        |addr, old, new| unsafe { kovak_loader::patch(addr, old, new) }.map_err(|e| e.to_string()),
+        |addr, old, new| unsafe { bootleg_loader::patch(addr, old, new) }.map_err(|e| e.to_string()),
         |addr, entry, rip_rel, hook, orig| {
-            unsafe { kovak_loader::detour(addr, entry, rip_rel, hook, orig) }.map_err(|e| e.to_string())
+            unsafe { bootleg_loader::detour(addr, entry, rip_rel, hook, orig) }.map_err(|e| e.to_string())
         },
         |addr, orig| unsafe { restore_code_bytes(addr, orig) },
     ) {
@@ -1301,7 +1301,7 @@ mod tests {
     /// left unset.
     #[test]
     fn partial_detour_failure_rolls_back_all_sites_and_leaves_at_unset() {
-        let w = kovak_game::hooks::hooks("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93")
+        let w = bootleg_game::hooks::hooks("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93")
             .and_then(|h| h.weather)
             .expect("weather hook table");
         let origs: [AtomicUsize; 10] = std::array::from_fn(|_| AtomicUsize::new(0));

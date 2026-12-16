@@ -10,8 +10,8 @@
 //! budget), what of the card's memory each of the layer's
 //! pools holds (`crate::hostmem`), the host pipelines made and being
 //! made, and what limits the frame rate (`super::advisor`; in the simple
-//! panel only a memory problem). Toggled with F9 (`kovak_hle`'s
-//! gameinput), shown from the start with `KOVAK_PERF_OVERLAY=1`. The
+//! panel only a memory problem). Toggled with F9 (`bootleg_hle`'s
+//! gameinput), shown from the start with `BOOTLEG_PERF_OVERLAY=1`. The
 //! settings menu, in the middle, shows beside it.
 //!
 //! Hidden, a present reads one atomic here. Shown, each of the title's
@@ -50,7 +50,7 @@ fn toggles() -> u32 {
     if t != UNREAD {
         return t;
     }
-    let start = match std::env::var("KOVAK_PERF_OVERLAY").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+    let start = match std::env::var("BOOTLEG_PERF_OVERLAY").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
         "" | "0" | "off" => Size::Off,
         "mini" | "small" | "simple" => Size::Simple,
         _ => Size::Full,
@@ -454,7 +454,7 @@ mod sampler {
 
     fn start_worker() -> bool {
         *WORKER.get_or_init(|| {
-            match std::thread::Builder::new().name("kovak-perf-overlay".into()).spawn(draw_panels) {
+            match std::thread::Builder::new().name("bootleg-perf-overlay".into()).spawn(draw_panels) {
                 Ok(_) => true,
                 Err(error) => {
                     tracing::warn!(%error, "performance overlay: falling back to drawing on present");
@@ -649,10 +649,10 @@ mod sampler {
         if bytes >= 1 << 30 { format!("{:.1} GB", gb(bytes)) } else { format!("{} MB", bytes >> 20) }
     }
 
-    /// A pool's colour, harmonized with the Project Kovak launcher theme palette.
+    /// A pool's colour, harmonized with the BOOTLEG launcher theme palette.
     fn colour(pool: Pool) -> [u8; 3] {
         match pool {
-            Pool::Streamed => [0x80, 0xf0, 0xcf],   // Kovak mint
+            Pool::Streamed => [0x80, 0xf0, 0xcf],   // BOOTLEG mint
             Pool::Textures => [0xfb, 0xbf, 0x24],   // Warm amber
             Pool::Copies => [0x4a, 0xde, 0x80],     // Ready green
             Pool::FedHeap => [0x38, 0xbd, 0xf8],    // Crisp sky

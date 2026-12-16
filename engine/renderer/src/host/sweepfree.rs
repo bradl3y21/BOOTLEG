@@ -11,13 +11,13 @@ use super::Retired;
 pub(super) fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED
-        .get_or_init(|| !std::env::var("KOVAK_SWEEP").is_ok_and(|v| matches!(v.trim(), "0" | "off")))
+        .get_or_init(|| !std::env::var("BOOTLEG_SWEEP").is_ok_and(|v| matches!(v.trim(), "0" | "off")))
 }
 
 fn lag() -> u64 {
     static LAG: OnceLock<u64> = OnceLock::new();
     *LAG.get_or_init(|| {
-        std::env::var("KOVAK_BURY_LAG")
+        std::env::var("BOOTLEG_BURY_LAG")
             .ok()
             .and_then(|v| v.trim().parse().ok())
             .unwrap_or(64)

@@ -27,16 +27,16 @@ macro_rules! once {
     }};
 }
 
-/// `KOVAK_ALIAS_DIRECT` (default on; set `0` to disable): copy compatible
+/// `BOOTLEG_ALIAS_DIRECT` (default on; set `0` to disable): copy compatible
 /// aliased textures directly GPU-to-GPU via `CopyResource` instead of staging
 /// through an intermediate buffer (half the VRAM bandwidth, zero staging
 /// allocation, zero staging barriers).
 fn alias_direct_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = !std::env::var("KOVAK_ALIAS_DIRECT")
+        let on = !std::env::var("BOOTLEG_ALIAS_DIRECT")
             .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"));
-        tracing::info!(on, "alias copies: direct texture-to-texture CopyResource (KOVAK_ALIAS_DIRECT)");
+        tracing::info!(on, "alias copies: direct texture-to-texture CopyResource (BOOTLEG_ALIAS_DIRECT)");
         on
     })
 }
@@ -199,7 +199,7 @@ pub(crate) fn alias(list: &HostList, placed: This, source: This) -> bool {
                         height = of_from.Height,
                         written_as = of_from.Format.0,
                         read_as = of_to.Format.0,
-                        "alias copies: using direct CopyResource (KOVAK_ALIAS_DIRECT)"
+                        "alias copies: using direct CopyResource (BOOTLEG_ALIAS_DIRECT)"
                     );
                     let plan = Arc::new(AliasPlan::Direct);
                     map.insert(placed as usize, plan.clone());
@@ -550,8 +550,8 @@ pub(crate) struct Part {
 /// `tiled` (its memory from the start, at least as far as the levels named
 /// reach) into upload memory at `data`. False if one could not be detiled
 /// (said once).
-pub(crate) fn detile_into(layout: &kovak_formats::texture::Layout, tiled: &[u8], data: *mut u8, parts: &[Part]) -> bool {
-    let _zone = kovak_tracy::zone!("texture: detile");
+pub(crate) fn detile_into(layout: &bootleg_formats::texture::Layout, tiled: &[u8], data: *mut u8, parts: &[Part]) -> bool {
+    let _zone = bootleg_tracy::zone!("texture: detile");
     for p in parts {
         let f = p.footprint.Footprint;
         let pitch = f.RowPitch as usize;
@@ -636,7 +636,7 @@ fn readable(at: usize, len: usize, all: bool) -> (usize, usize) {
 /// at the start of its memory, and their pages are mapped first), none of
 /// one not there. With neither the first nor the last page committed the
 /// answer is none without a look at the pages between (two queries).
-/// (Every build: `KOVAK_FILLED_LEVELS`, `crate::texevents`.)
+/// (Every build: `BOOTLEG_FILLED_LEVELS`, `crate::texevents`.)
 pub(crate) fn mapped_bytes(at: *const u8, len: usize) -> u64 {
     use windows_sys::Win32::System::ProcessStatus::{K32QueryWorkingSetEx, PSAPI_WORKING_SET_EX_INFORMATION};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;

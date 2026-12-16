@@ -1,12 +1,12 @@
 //! Our own compiled shaders in place of the translator's output, chosen by
 //! the title program's hash (the binding contract: `resources/shaders/replace/README.md`).
 //!
-//! The folder ([`folder`]) is `KOVAK_SHADER_REPLACE=<folder>` when that is
+//! The folder ([`folder`]) is `BOOTLEG_SHADER_REPLACE=<folder>` when that is
 //! set, else the first that exists of `shader-replace` in the executable's
 //! folder (a distribution's layout) and `..\..\shader-replace` from it (the
-//! build tree: the executable is `target\<target>\<profile>\kovak.exe`,
+//! build tree: the executable is `target\<target>\<profile>\bootleg.exe`,
 //! and the build compiles the replacements into `target\shader-replace`).
-//! `kovak run` and `translate` stop at their start, with the folders
+//! `bootleg run` and `translate` stop at their start, with the folders
 //! they looked for, when none is found or it cannot be read ([`open`]):
 //! the programs the layer runs are those with their replacements.
 //!
@@ -44,12 +44,12 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-use kovak_shader::emit::sites::{RTAS_VIEWS, SLOT_RT_COUNTS, SLOT_RTAS, USER_RTAS, is_rtas_slot};
-use kovak_shader::emit::{
+use bootleg_shader::emit::sites::{RTAS_VIEWS, SLOT_RT_COUNTS, SLOT_RTAS, USER_RTAS, is_rtas_slot};
+use bootleg_shader::emit::{
     HostShader, ROOT_CBV_SPACE, SAMPLER_SPACE, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES, StaticSampler, USER_DATA_SPACE,
     USER_GROUP_BASE, UserData,
 };
-use kovak_shader::{Container, DxilProgram, FourCC, HwStage, NativeProgram, ResourceType, RootType, ShaderKind};
+use bootleg_shader::{Container, DxilProgram, FourCC, HwStage, NativeProgram, ResourceType, RootType, ShaderKind};
 
 /// The stages a replacement can be for, as the layer names them.
 const STAGES: [(&str, ShaderKind); 4] = [
@@ -255,7 +255,7 @@ fn file(hash: &str, stage: &str) -> Option<&'static File> {
     files().active(key, crate::host::shadow_od())
 }
 
-/// Reads the folder, once. Called at the start of `kovak run` and
+/// Reads the folder, once. Called at the start of `bootleg run` and
 /// `translate`, before any program is translated; each stops on the error,
 /// which names the folders looked for.
 pub fn open() -> Result<(), String> {
@@ -356,11 +356,11 @@ impl Replacements {
     }
 }
 
-/// The replacements' folder: `KOVAK_SHADER_REPLACE` when set, else the
+/// The replacements' folder: `BOOTLEG_SHADER_REPLACE` when set, else the
 /// first that exists of `<executable's folder>\shader-replace` and
 /// `<executable's folder>\..\..\shader-replace`.
 fn folder() -> Result<PathBuf, String> {
-    if let Some(dir) = std::env::var_os("KOVAK_SHADER_REPLACE") {
+    if let Some(dir) = std::env::var_os("BOOTLEG_SHADER_REPLACE") {
         return Ok(PathBuf::from(dir));
     }
     let exe = std::env::current_exe()
@@ -371,7 +371,7 @@ fn folder() -> Result<PathBuf, String> {
     looked.iter().find(|d| d.is_dir()).cloned().ok_or_else(|| {
         let looked: Vec<String> = looked.iter().map(|d| d.display().to_string()).collect();
         format!(
-            "no replacement shaders: none of these folders exists: {} (KOVAK_SHADER_REPLACE=<folder> names another)",
+            "no replacement shaders: none of these folders exists: {} (BOOTLEG_SHADER_REPLACE=<folder> names another)",
             looked.join(", ")
         )
     })
@@ -602,7 +602,7 @@ fn load(path: &Path) -> Result<(ReplacementKey, File), String> {
         return Err("it has a root signature of its own (RTS0); the host's is made from the translation".to_owned());
     }
     let bindings = bindings(&c)?;
-    let digest = kovak_shader::emit::container_digest(&bytes);
+    let digest = bootleg_shader::emit::container_digest(&bytes);
     let digest_set = bytes[4..20] != digest;
     if digest_set {
         bytes[4..20].copy_from_slice(&digest);
@@ -807,12 +807,12 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static 
     host.half_accesses = 0;
     // And it takes every entry of its tables as a view's slot alone: none
     // is named by its bytes' place for it
-    // (`kovak_shader::emit::BYTES_IN_HEAP`).
+    // (`bootleg_shader::emit::BYTES_IN_HEAP`).
     host.slot_views = host
         .user_data
         .iter()
         .filter(|u| u.root == RootType::Table)
-        .map(|u| (u.slot, kovak_shader::emit::EVERY_ENTRY))
+        .map(|u| (u.slot, bootleg_shader::emit::EVERY_ENTRY))
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect();
@@ -891,7 +891,7 @@ pub fn without_translation(hash: &str, stage: &str, native: &NativeProgram) -> O
         tracing::warn!(hash, stage, file = %file.path.display(), "shader replacement refused: {why}");
         None
     };
-    if kovak_shader::spill::is_spilled(native) {
+    if bootleg_shader::spill::is_spilled(native) {
         return refuse("the program does not translate and has a spilled user-data table".to_owned());
     }
     let mut host = HostShader {
@@ -1043,8 +1043,8 @@ mod tests {
     #[test]
     #[ignore = "requires the unpacked Windows release from scripts/build-release.ps1"]
     fn packaged_shadow_variant_for_blackwell_616_92() {
-        let dir = std::env::var_os("KOVAK_SHADER_REPLACE").map(std::path::PathBuf::from).unwrap_or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist/kovak-win64/shader-replace")
+        let dir = std::env::var_os("BOOTLEG_SHADER_REPLACE").map(std::path::PathBuf::from).unwrap_or_else(|| {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist/bootleg-win64/shader-replace")
         });
         let replacements = super::read(&dir).expect("read packaged shader replacements");
         let selected = |revision| {
@@ -1085,7 +1085,7 @@ mod tests {
     }
 
     fn check_rejected_shadow_variants(legacy: &[u8], name: &str) {
-        let dir = std::env::temp_dir().join(format!("kovak-shadow-{}-{}", std::process::id(),
+        let dir = std::env::temp_dir().join(format!("bootleg-shadow-{}-{}", std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         std::fs::create_dir(&dir).unwrap();
         std::fs::create_dir(dir.join("nvidia-od")).unwrap();

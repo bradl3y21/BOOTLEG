@@ -135,21 +135,21 @@ pub struct Connection {
 }
 
 enum Decoder {
-    Lib(kovak_opus::Decoder),
+    Lib(bootleg_opus::Decoder),
     Pure(OpusDecoder),
 }
 
 /// Whether `libopus 1.5.2` is used for Opus decoding (default ON;
-/// set `KOVAK_OPUS=pure` to fall back to `opus-pure`).
+/// set `BOOTLEG_OPUS=pure` to fall back to `opus-pure`).
 fn use_libopus() -> bool {
     static USE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *USE.get_or_init(|| {
         let on = !matches!(
-            std::env::var("KOVAK_OPUS").as_deref().map(str::trim),
+            std::env::var("BOOTLEG_OPUS").as_deref().map(str::trim),
             Ok("pure") | Ok("opus-pure") | Ok("0")
         );
         if on {
-            tracing::info!("audio decoder: Opus packets decoded with libopus 1.5.2 (set KOVAK_OPUS=pure for opus-pure)");
+            tracing::info!("audio decoder: Opus packets decoded with libopus 1.5.2 (set BOOTLEG_OPUS=pure for opus-pure)");
         }
         on
     })
@@ -158,7 +158,7 @@ fn use_libopus() -> bool {
 impl Decoder {
     fn new(rate: u32, channels: usize) -> Result<Self, String> {
         if use_libopus() {
-            kovak_opus::Decoder::new(rate, channels)
+            bootleg_opus::Decoder::new(rate, channels)
                 .map(Self::Lib)
                 .map_err(|e| format!("libopus {}", e.0))
         } else {
@@ -250,13 +250,13 @@ struct Job {
 // lives until disconnect drains `shared.in_flight` to zero.
 unsafe impl Send for Job {}
 
-/// `KOVAK_AUDIO_ASYNC` (default on): run Opus decode and DSP convolution
+/// `BOOTLEG_AUDIO_ASYNC` (default on): run Opus decode and DSP convolution
 /// (`dsp.rs`) on dedicated high-priority threads off the title's audio thread.
 pub(crate) fn asynchronous() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = !cfg!(test) && std::env::var("KOVAK_AUDIO_ASYNC").map_or(true, |v| v.trim() != "0");
-        tracing::info!(on, "audio: Opus decode and DSP convolution on dedicated threads (KOVAK_AUDIO_ASYNC)");
+        let on = !cfg!(test) && std::env::var("BOOTLEG_AUDIO_ASYNC").map_or(true, |v| v.trim() != "0");
+        tracing::info!(on, "audio: Opus decode and DSP convolution on dedicated threads (BOOTLEG_AUDIO_ASYNC)");
         on
     })
 }
@@ -287,7 +287,7 @@ fn workers() -> &'static [Mutex<Sender<Job>>] {
             .map(|i| {
                 let (tx, rx) = channel::<Job>();
                 std::thread::Builder::new()
-                    .name(format!("kovak-apu-{i}"))
+                    .name(format!("bootleg-apu-{i}"))
                     .spawn(move || {
                         raise_priority();
                         while let Ok(job) = rx.recv() {

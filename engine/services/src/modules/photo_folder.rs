@@ -1,11 +1,11 @@
-//! Where photo mode's pictures go: the folder `KOVAK_PHOTO_DIR` names, else
+//! Where photo mode's pictures go: the folder `BOOTLEG_PHOTO_DIR` names, else
 //! `VODKA` in the user's Pictures folder, or `screenshots` in the data
 //! directory when that cannot be used.
 
 use std::path::{Path, PathBuf};
 
-use kovak_core::config::Config;
-use kovak_core::policy::ensure_outside_repo;
+use bootleg_core::config::Config;
+use bootleg_core::policy::ensure_outside_repo;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -13,7 +13,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub(super) fn photo_folder() -> Result<PathBuf> {
     // Set by the launcher. A folder that is gone (an unplugged drive) must not
     // cost the photo.
-    if let Some(dir) = std::env::var_os("KOVAK_PHOTO_DIR").filter(|dir| !dir.is_empty()) {
+    if let Some(dir) = std::env::var_os("BOOTLEG_PHOTO_DIR").filter(|dir| !dir.is_empty()) {
         match chosen(Path::new(&dir)) {
             Ok(folder) => return Ok(folder),
             Err(e) => {

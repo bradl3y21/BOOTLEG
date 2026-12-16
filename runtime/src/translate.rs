@@ -8,16 +8,16 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use anyhow::Result;
-use kovak_shader::emit::host::{self, Host};
-use kovak_shader::emit::{self, validator::Validator};
-use kovak_shader::structure::{self, Atom, LaneExit};
-use kovak_shader::{
+use bootleg_shader::emit::host::{self, Host};
+use bootleg_shader::emit::{self, validator::Validator};
+use bootleg_shader::structure::{self, Atom, LaneExit};
+use bootleg_shader::{
     Container, FourCC, HwStage, NativeProgram, RootType, ShaderError, ir, native_programs,
 };
-use kovak_shader::{io, resource};
+use bootleg_shader::{io, resource};
 
 use crate::shader::{MAX_FILE, Source, sources};
-use kovak_hle::modules::d3d12x::shader_replace;
+use bootleg_hle::modules::d3d12x::shader_replace;
 
 #[derive(Default)]
 struct Tally {
@@ -221,16 +221,16 @@ pub fn run(
     let paths = crate::default_paths(paths)?;
     // As the layer does, with our replacements (`shader_replace`).
     shader_replace::open().map_err(anyhow::Error::msg)?;
-    // `KOVAK_HOST_MAX_WAVE=32`: translate as for a host whose waves have
+    // `BOOTLEG_HOST_MAX_WAVE=32`: translate as for a host whose waves have
     // at most 32 lanes (as the runtime does on such a card).
-    if let Some(n) = std::env::var("KOVAK_HOST_MAX_WAVE").ok().and_then(|v| v.parse().ok()) {
-        kovak_shader::emit::set_host_max_wave(n);
+    if let Some(n) = std::env::var("BOOTLEG_HOST_MAX_WAVE").ok().and_then(|v| v.parse().ok()) {
+        bootleg_shader::emit::set_host_max_wave(n);
     }
-    let nvidia = std::env::var("KOVAK_HOST_NVIDIA").ok().is_some_and(|v| {
+    let nvidia = std::env::var("BOOTLEG_HOST_NVIDIA").ok().is_some_and(|v| {
         let s = v.trim();
         s == "1" || s.eq_ignore_ascii_case("on") || s.eq_ignore_ascii_case("true")
     });
-    kovak_shader::emit::set_host_nvidia(nvidia);
+    bootleg_shader::emit::set_host_nvidia(nvidia);
     let dll = validate.then(Validator::default_path).flatten();
     if validate {
         Validator::load(dll.as_deref()).map_err(anyhow::Error::msg)?;
@@ -240,10 +240,10 @@ pub fn run(
                 .map_or("dxil.dll".into(), |p| p.display().to_string())
         );
     }
-    let device = open_host(pipelines, kovak_gpu::shader_cache::pipeline_host)?.map(|h| (h, host::stub_ps()));
+    let device = open_host(pipelines, bootleg_gpu::shader_cache::pipeline_host)?.map(|h| (h, host::stub_ps()));
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
     let threads = worker_threads(
-        jobs, logical, pipelines, emit::host_is_amd(), kovak_gpu::pipeline::compile_slots,
+        jobs, logical, pipelines, emit::host_is_amd(), bootleg_gpu::pipeline::compile_slots,
     );
     let seen = Mutex::new(HashSet::new());
     let total = Mutex::new(Tally::default());
@@ -262,9 +262,9 @@ pub fn run(
             let next = AtomicUsize::new(0);
             let named = AtomicUsize::new(0);
             pool(threads.min(jobs.len()), device.as_ref(), |device| {
-                if kovak_tracy::ON {
+                if bootleg_tracy::ON {
                     let n = named.fetch_add(1, Ordering::Relaxed);
-                    kovak_tracy::thread_name(&format!("kovak-translate-{n}"));
+                    bootleg_tracy::thread_name(&format!("bootleg-translate-{n}"));
                 }
                 let mut t = Tally {
                     list,
@@ -376,7 +376,7 @@ fn translate(
     // The hash a run's log names the shader by (`hash=` in "first bind",
     // "shader does not translate", "host pipeline refused").
     let hash = blake3::hash(&bytes).to_hex()[..16].to_owned();
-    let _zone = kovak_tracy::zone!("translate (offline)", "{hash}");
+    let _zone = bootleg_tracy::zone!("translate (offline)", "{hash}");
     let example = || format!("{}{} #{hash}", path.display(), source.label());
     t.containers += 1;
     let Ok(container) = Container::parse(&bytes) else {
@@ -419,7 +419,7 @@ fn translate_programs(
         let mut first = Tally { list: t.list, ..Tally::default() };
         let emitted = translate_program(container, hash, &p, example, &mut first, checks);
         let quads = || {
-            kovak_shader::spill::build(&p).is_ok_and(|q| !structure::live_quad_sources(&q).is_empty())
+            bootleg_shader::spill::build(&p).is_ok_and(|q| !structure::live_quad_sources(&q).is_empty())
         };
         if emitted || !quads() {
             t.merge(first);
@@ -453,10 +453,10 @@ fn translate_program(
     t: &mut Tally,
     checks: &mut Checks,
 ) -> bool {
-    let _zone = kovak_tracy::zone!("translate program", "{:?}", p.stage);
+    let _zone = bootleg_tracy::zone!("translate program", "{:?}", p.stage);
     t.programs += 1;
     let mut emitted = false;
-    match kovak_shader::spill::build(p) {
+    match bootleg_shader::spill::build(p) {
         Ok(program) => {
             // Listed structure walks as host ray queries, as the layer translates them.
             let program = emit::sites::substituted(container, p, &program).unwrap_or(program);
@@ -619,9 +619,9 @@ fn check(
     if t.list && shader.root_srvs.contains(&emit::SLOT_SHIFTS) {
         t.lines.push(format!("{}  adds raw view shifts (t253)", label()));
     }
-    // `KOVAK_EMIT_DUMP` with `--list`: every emitted shader as a file.
+    // `BOOTLEG_EMIT_DUMP` with `--list`: every emitted shader as a file.
     if t.list
-        && let Ok(dir) = std::env::var("KOVAK_EMIT_DUMP")
+        && let Ok(dir) = std::env::var("BOOTLEG_EMIT_DUMP")
     {
         let name: String = label()
             .chars()
@@ -633,7 +633,7 @@ fn check(
         );
     }
     if let Some(device) = checks.host
-        && !kovak_gpu::pipeline::left_out_on_amd(hash)
+        && !bootleg_gpu::pipeline::left_out_on_amd(hash)
     {
         match check_pipeline(device, &shader, &mut checks.stubs) {
             Ok(()) => {
@@ -661,7 +661,7 @@ fn check(
                 .find(|l| l.contains("error"))
                 .unwrap_or(text.lines().next().unwrap_or(""))
                 .to_owned();
-            if let Ok(dir) = std::env::var("KOVAK_EMIT_DUMP") {
+            if let Ok(dir) = std::env::var("BOOTLEG_EMIT_DUMP") {
                 let n = t
                     .failed
                     .get(&format!("validator: {first}"))
@@ -814,7 +814,7 @@ fn tally_resources(p: &NativeProgram, r: &resource::Resources, t: &mut Tally) {
         .filter(|u| u.root == RootType::ImmediateSampler)
         .count();
     let samplers_match = !values.is_empty() && values.len() <= immediate;
-    let matched = |u: &&kovak_shader::UsedResource| {
+    let matched = |u: &&bootleg_shader::UsedResource| {
         if u.root == RootType::ImmediateSampler {
             samplers_match
         } else {
@@ -887,7 +887,7 @@ fn spawn_workers<'scope, 'env: 'scope>(
     work: impl Fn() + Copy + Send + 'scope,
 ) -> std::io::Result<()> {
     for _ in 0..threads {
-        kovak_gpu::pipeline::worker_builder().spawn_scoped(scope, work)?;
+        bootleg_gpu::pipeline::worker_builder().spawn_scoped(scope, work)?;
     }
     Ok(())
 }
@@ -896,9 +896,9 @@ fn spawn_workers<'scope, 'env: 'scope>(
 /// processors). With `pipelines` each also has the host driver compile,
 /// which commits memory of its own: at most as many as a run's workers
 /// (three quarters of the processors, 2 to 24, at most 8 on an AMD card
-/// (`amd`), `kovak_gpu::pipeline`; an explicit `jobs` 1 to 24, as
-/// `KOVAK_PIPELINE_WORKERS` is), and of those what the commit headroom
-/// allows (`slots`, `kovak_gpu::pipeline::compile_slots`). At least one.
+/// (`amd`), `bootleg_gpu::pipeline`; an explicit `jobs` 1 to 24, as
+/// `BOOTLEG_PIPELINE_WORKERS` is), and of those what the commit headroom
+/// allows (`slots`, `bootleg_gpu::pipeline::compile_slots`). At least one.
 fn worker_threads(
     jobs: Option<usize>,
     logical: usize,
@@ -911,7 +911,7 @@ fn worker_threads(
     }
     let wanted = jobs.map_or_else(
         || {
-            // AMD's compiler (`amdxc64`) crashed with more at once (kovak #208).
+            // AMD's compiler (`amdxc64`) crashed with more at once (bootleg #208).
             let n = (logical * 3 / 4).clamp(2, 24);
             if amd { n.min(8) } else { n }
         },
@@ -977,13 +977,13 @@ mod tests {
     #[test]
     fn offline_workers_use_the_requested_stack_without_a_device() {
         // Use a child so other tests never see a changed environment.
-        const CHILD: &str = "KOVAK_TEST_OFFLINE_STACK";
+        const CHILD: &str = "BOOTLEG_TEST_OFFLINE_STACK";
         if std::env::var_os(CHILD).is_none() {
             let test = std::thread::current();
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", test.name().unwrap()])
                 .env(CHILD, "1")
-                .env("KOVAK_WORKER_STACK_MB", "12")
+                .env("BOOTLEG_WORKER_STACK_MB", "12")
                 .env("RUST_MIN_STACK", "2097152")
                 .output()
                 .unwrap();

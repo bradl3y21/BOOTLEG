@@ -8,14 +8,14 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
-use kovak_game::sgd5;
-use kovak_shader::Container;
+use bootleg_game::sgd5;
+use bootleg_shader::Container;
 use memchr::memmem;
 
 use super::{MAX_FILE, sources};
 
 const BLOCK: usize = 1 << 20;
-// Match kovak-shader/src/dxbc.rs. Reject impossible tables before a large
+// Match bootleg-shader/src/dxbc.rs. Reject impossible tables before a large
 // body can coalesce every other valid candidate into a single read.
 const MAX_DXBC_PARTS: usize = 256;
 

@@ -1,6 +1,6 @@
 //! How imports get their addresses.
 
-use kovak_pe::ImportSymbol;
+use bootleg_pe::ImportSymbol;
 
 /// Who provides a bound import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

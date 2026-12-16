@@ -42,7 +42,7 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
   const conflict = t('File conflict')
   const native = list.folders.map(dir => {
     const kind = dir.default ? 'default' : 'extra'
-    const title = dir.fromEnv ? 'KOVAK_MODS_DIR' : dir.default ? t('Mods folder') : t('Extra mods folder')
+    const title = dir.fromEnv ? 'BOOTLEG_MODS_DIR' : dir.default ? t('Mods folder') : t('Extra mods folder')
     const files = list.mods.filter(file => file.folder === dir.path)
     return folder(kind, dir.path, title) + files.map(file => {
       const note = file.conflict ? conflict : file.shadowed ? t('Duplicate name') : disabled ? paused : file.viaViceHook ? 'ViceHook' : ''
@@ -71,8 +71,8 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
     ${list.warnings.length ? `<details class="mod-warning"><summary>${esc(t('Check your mod folders.'))}</summary>
       ${list.warnings.map(warning => `<bdi class="mod-path">${esc(warning)}</bdi>`).join('')}</details>` : ''}
     <section class="card">
-      ${row(t('Native mods'), { kind: 'native' }, !disabled, list.noMods ? 'KOVAK_NO_MODS=1' : '', list.noMods)}
-      ${native || `<p class="setting-desc">${esc(t('Select the game folder and kovak.exe.'))}</p>`}
+      ${row(t('Native mods'), { kind: 'native' }, !disabled, list.noMods ? 'BOOTLEG_NO_MODS=1' : '', list.noMods)}
+      ${native || `<p class="setting-desc">${esc(t('Select the game folder and bootleg.exe.'))}</p>`}
       ${list.mods.length === 0 ? `<p class="setting-desc">${esc(t('No native mods found.'))}</p>` : ''}
       <div class="mod-head">
         <div><strong>${esc(t('Extra mods folder'))}</strong>

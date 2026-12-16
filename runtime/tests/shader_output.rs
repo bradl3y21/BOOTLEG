@@ -7,7 +7,7 @@ mod shader_output;
 
 #[test]
 fn staging_refreshes_its_own_files_but_preserves_custom_packs() {
-    let root = std::env::temp_dir().join(format!("kovak-shaders-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("bootleg-shaders-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let dir = root.join("shader-replace");
     let name = "0000000000000000.compute.dxil";
@@ -30,10 +30,10 @@ fn staging_refreshes_its_own_files_but_preserves_custom_packs() {
 
 #[test]
 fn cargo_binary_finds_compiled_replacements_without_an_override() {
-    let exe = Path::new(env!("CARGO_BIN_EXE_kovak"));
+    let exe = Path::new(env!("CARGO_BIN_EXE_bootleg"));
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let result = Command::new(exe)
-        .env_remove("KOVAK_SHADER_REPLACE")
+        .env_remove("BOOTLEG_SHADER_REPLACE")
         .arg("translate")
         .arg(root.join("tests"))
         .output()
@@ -48,7 +48,7 @@ fn cargo_binary_finds_compiled_replacements_without_an_override() {
     let compiled = repo.join("target/shader-replace");
     let bin = exe.parent().unwrap();
     let staged = bin.join("shader-replace");
-    if !staged.join(".kovak-build").is_dir() {
+    if !staged.join(".bootleg-build").is_dir() {
         return;
     }
     for entry in fs::read_dir(repo.join("resources/shaders/replace")).unwrap() {

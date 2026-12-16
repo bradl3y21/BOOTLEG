@@ -41,4 +41,4 @@ jobs:
       - name: Test launcher and compiler setup without a game or network
         run: bash linux/tests/launcher.sh
       - name: Test paths, decoders and conversion cache on Linux
-        run: cargo test --locked --lib -p kovak-core -p kovak-formats -p kovak-pipeline -p kovak-deflate -p kovak-opus
+        run: cargo test --locked --lib -p bootleg-core -p bootleg-formats -p bootleg-pipeline -p bootleg-deflate -p bootleg-opus

@@ -1,6 +1,6 @@
 //! Where the card's time goes: as zones in the profiler (builds that are
-//! its client, `kovak_tracy::ON`), and in any build with
-//! `KOVAK_CARD_TIMES` set as sums by what ran, printed with the frame
+//! its client, `bootleg_tracy::ON`), and in any build with
+//! `BOOTLEG_CARD_TIMES` set as sums by what ran, printed with the frame
 //! line ([`report`]). Nothing otherwise.
 //!
 //! A host list recorded while a profiler is connected, or with the sums
@@ -54,7 +54,7 @@
 //! NVIDIA driver. What the copy queue costs the host queues is in the time
 //! their submissions stand behind a wait for it ([`behind`]).
 //!
-//! The sums (`KOVAK_CARD_TIMES`, [`times`]): each stretch between two
+//! The sums (`BOOTLEG_CARD_TIMES`, [`times`]): each stretch between two
 //! timestamps is added to its mark's name when the list lands, by queue, and
 //! the frame line is followed by the heaviest forty. Dispatches go under
 //! their program, and with the sums on so do draws, under their pipeline's
@@ -102,7 +102,7 @@ use windows::core::Interface;
 /// its first draw or dispatch there (clears, copies, barriers).
 pub(crate) const START: &str = "list start, before a draw or dispatch";
 
-/// Whether the card's time is summed by what ran (`KOVAK_CARD_TIMES`
+/// Whether the card's time is summed by what ran (`BOOTLEG_CARD_TIMES`
 /// set and not 0).
 #[inline(always)]
 pub(crate) fn times() -> bool {
@@ -116,13 +116,13 @@ pub(crate) fn times() -> bool {
 #[cold]
 #[inline(never)]
 fn times_init(on: &OnceLock<bool>) -> bool {
-    *on.get_or_init(|| std::env::var("KOVAK_CARD_TIMES").is_ok_and(|value| !value.is_empty() && value != "0"))
+    *on.get_or_init(|| std::env::var("BOOTLEG_CARD_TIMES").is_ok_and(|value| !value.is_empty() && value != "0"))
 }
 
 /// Whether lists take timestamps at all in this run.
 #[inline(always)]
 fn on() -> bool {
-    kovak_tracy::ON || times()
+    bootleg_tracy::ON || times()
 }
 
 /// Whether a draw is marked by its pipeline and not by its targets.
@@ -298,7 +298,7 @@ fn marked(
     zones.key.store(key, Ordering::Relaxed);
     let mut m = zones.marks();
     if m.marks.is_empty() {
-        m.on = times() || kovak_tracy::connected();
+        m.on = times() || bootleg_tracy::connected();
         if m.on && m.stamps.is_none() {
             m.stamps = stamps(limit() as u32 + 2);
             m.on = m.stamps.is_some();
@@ -406,7 +406,7 @@ static SPARE: Mutex<Vec<Layer>> = Mutex::new(Vec::new());
 /// goes to the graphics queue at once, ahead of the submission's lists;
 /// else it runs among them. [`layer_close`] takes its last.
 pub(crate) fn layer(list: &ID3D12GraphicsCommandList, ahead: bool, name: &'static str) {
-    if !on() || !(times() || kovak_tracy::connected()) {
+    if !on() || !(times() || bootleg_tracy::connected()) {
         return;
     }
     let spare = SPARE.lock().unwrap_or_else(|e| e.into_inner()).pop();
@@ -622,20 +622,20 @@ pub(crate) fn layers_landed(layers: &mut Vec<Layer>, run: usize, sent: Sending) 
 /// A host queue's row in the profiler, and when the profiler was last told
 /// what the queue's clock reads.
 struct Row {
-    row: kovak_tracy::CardRow,
+    row: bootleg_tracy::CardRow,
     synced: Mutex<std::time::Instant>,
 }
 
 /// Host queue `queue`'s row, made at its first use; the profiler is told
 /// the clock's reading again every second.
-fn row(queue: usize) -> Option<&'static kovak_tracy::CardRow> {
+fn row(queue: usize) -> Option<&'static bootleg_tracy::CardRow> {
     static ROWS: [OnceLock<Option<Row>>; 2] = [const { OnceLock::new() }; 2];
     let host = crate::host::host()?;
     let row = ROWS[queue]
         .get_or_init(|| {
             let made = host.queue_clock(queue).and_then(|(now, hz)| {
                 let name = ["card: graphics queue", "card: compute queue"][queue];
-                kovak_tracy::CardRow::new(name, now as i64, (1e9 / hz.max(1) as f64) as f32)
+                bootleg_tracy::CardRow::new(name, now as i64, (1e9 / hz.max(1) as f64) as f32)
             });
             if made.is_none() {
                 tracing::warn!(queue, "card time zones: none for this queue; its clock could not be read against ours");
@@ -689,7 +689,7 @@ fn landed_on(queue: usize, zones: &OnList, sent: Sending) {
             last: m.marks[m.marks.len() - 1].name.clone(),
         });
     }
-    if !kovak_tracy::ON || !kovak_tracy::connected() {
+    if !bootleg_tracy::ON || !bootleg_tracy::connected() {
         return;
     }
     let Some(row) = row(queue) else {
@@ -859,7 +859,7 @@ fn between(queue: usize, late: u64) -> Gaps {
     gaps
 }
 
-/// With `KOVAK_CARD_TIMES`, behind the frame line: the card's time since
+/// With `BOOTLEG_CARD_TIMES`, behind the frame line: the card's time since
 /// the last report by what ran, over the frames presented since. Per queue the sum of all
 /// stretches a frame and the marks full lists did not take; then the
 /// heaviest forty kinds of both queues with their milliseconds a frame,
@@ -952,7 +952,7 @@ pub(crate) fn report() {
     last_stage.sort_by(|a, b| b.1.total_cmp(&a.1));
     let draws: Vec<String> = last_stage.iter().take(30).map(|(name, ms)| format!("{name} {ms:.3}")).collect();
     tracing::info!(
-        "the card's time by what ran (KOVAK_CARD_TIMES), per frame over {frames:.0} frames: graphics queue {:.2} ms in {} kinds, compute \
+        "the card's time by what ran (BOOTLEG_CARD_TIMES), per frame over {frames:.0} frames: graphics queue {:.2} ms in {} kinds, compute \
          queue {:.2} ms in {} kinds, {:.1} marks not taken (list full); the heaviest as ms a frame (stretches a \
          frame, the longest stretch in ms): {}; the draws of all pipelines by their last stage's program (the pixel \
          program where there is one), the heaviest thirty of {} as ms a frame: {}",
@@ -970,7 +970,7 @@ pub(crate) fn report() {
     crate::descriptor::stage::ways::report(frames);
     if !stood.is_empty() {
         tracing::info!(
-            "the time submissions stood sent and not begun (KOVAK_CARD_TIMES), per frame over {frames:.0} frames, by the \
+            "the time submissions stood sent and not begun (BOOTLEG_CARD_TIMES), per frame over {frames:.0} frames, by the \
              waits put on their queue ahead of them: {}",
             stood.join("; ")
         );
@@ -997,13 +997,13 @@ pub(crate) fn pipeline(p: &crate::pipeline::host::HostPipeline) -> Cow<'static, 
 }
 
 /// A program's name in a mark: the name the names file gives its hash
-/// (`KOVAK_SHADER_NAMES`: a file of lines `hash<TAB>name`, read once),
+/// (`BOOTLEG_SHADER_NAMES`: a file of lines `hash<TAB>name`, read once),
 /// else its stage and hash. With the sums on, the stage and hash follow a
 /// name: the sums are read to find a program by.
 pub(crate) fn program(stage: &str, hash: &str) -> Cow<'static, str> {
     static NAMES: OnceLock<std::collections::HashMap<String, String>> = OnceLock::new();
     let names = NAMES.get_or_init(|| {
-        let text = std::env::var_os("KOVAK_SHADER_NAMES").and_then(|path| std::fs::read_to_string(path).ok());
+        let text = std::env::var_os("BOOTLEG_SHADER_NAMES").and_then(|path| std::fs::read_to_string(path).ok());
         text.iter()
             .flat_map(|t| t.lines())
             .filter_map(|line| {

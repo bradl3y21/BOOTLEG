@@ -181,12 +181,12 @@ fn heap_size_of(kind: Kind) -> u64 {
     static CARD: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     let card = if kind == Kind::Card {
         *CARD.get_or_init(|| {
-            let raw = std::env::var("KOVAK_CARD_HEAP_MB").ok()?;
+            let raw = std::env::var("BOOTLEG_CARD_HEAP_MB").ok()?;
             let size = card_heap_override(&raw);
             if let Some(bytes) = size {
                 tracing::info!("card buffer heap override: {} MiB", bytes >> 20);
             } else {
-                tracing::warn!("KOVAK_CARD_HEAP_MB expects 32, 64 or 128, using automatic sizing");
+                tracing::warn!("BOOTLEG_CARD_HEAP_MB expects 32, 64 or 128, using automatic sizing");
             }
             size
         })

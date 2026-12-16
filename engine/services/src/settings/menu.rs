@@ -3,14 +3,14 @@
 //! arrows, Enter, Escape, Tab and the page keys (`crate::modules::gameinput`
 //! gives the buttons held at each of its polls). While it is open, and
 //! until everything is let go after it closes, the title is given no pad
-//! or keyboard input. Drawn by `kovak_gpu::overlay`.
+//! or keyboard input. Drawn by `bootleg_gpu::overlay`.
 
 mod fov;
 
 use std::time::{Duration, Instant};
 
-use kovak_game::settings::{Page, Target, When};
-use kovak_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
+use bootleg_game::settings::{Page, Target, When};
+use bootleg_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
 
 use crate::modules::gameinput::mnk;
 use crate::vehicle::AutoCenterMode;
@@ -150,15 +150,15 @@ fn pick(index: usize) -> Pick {
 
 /// Hide Native when the active profile, output or backend cannot use it.
 /// Recheck on confirmation too, in case the backend changed while editing.
-fn hidden(def: &kovak_game::settings::Setting, index: usize) -> bool {
+fn hidden(def: &bootleg_game::settings::Setting, index: usize) -> bool {
     matches!(def.target, Target::UpscalerScale)
         && pick(index).is_some_and(|i| def.choices[i].value == 1.0)
-        && !kovak_gpu::dlss::native_available()
+        && !bootleg_gpu::dlss::native_available()
 }
 
 /// The next choice from `from` by `step` (1 or `n - 1`) of `n`, past those
 /// the menu leaves out.
-fn step_choice(def: &kovak_game::settings::Setting, from: usize, step: usize, n: usize) -> usize {
+fn step_choice(def: &bootleg_game::settings::Setting, from: usize, step: usize, n: usize) -> usize {
     let mut at = from;
     for _ in 0..n {
         at = (at + step) % n;
@@ -851,7 +851,7 @@ fn show_controls(s: &State) {
 
     let status = s.menu.note.clone().unwrap_or_else(|| match mnk::bindings_path() {
         Some(p) => format!("File: {}", p.display()),
-        None => "Inactive: Mouse & Keyboard disabled (KOVAK_MNK=0, Enabled=0, or invalid bindings.ini).".to_owned(),
+        None => "Inactive: Mouse & Keyboard disabled (BOOTLEG_MNK=0, Enabled=0, or invalid bindings.ini).".to_owned(),
     });
     let max_status = (COLUMNS - 2) as usize;
     let status = if status.chars().count() > max_status {
@@ -1029,7 +1029,7 @@ mod tests {
         use std::sync::atomic::Ordering;
 
         // load and applying touch process-wide settings shared with other tests.
-        const CHILD: &str = "KOVAK_TEST_REFLECTION_RESTART";
+        const CHILD: &str = "BOOTLEG_TEST_REFLECTION_RESTART";
         if std::env::var_os(CHILD).is_none() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
@@ -1045,7 +1045,7 @@ mod tests {
             return;
         }
 
-        let root = std::env::temp_dir().join(format!("kovak-reflections-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("bootleg-reflections-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
         let path = root.join("settings.ini");
         std::fs::write(&path, "[untested]\nreflection_quality = default\n").unwrap();
@@ -1112,7 +1112,7 @@ mod tests {
     #[test]
     fn the_screen_effects_help_fits_the_panel() {
         for key in ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze"] {
-            let def = kovak_game::settings::SETTINGS.iter().find(|s| s.key == key).expect(key);
+            let def = bootleg_game::settings::SETTINGS.iter().find(|s| s.key == key).expect(key);
             let about = wrap(def.about, (COLUMNS - 2) as usize);
             assert!(about.len() <= ABOUT_ROWS, "{key}: {about:?}");
             assert!(def.about.starts_with("Experimental"), "{key}");

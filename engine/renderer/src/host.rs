@@ -263,7 +263,7 @@ pub(crate) struct Host {
     /// of the threads' own view heaps ([`TargetViews`]).
     rtv_size: u32,
     dsv_size: u32,
-    /// With `KOVAK_D3D12_DEBUG` set: the debug layer's messages.
+    /// With `BOOTLEG_D3D12_DEBUG` set: the debug layer's messages.
     messages: Option<ID3D12InfoQueue>,
     presenter: Mutex<Option<Presenter>>,
     /// The adapter the device is on, for its memory budget
@@ -351,7 +351,7 @@ fn keep_copy(number: u64, (lease, list): Small) {
 /// Copy-queue work still needs a fence signal ([`Host::signal_copies`]).
 static COPIES_UNSIGNALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-// Adapted from upstream GPU fork b6572d08, via iceboerg00/kovak-amd
+// Adapted from upstream GPU fork b6572d08, via iceboerg00/bootleg-amd
 // be97eb5 (GPL-3.0). Keep the extra ordering opt-in on other adapters.
 fn new_tiles_after_copies(amd: bool, setting: Option<&str>) -> bool {
     match setting.map(str::trim) {
@@ -650,7 +650,7 @@ pub(crate) fn available_commit_headroom() -> Option<u64> {
     ok.then_some(m.ullAvailPageFile)
 }
 
-/// Optional card mirrors only. Adapted from dazacode's Project Kovak #919
+/// Optional card mirrors only. Adapted from dazacode's BOOTLEG #919
 /// (upstream project #1162, Kelvaroq 0091/0099). Opt in with a positive MiB
 /// count. A system-only mirror can itself need a CPU snapshot on writes.
 fn host_ram_floor_mb(value: Option<&str>) -> u64 {
@@ -664,7 +664,7 @@ static SHADOW_RAM_LOW: AtomicBool = AtomicBool::new(false);
 /// so the gate can reopen. A failed query leaves placement unrestricted.
 pub(crate) fn sample_shadow_ram(have_windows: bool) -> Option<u64> {
     static FLOOR: OnceLock<u64> = OnceLock::new();
-    let floor = *FLOOR.get_or_init(|| host_ram_floor_mb(std::env::var("KOVAK_HOST_RAM_FLOOR_MB").ok().as_deref()));
+    let floor = *FLOOR.get_or_init(|| host_ram_floor_mb(std::env::var("BOOTLEG_HOST_RAM_FLOOR_MB").ok().as_deref()));
     update_shadow_ram(&SHADOW_RAM_LOW, floor, have_windows, available_physical_ram)
 }
 
@@ -800,14 +800,14 @@ pub(crate) fn started() -> u64 {
     STARTED.load(Ordering::Acquire)
 }
 
-/// `KOVAK_NOTE_BUFFERS=1`: whether host objects of 1 MiB or more are
+/// `BOOTLEG_NOTE_BUFFERS=1`: whether host objects of 1 MiB or more are
 /// logged as they are made and as they go ([`note_buffer`], [`note_texture`]).
 fn notes_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("KOVAK_NOTE_BUFFERS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("BOOTLEG_NOTE_BUFFERS").is_some_and(|v| v == "1"))
 }
 
-/// `KOVAK_NOTE_BUFFERS=1`: a log line for each host buffer of 1 MiB or
+/// `BOOTLEG_NOTE_BUFFERS=1`: a log line for each host buffer of 1 MiB or
 /// more as it is made (what it is for, its size, its address on the card),
 /// and one as the host destroys it ([`Gone`]), to name the objects whose
 /// memory a fault report's address lay in: the report lists every range
@@ -822,7 +822,7 @@ pub(crate) fn note_buffer(what: &'static str, buffer: &ID3D12Resource, size: u64
     Gone::attach(buffer, what, format!("size={size} at={at:#x}"));
 }
 
-/// `KOVAK_NOTE_BUFFERS=1`: as [`note_buffer`], for a host texture of 1 MiB
+/// `BOOTLEG_NOTE_BUFFERS=1`: as [`note_buffer`], for a host texture of 1 MiB
 /// or more (by the host's allocation size). D3D12 gives a texture no address
 /// on the card: the fault report names its range by the image's size, levels
 /// and format, so its line gives those.
@@ -1643,7 +1643,7 @@ pub fn on_failure(report: fn(&str) -> !) {
 }
 
 /// What the runtime prints with the diagnostics report, after the GPU side's
-/// lines (`kovak-hle`: the storage module's counts, the settings
+/// lines (`bootleg-hle`: the storage module's counts, the settings
 /// manager's update), in the order they were added.
 static ON_REPORT: Mutex<Vec<fn()>> = Mutex::new(Vec::new());
 
@@ -1653,7 +1653,7 @@ pub fn on_report(report: fn()) {
 }
 
 /// What the runtime prints with each report in every build, release too
-/// (`kovak-hle` gameinput's line).
+/// (`bootleg-hle` gameinput's line).
 static ON_EVERY_REPORT: OnceLock<fn()> = OnceLock::new();
 
 /// Sets what the runtime prints with each report, in every build.
@@ -1662,7 +1662,7 @@ pub fn on_every_report(report: fn()) {
 }
 
 /// What each of the layer's threads that does a frame's work beside the
-/// title's threads calls first (`kovak-hle`'s placement: binds it where
+/// title's threads calls first (`bootleg-hle`'s placement: binds it where
 /// the title's threads run).
 static ON_FRAME_THREAD: OnceLock<fn()> = OnceLock::new();
 
@@ -1729,7 +1729,7 @@ pub(crate) fn disable_thread_power_throttling() {
     }
 }
 
-/// Per-frame microsecond breakdown slots for hitch diagnostics (`KOVAK_HITCH_MS`).
+/// Per-frame microsecond breakdown slots for hitch diagnostics (`BOOTLEG_HITCH_MS`).
 pub(crate) const HITCH_PRESENT: usize = 0;
 pub(crate) const HITCH_DLSSFG: usize = 1;
 pub(crate) const HITCH_PREP: usize = 2;
@@ -1787,7 +1787,7 @@ pub(crate) fn note_hitch_us(slot: usize, us: u64) {
 fn hitch_threshold_us() -> u64 {
     static THRESH: OnceLock<u64> = OnceLock::new();
     *THRESH.get_or_init(|| {
-        std::env::var("KOVAK_HITCH_MS")
+        std::env::var("BOOTLEG_HITCH_MS")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .unwrap_or(65)
@@ -1807,7 +1807,7 @@ pub(crate) fn frame_thread() {
 }
 
 /// Ends the run on a host GPU failure: what failed, the removal reason and
-/// the debug layer's first error, if any (`KOVAK_D3D12_DEBUG=1` names
+/// the debug layer's first error, if any (`BOOTLEG_D3D12_DEBUG=1` names
 /// the command, on a D3D12 that has the layer).
 pub(crate) fn fail(what: std::fmt::Arguments) -> ! {
     let mut text = what.to_string();
@@ -1822,7 +1822,7 @@ pub(crate) fn fail(what: std::fmt::Arguments) -> ! {
         match host.log_messages() {
             Some(first) => text.push_str(&format!("; debug layer: {first}")),
             None if host.messages.is_none() => text.push_str(
-                "; no debug layer messages (KOVAK_D3D12_DEBUG=1, where the D3D12 has the layer; \
+                "; no debug layer messages (BOOTLEG_D3D12_DEBUG=1, where the D3D12 has the layer; \
                  vkd3d-proton has none, and reports a fault in its own log with VKD3D_CONFIG=fault and \
                  VKD3D_DEBUG=err)",
             ),
@@ -2124,18 +2124,18 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
     unsafe {
         // The debug layer under its switch, in every build: a fault that
         // shows only at a release build's frame times is looked for there.
-        let debug = std::env::var_os("KOVAK_D3D12_DEBUG").is_some();
+        let debug = std::env::var_os("BOOTLEG_D3D12_DEBUG").is_some();
         if debug {
             let mut layer: Option<ID3D12Debug> = None;
             match D3D12GetDebugInterface(&mut layer) {
                 Ok(()) => layer.iter().for_each(|l| l.EnableDebugLayer()),
-                Err(e) => tracing::warn!(error = %e, "D3D12 debug layer: not available (KOVAK_D3D12_DEBUG)"),
+                Err(e) => tracing::warn!(error = %e, "D3D12 debug layer: not available (BOOTLEG_D3D12_DEBUG)"),
             }
-            // GPU-based validation (`KOVAK_D3D12_GBV`): out-of-range
+            // GPU-based validation (`BOOTLEG_D3D12_GBV`): out-of-range
             // descriptor heap indices and the like become messages naming
             // the command instead of page faults. Without state tracking
             // (directly indexed textures are not transitioned).
-            if std::env::var_os("KOVAK_D3D12_GBV").is_some()
+            if std::env::var_os("BOOTLEG_D3D12_GBV").is_some()
                 && let Some(l) = &layer
             {
                 if let Ok(d1) = l.cast::<ID3D12Debug1>() {
@@ -2146,7 +2146,7 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
                         D3D12_GPU_BASED_VALIDATION_FLAGS_DISABLE_STATE_TRACKING,
                     );
                 }
-                tracing::debug!("D3D12 debug layer: GPU-based validation on (KOVAK_D3D12_GBV)");
+                tracing::debug!("D3D12 debug layer: GPU-based validation on (BOOTLEG_D3D12_GBV)");
             }
         }
         // Device-removed data (the command that faulted, the faulting
@@ -2159,17 +2159,17 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
                     dred.SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
                     dred.SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
                     tracing::info!(
-                        "device-removed data (DRED) on (KOVAK_D3D12_DRED): auto-breadcrumbs and page faults \
+                        "device-removed data (DRED) on (BOOTLEG_D3D12_DRED): auto-breadcrumbs and page faults \
                          are recorded for a GPU crash's report, at a little GPU and CPU time"
                     );
                 }
                 Ok(None) => tracing::warn!(
-                    "device-removed data (DRED): this D3D12 gave no settings (KOVAK_D3D12_DRED); a GPU crash's \
+                    "device-removed data (DRED): this D3D12 gave no settings (BOOTLEG_D3D12_DRED); a GPU crash's \
                      report will have no breadcrumbs or faulting address"
                 ),
                 Err(e) => tracing::warn!(
                     error = %e,
-                    "device-removed data (DRED): not available from this D3D12 (KOVAK_D3D12_DRED); a GPU \
+                    "device-removed data (DRED): not available from this D3D12 (BOOTLEG_D3D12_DRED); a GPU \
                      crash's report will have no breadcrumbs or faulting address"
                 ),
             }
@@ -2178,13 +2178,13 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
         let adapter = selected.cast::<IDXGIAdapter3>().ok();
         let nvidia = desc.VendorId == 0x10de;
         let amd = desc.VendorId == 0x1002;
-        let rdna2 = amd && kovak_shader::emit::rdna2_device(desc.DeviceId);
+        let rdna2 = amd && bootleg_shader::emit::rdna2_device(desc.DeviceId);
         // Set these before any worker, heap probe, or translation cache key
         // is made (upstream GPU fork 830c64b, 48f5910). The console DXGI shim
         // always reports AMD and is not the host's adapter.
-        kovak_shader::emit::set_host_nvidia(nvidia);
-        kovak_shader::emit::set_host_amd(amd);
-        kovak_shader::emit::set_host_rdna2(rdna2);
+        bootleg_shader::emit::set_host_nvidia(nvidia);
+        bootleg_shader::emit::set_host_amd(amd);
+        bootleg_shader::emit::set_host_rdna2(rdna2);
         if amd {
             crate::pipeline::set_glass_safe_device(desc.DeviceId);
         }
@@ -2222,7 +2222,7 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
             .is_ok()
         {
             tracing::info!(min = o1.WaveLaneCountMin, max = o1.WaveLaneCountMax, "host device: wave lanes");
-            kovak_shader::emit::set_host_max_wave(o1.WaveLaneCountMax);
+            bootleg_shader::emit::set_host_max_wave(o1.WaveLaneCountMax);
         }
         let messages = debug
             .then(|| device.cast::<ID3D12InfoQueue>().ok())
@@ -2246,34 +2246,34 @@ fn create(usage: HostUse) -> windows::core::Result<Host> {
         let event = CreateEventW(None, false, false, None)?;
         let rtv_size = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
         let dsv_size = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
-        if nvidia && kovak_shader::emit::host_float_bits() != 0 {
+        if nvidia && bootleg_shader::emit::host_float_bits() != 0 {
             tracing::info!(
-                bits = kovak_shader::emit::host_float_bits(),
-                "NVIDIA float forms enabled (KOVAK_HOST_FLOAT: FMax/FMin, med3 clamp, legacy_mul)"
+                bits = bootleg_shader::emit::host_float_bits(),
+                "NVIDIA float forms enabled (BOOTLEG_HOST_FLOAT: FMax/FMin, med3 clamp, legacy_mul)"
             );
         }
         if amd {
             tracing::info!(
                 rdna2,
-                bvh_fences = kovak_shader::emit::bvh_fences_enabled(),
-                heap_first_lane = kovak_shader::emit::heap_first_lane_enabled(),
-                coherent_views = kovak_shader::emit::coherent_views_enabled(),
-                no_live_quads = kovak_shader::emit::no_live_quads(),
-                kills_go_on = kovak_shader::emit::kills_go_on_key().as_deref().unwrap_or("off"),
+                bvh_fences = bootleg_shader::emit::bvh_fences_enabled(),
+                heap_first_lane = bootleg_shader::emit::heap_first_lane_enabled(),
+                coherent_views = bootleg_shader::emit::coherent_views_enabled(),
+                no_live_quads = bootleg_shader::emit::no_live_quads(),
+                kills_go_on = bootleg_shader::emit::kills_go_on_key().as_deref().unwrap_or("off"),
                 "host device: AMD card, its workarounds are on"
             );
         }
-        if let Some(programs) = kovak_shader::emit::kills_go_on_elsewhere() {
+        if let Some(programs) = bootleg_shader::emit::kills_go_on_elsewhere() {
             tracing::warn!(
                 programs,
-                "KOVAK_KILLS_GO_ON: not applied: it is for AMD cards, and this host is not one"
+                "BOOTLEG_KILLS_GO_ON: not applied: it is for AMD cards, and this host is not one"
             );
         }
-        let unread = kovak_shader::emit::kills_go_on_unread();
+        let unread = bootleg_shader::emit::kills_go_on_unread();
         if !unread.is_empty() {
             tracing::warn!(
                 ?unread,
-                "KOVAK_KILLS_GO_ON: entries that are no 16-digit shader hash (nor all, nor 0); the value is read as unset unless all is in it"
+                "BOOTLEG_KILLS_GO_ON: entries that are no 16-digit shader hash (nor all, nor 0); the value is read as unset unless all is in it"
             );
         }
         tracing::info!("host device: D3D12 device made");
@@ -2397,7 +2397,7 @@ pub(crate) struct HostList {
     /// (`crate::barriers`): cast once when the list is made.
     pub(crate) list7: ID3D12GraphicsCommandList7,
     /// True when this host list is backed by a `D3D12_COMMAND_LIST_TYPE_COMPUTE`
-    /// allocator (`KOVAK_ASYNC_COMPUTE=1`).
+    /// allocator (`BOOTLEG_ASYNC_COMPUTE=1`).
     pub(crate) compute: bool,
     /// Work for submission time, in recorded order.
     deferred: Mutex<Deferred>,
@@ -2479,7 +2479,7 @@ pub(crate) struct HostList {
     /// Whether this list recorded ray-tracing traversal reads (`rt::structure`
     /// or `rt::heap_structures`) or acceleration-structure/positions writes
     /// (`rt::record_jobs` or `rt::copied`), for cross-queue ordering in [`Touch`]
-    /// (kovak #5507).
+    /// (bootleg #5507).
     rt_read: std::sync::atomic::AtomicBool,
     rt_write: std::sync::atomic::AtomicBool,
     /// What the title's list holds that this host list does not show, as
@@ -2515,7 +2515,7 @@ pub(crate) struct HostList {
     /// at `ExecuteCommandLists` (`Host::submit`).
     gpu_work: std::sync::atomic::AtomicU8,
     /// What depth/twin copies made equal on this list when `gpu_work` is
-    /// GPU_TWIN_SYNCED (tracks up to 8 concurrent pairs under `KOVAK_TWIN_VERSIONING`).
+    /// GPU_TWIN_SYNCED (tracks up to 8 concurrent pairs under `BOOTLEG_TWIN_VERSIONING`).
     synced_twin: Mutex<TwinSyncTracker>,
     /// Title barriers can be replayed on a submission prelude when the
     /// list only records barriers and no depth-twin work or other commands.
@@ -2541,7 +2541,7 @@ pub(crate) struct HostList {
     /// (for device-removed data without marker texts), with the host GPU
     /// range a copy reads.
     notes: Mutex<Vec<Note>>,
-    /// With `KOVAK_GPU_TIMING`: a GPU timestamp before each noted command
+    /// With `BOOTLEG_GPU_TIMING`: a GPU timestamp before each noted command
     /// and at the end, and where they are read back.
     #[cfg(feature = "diagnostics")]
     stamps: OnceLock<Option<(ID3D12QueryHeap, ID3D12Resource)>>,
@@ -2775,7 +2775,7 @@ pub(crate) fn compile(
         D3DCompile(
             source.as_ptr().cast(),
             source.len(),
-            windows::core::s!("kovak"),
+            windows::core::s!("bootleg"),
             None,
             None,
             entry,
@@ -3148,7 +3148,7 @@ fn record_twin_copy(
     true
 }
 
-/// Whether device-removed data is on (`KOVAK_D3D12_DRED`, in every
+/// Whether device-removed data is on (`BOOTLEG_D3D12_DRED`, in every
 /// build): the runtime keeps each list's commands by kind and how far the
 /// card came in it, and names what a faulting address lies in. A diagnostics
 /// build notes every command for it ([`HostList::note_op`]); a build
@@ -3158,17 +3158,17 @@ fn record_twin_copy(
 pub(crate) fn dred_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var_os("KOVAK_D3D12_DRED")
+        std::env::var_os("BOOTLEG_D3D12_DRED")
             .is_some_and(|v| !v.to_string_lossy().trim().eq_ignore_ascii_case("hw"))
     })
 }
 
 /// Hardware DRED (auto-breadcrumbs + page-fault allocation data + resource
 /// names) without disabling `fold_barriers` / `can_park` or emitting markers:
-/// enabled by either `KOVAK_D3D12_DRED=1` or `KOVAK_D3D12_DRED=hw`.
+/// enabled by either `BOOTLEG_D3D12_DRED=1` or `BOOTLEG_D3D12_DRED=hw`.
 pub(crate) fn dred_hw_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("KOVAK_D3D12_DRED").is_some())
+    *ON.get_or_init(|| std::env::var_os("BOOTLEG_D3D12_DRED").is_some())
 }
 
 /// Indirect mesh dispatches since the last frame line: the largest group
@@ -3192,12 +3192,12 @@ static GATHER_ASKED: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::ato
 static CLAMP_NOTES: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// Whether each list of a submission runs and is timed on its own, slow
-/// ones logged with their commands (`KOVAK_GPU_TIMING`, diagnostics
-/// builds; the commands are noted with `KOVAK_D3D12_DRED` on).
+/// ones logged with their commands (`BOOTLEG_GPU_TIMING`, diagnostics
+/// builds; the commands are noted with `BOOTLEG_D3D12_DRED` on).
 #[cfg(feature = "diagnostics")]
 fn timing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("KOVAK_GPU_TIMING").is_some())
+    *ON.get_or_init(|| std::env::var_os("BOOTLEG_GPU_TIMING").is_some())
 }
 
 /// [`timing`] for the other modules.
@@ -3242,7 +3242,7 @@ pub(crate) fn heap_kind(resource: &ID3D12Resource) -> String {
 /// Whether host objects are named: with device-removed data on, whose
 /// report names the allocations a page fault hit; with NVIDIA's Aftermath
 /// on (`crate::aftermath`, a build with the `aftermath` feature), whose dump names the resource a faulting
-/// address lay in, alive or destroyed; or with `KOVAK_NAME_OBJECTS` set
+/// address lay in, alive or destroyed; or with `BOOTLEG_NAME_OBJECTS` set
 /// (in every build), for a report taken outside the program: the same dump
 /// through Nsight's crash-dump monitor (under vkd3d-proton the names reach
 /// the driver only with `debug_utils` in `VKD3D_CONFIG`).
@@ -3257,7 +3257,7 @@ fn aftermath_wanted() -> bool {
 pub(crate) fn names_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        dred_hw_on() || aftermath_wanted() || std::env::var_os("KOVAK_NAME_OBJECTS").is_some()
+        dred_hw_on() || aftermath_wanted() || std::env::var_os("BOOTLEG_NAME_OBJECTS").is_some()
     })
 }
 
@@ -4009,7 +4009,7 @@ static HEAP_SCATTER: OnceLock<Option<HeapScatter>> = OnceLock::new();
 fn heap_scatter_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("KOVAK_HEAP_SCATTER")
+        std::env::var("BOOTLEG_HEAP_SCATTER")
             .is_ok_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
     })
 }
@@ -4714,7 +4714,7 @@ impl Drop for Deferred {
 }
 
 /// Whether a queue's submissions go to the card without a wait for each:
-/// always but in the timing run (`KOVAK_GPU_TIMING`, which waits for
+/// always but in the timing run (`BOOTLEG_GPU_TIMING`, which waits for
 /// every list on its own).
 ///
 /// Every submission was prepared, sent, waited for and copied back before
@@ -4813,7 +4813,7 @@ impl Drop for Deferred {
 /// when it runs, not when the list is submitted).
 pub(crate) fn late() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("KOVAK_GPU_TIMING").is_none())
+    *ON.get_or_init(|| std::env::var_os("BOOTLEG_GPU_TIMING").is_none())
 }
 
 /// Told when something joins [`LINE`], for the thread that lands flights
@@ -5240,7 +5240,7 @@ struct Touch {
     /// The host copies the fills of [`fill_late`] read in the preludes.
     fills: FastSet<usize>,
     /// Whether any list in this submission read or wrote host ray-tracing
-    /// acceleration structures / positions pools (kovak #5507).
+    /// acceleration structures / positions pools (bootleg #5507).
     rt_read: bool,
     rt_write: bool,
     /// The value of its host queue's fence signalled last before its
@@ -5405,7 +5405,7 @@ fn meet(a: &Touch, b: &Touch) -> Shared {
     }
     // Order cross-queue ray-tracing structure/positions writes against any RT
     // read or write on the other queue (non-RT compute still overlaps freely;
-    // kovak #5507).
+    // bootleg #5507).
     if (a.rt_write && (b.rt_read || b.rt_write)) || (b.rt_write && a.rt_read) {
         s.order = true;
     }
@@ -6026,7 +6026,7 @@ fn clone_step_shadow(runs: &[&HostList], list: usize, step_idx: usize) -> Option
 
 /// a flight's writes now.
 fn plan_card_order(runs: &[&HostList]) {
-    let _zone = kovak_tracy::zone!("plan_card_order");
+    let _zone = bootleg_tracy::zone!("plan_card_order");
     use std::sync::Arc;
     PLANNED.with(|p| p.borrow_mut().clear());
     CARD_COPIES.with(|c| c.borrow_mut().clear());
@@ -6504,7 +6504,7 @@ fn flying() -> bool {
 /// another host copy over the same bytes) and runs steps of ours that may
 /// read or write it anywhere; what the flights write is not there yet.
 fn late_blocked(runs: &[&HostList]) -> Option<usize> {
-    let _zone = kovak_tracy::zone!("late_blocked");
+    let _zone = bootleg_tracy::zone!("late_blocked");
     let (written, by_copy) = {
         let line = line();
         if line.written.is_empty() {
@@ -6814,14 +6814,14 @@ impl Drop for MmcssGuard {
     }
 }
 
-/// Elevates the current worker thread (`kovak-relay` / `kovak-land`): defaults
+/// Elevates the current worker thread (`bootleg-relay` / `bootleg-land`): defaults
 /// to `THREAD_PRIORITY_ABOVE_NORMAL` on all CPUs to avoid Windows MMCSS
 /// real-time priority inversions (especially on hybrid P+E CPUs; credit:
-/// Xmarc / @recompdev). Set `KOVAK_MMCSS_RELAY=1` to opt into `avrt.dll`
+/// Xmarc / @recompdev). Set `BOOTLEG_MMCSS_RELAY=1` to opt into `avrt.dll`
 /// MMCSS `"Games"` registration.
 fn boost_mmcss_games() -> MmcssGuard {
     static USE_MMCSS: OnceLock<bool> = OnceLock::new();
-    let use_mmcss = *USE_MMCSS.get_or_init(|| match std::env::var("KOVAK_MMCSS_RELAY").ok().as_deref().map(str::trim) {
+    let use_mmcss = *USE_MMCSS.get_or_init(|| match std::env::var("BOOTLEG_MMCSS_RELAY").ok().as_deref().map(str::trim) {
         Some("1" | "on" | "true" | "ON" | "TRUE") => true,
         _ => false,
     });
@@ -6893,7 +6893,7 @@ fn late_helper() {
             }
             line.poke = false;
         }
-        let _zone = kovak_tracy::zone!("queues looked at after a landing");
+        let _zone = bootleg_tracy::zone!("queues looked at after a landing");
         crate::queue::release_held(false, crate::queue::Releaser::Helper);
     }
 }
@@ -6903,16 +6903,16 @@ fn late_helper() {
 fn late_threads() {
     static HELPER: std::sync::Once = std::sync::Once::new();
     HELPER.call_once(|| {
-        if let Err(e) = std::thread::Builder::new().name("kovak-late-wait".into()).spawn(late_helper) {
+        if let Err(e) = std::thread::Builder::new().name("bootleg-late-wait".into()).spawn(late_helper) {
             tracing::warn!(error = %e, "submissions: no thread to look at what queues hold once flights land");
         }
         // Without it landed lists would never come back for reuse.
-        if let Err(e) = std::thread::Builder::new().name("kovak-land".into()).spawn(lander) {
+        if let Err(e) = std::thread::Builder::new().name("bootleg-land".into()).spawn(lander) {
             fail(format_args!("no thread to reset the lists of landed submissions: {e}"));
         }
         tracing::debug!("submissions: sent to the card without a wait for each, landed by a thread of their own");
         // Without it nothing would ever land.
-        if let Err(e) = std::thread::Builder::new().name("kovak-relay".into()).spawn(relay_worker) {
+        if let Err(e) = std::thread::Builder::new().name("bootleg-relay".into()).spawn(relay_worker) {
             fail(format_args!("no thread to land submissions sent ahead: {e}"));
         }
     });
@@ -7069,7 +7069,7 @@ fn relay_worker() {
 /// `Shadow::relay_merge`, which does not write the copy, and the ranges
 /// are not done with here (each flight's are, afterwards).
 fn relay_hand_back(back: &[Declared]) {
-    let _zone = kovak_tracy::zone!("relay: hand back what shaders wrote");
+    let _zone = bootleg_tracy::zone!("relay: hand back what shaders wrote");
     let mut work: Vec<(std::sync::Arc<crate::shadow::Shadow>, usize, usize)> = Vec::new();
     for (shadow, declared) in back {
         if shadow.carded() {
@@ -7472,7 +7472,7 @@ fn read_backs(list: &HostList) {
 /// After the card ran what declared `back`: what shaders wrote there goes
 /// into title memory, and the ranges are done with.
 fn hand_back(back: &[Declared]) {
-    let _zone = kovak_tracy::zone!("hand back what shaders wrote");
+    let _zone = bootleg_tracy::zone!("hand back what shaders wrote");
     // Every range first (the pieces that differ, found on several threads),
     // then the merges, in order. Each byte compared once: the world
     // declares dozens of views of its 174 MB heap that overlap almost
@@ -7516,11 +7516,11 @@ fn hand_back(back: &[Declared]) {
 /// Whether pre-submission helper lists on `GRAPHICS` (`object_send`,
 /// `texture_drain`, `mips_send`, `readback_up`) coalesce into the submission's
 /// `ExecuteCommandLists` batch instead of submitting separate
-/// `ExecuteCommandLists` calls (`KOVAK_COALESCE_SENDS`: default on; set `0`/`off` to disable).
+/// `ExecuteCommandLists` calls (`BOOTLEG_COALESCE_SENDS`: default on; set `0`/`off` to disable).
 fn coalesce_sends() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        !std::env::var("KOVAK_COALESCE_SENDS")
+        !std::env::var("BOOTLEG_COALESCE_SENDS")
             .is_ok_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
     })
 }
@@ -7788,7 +7788,7 @@ impl Host {
     /// A host list, open on one of this thread's allocators or closed on
     /// none.
     fn make_list(&self, open: bool, compute: bool) -> windows::core::Result<HostList> {
-        let _zone = kovak_tracy::zone!("host list made");
+        let _zone = bootleg_tracy::zone!("host list made");
         let kind = crate::queues::allocator_kind(compute);
         let is_compute = kind == crate::allocators::COMPUTE;
         let (lease, list) = if open {
@@ -7880,11 +7880,11 @@ impl Host {
             .as_ref()?;
         WATCH.call_once(|| {
             for queue in [crate::queues::GRAPHICS, crate::queues::COMPUTE] {
-                let name = format!("kovak-card-clock-{}", crate::queues::name(queue));
+                let name = format!("bootleg-card-clock-{}", crate::queues::name(queue));
                 if let Err(e) = std::thread::Builder::new().name(name).spawn(move || card_clock_watch(clock, queue)) {
                     tracing::warn!(error = %e, "card's clock: no thread; its idle times stay 0");
                 }
-                let name = format!("kovak-card-clock-{}-held", crate::queues::name(queue));
+                let name = format!("bootleg-card-clock-{}-held", crate::queues::name(queue));
                 if let Err(e) = std::thread::Builder::new().name(name).spawn(move || card_clock_held(clock, queue)) {
                     tracing::warn!(error = %e, "card's clock: no thread; its held times stay 0");
                 }
@@ -8056,7 +8056,7 @@ impl Host {
     /// it back behind its writers, and no rule of the title's read so far
     /// orders a CPU write into it against that.
     fn small_send(&self, number: u64, coalesce: Option<&mut PreludeSends>) {
-        let _zone = kovak_tracy::zone!("small_send");
+        let _zone = bootleg_tracy::zone!("small_send");
         let owned = if crate::shadow::owned_sends_waiting() { crate::shadow::owned_sends(number) } else { Vec::new() };
         if owned.is_empty() {
             return;
@@ -8229,7 +8229,7 @@ impl Host {
         let Some(scatter) = HEAP_SCATTER.get_or_init(|| HeapScatter::init(self)).as_ref() else {
             return false;
         };
-        let _zone = kovak_tracy::zone!("heap scatter upload");
+        let _zone = bootleg_tracy::zone!("heap scatter upload");
         const CHUNK_BYTES: u64 = 16 * 1024;
         let upload = |index: usize| copies[index].upload();
         let plan = copy_stream::prepare(copies.len(), upload);
@@ -8376,7 +8376,7 @@ impl Host {
     /// and write (the upload buffers and the destinations) is the caller's
     /// to keep until then.
     pub(crate) fn copy_send<R: std::borrow::Borrow<ID3D12Resource>>(&self, number: u64, copies: &[CopyUp<R>]) {
-        let _zone = kovak_tracy::zone!("copy_send");
+        let _zone = bootleg_tracy::zone!("copy_send");
         if copies.is_empty() {
             return;
         }
@@ -8477,7 +8477,7 @@ impl Host {
     /// piece takes its chunks before its bytes are queued), and the copy
     /// queue goes behind them ([`Host::copies_behind_tiles`]).
     fn pieces_send(&self, number: u64) {
-        let _zone = kovak_tracy::zone!("pieces_send");
+        let _zone = bootleg_tracy::zone!("pieces_send");
         let copies = crate::pieces::take();
         if copies.is_empty() {
             return;
@@ -8508,7 +8508,7 @@ impl Host {
     /// copy now runs before every list that may read them, or whose texture
     /// left the registry.
     fn texture_send(&self, number: u64, mut coalesce: Option<&mut PreludeSends>) {
-        let _zone = kovak_tracy::zone!("texture_send");
+        let _zone = bootleg_tracy::zone!("texture_send");
         // The mip handles' first: a handle's slots are made again after its
         // texture's copies, under the same holds.
         let t = std::time::Instant::now();
@@ -8642,7 +8642,7 @@ impl Host {
         for handle in drained.mirrors {
             crate::descriptor::remake(handle, crate::descriptor::host::By::Drain);
         }
-        // (`KOVAK_FILLED_LEVELS`) Slots whose texture's first level with bytes changed.
+        // (`BOOTLEG_FILLED_LEVELS`) Slots whose texture's first level with bytes changed.
         for handle in drained.remakes {
             crate::descriptor::remake(handle, crate::descriptor::host::By::Drain);
         }
@@ -8675,7 +8675,7 @@ impl Host {
         }
         let t_resolve = std::time::Instant::now();
         note_hitch_us(HITCH_MIPS_OPS, ops.len() as u64);
-        let _zone = kovak_tracy::zone!("mips: the handles' copies");
+        let _zone = bootleg_tracy::zone!("mips: the handles' copies");
         crate::mips::prepare_burst(&ops);
         struct Seen {
             hosted: std::sync::Arc<Hosted>,
@@ -8994,7 +8994,7 @@ impl Host {
     /// where those do not hold a copy's write (`crate::barriers::bracket`),
     /// copies every upload in event order, and takes it back.
     fn object_send(&self, number: u64, coalesce: Option<&mut PreludeSends>) {
-        let _zone = kovak_tracy::zone!("object_send");
+        let _zone = bootleg_tracy::zone!("object_send");
         let uploads = crate::texevents::take_objects();
         if uploads.is_empty() {
             return;
@@ -9310,7 +9310,7 @@ impl Host {
         tail: Option<&SubmissionTail<'_>>,
         coalesce: Option<&mut PreludeSends>,
     ) -> Option<CardPlan> {
-        let _zone = kovak_tracy::zone!("card_before: copies in the card's memory up");
+        let _zone = bootleg_tracy::zone!("card_before: copies in the card's memory up");
         use std::sync::Arc;
         // The ranges this submission's shaders may write, per copy in card memory.
         let declared: Vec<Declared> =
@@ -9768,7 +9768,7 @@ impl Host {
         // SAFETY: D3D12 objects and an event handle, used under the lock.
         unsafe impl Send for Own {}
         static OWN: Mutex<Option<Own>> = Mutex::new(None);
-        let _zone = kovak_tracy::zone!("mips: a level read back");
+        let _zone = bootleg_tracy::zone!("mips: a level read back");
         let mut own = OWN.lock().unwrap_or_else(|e| e.into_inner());
         if own.is_none() {
             let list = self.own_pair()?;
@@ -9809,7 +9809,7 @@ impl Host {
                 graphics.Signal(fence, sent)?;
                 self.card_sent(crate::queues::GRAPHICS);
                 fence.SetEventOnCompletion(sent, event)?;
-                let _waiting = kovak_tracy::zone!("wait: the card (a level read back)");
+                let _waiting = bootleg_tracy::zone!("wait: the card (a level read back)");
                 wait_card(event, "a mip level read back");
                 Ok(())
             })()
@@ -9847,7 +9847,7 @@ impl Host {
     /// flights' own compare lists put them ([`Host::relay_card_inflight`]);
     /// only a landing that cannot take them from there fetches, as here.
     fn relay_card_back(&self, plans: &[&CardPlan], fetch: &mut Option<RelayFetch>) {
-        let _zone = kovak_tracy::zone!("relay: card copies back");
+        let _zone = bootleg_tracy::zone!("relay: card copies back");
         if inflight_fetch() {
             let landed = self.relay_card_inflight(plans);
             inflight_tickets_landed(plans);
@@ -9965,7 +9965,7 @@ impl Host {
                 drop(order);
                 self.card_sent(crate::queues::GRAPHICS);
                 fence.SetEventOnCompletion(sent, event)?;
-                let waiting = kovak_tracy::zone!("wait: the card (card copies fetched)");
+                let waiting = bootleg_tracy::zone!("wait: the card (card copies fetched)");
                 wait_card(event, "card copies fetched");
                 drop(waiting);
                 Ok(after)
@@ -10053,7 +10053,7 @@ impl Host {
     /// the slots lands the old way for all its pieces, not only the ones
     /// left out.
     fn relay_card_inflight(&self, plans: &[&CardPlan]) -> bool {
-        let _zone = kovak_tracy::zone!("relay: card copies fetched in flight");
+        let _zone = bootleg_tracy::zone!("relay: card copies fetched in flight");
         use std::sync::Arc;
         type Piece = (Arc<crate::shadow::Shadow>, usize, usize, usize, u64);
         let mut pieces: Vec<Piece> = Vec::new();
@@ -10177,7 +10177,7 @@ impl Host {
     /// bottom-of-pipe writes and the fence signals behind it. Title memory
     /// is complete before the title is told anything.
     fn relay_land(&self, items: Vec<Late>, fetch: &mut Option<RelayFetch>) {
-        let _zone = kovak_tracy::zone!("relay: land flights");
+        let _zone = bootleg_tracy::zone!("relay: land flights");
         let landing = std::time::Instant::now();
         let _phase = crate::vmcalls::enter(crate::vmcalls::Phase::RelayLand);
         {
@@ -10342,7 +10342,7 @@ impl Host {
         submitted: &mut [u64; 2],
         seen: &mut std::collections::HashSet<(usize, usize, usize)>,
     ) {
-        let _zone = kovak_tracy::zone!("card copies back");
+        let _zone = bootleg_tracy::zone!("card copies back");
         if plan.ranges.is_empty() {
             return;
         }
@@ -10653,7 +10653,7 @@ impl Host {
     pub(crate) fn tiles_after_copies(&self) -> bool {
         static ON: OnceLock<bool> = OnceLock::new();
         *ON.get_or_init(|| {
-            let setting = std::env::var("KOVAK_TILES_AFTER_COPIES").ok();
+            let setting = std::env::var("BOOTLEG_TILES_AFTER_COPIES").ok();
             new_tiles_after_copies(self.is_amd(), setting.as_deref())
         })
     }
@@ -10666,7 +10666,7 @@ impl Host {
     /// that holds nothing of the tiles may still read or write them there.
     /// Even a new mapping can race a copy to another chunk of the same
     /// resource (D3D12 message 1047). Order these on AMD by default, with
-    /// `KOVAK_TILES_AFTER_COPIES=0` or `1` overriding new mappings only.
+    /// `BOOTLEG_TILES_AFTER_COPIES=0` or `1` overriding new mappings only.
     /// Under the submission lock, publish prior copies before the graphics
     /// wait. Only after the mapping can a later copy wait on its tile fence.
     /// Every compute submission goes behind the send ([`Host::sends_signal`]).
@@ -11055,7 +11055,7 @@ impl Host {
         if !late() {
             return;
         }
-        let _zone = kovak_tracy::zone!("settle: every flight landed", "why {why}");
+        let _zone = bootleg_tracy::zone!("settle: every flight landed", "why {why}");
         let _phase = crate::vmcalls::enter(crate::vmcalls::Phase::RelayWait);
         relay_wait(why, |line| line.line.is_empty() && !line.settling);
     }
@@ -11578,7 +11578,7 @@ impl Host {
             note_hitch_us(HITCH_HEAP_SEND, t.elapsed().as_micros() as u64);
         }
         prep_mark!(HITCH_PREP_HEAP);
-        // `KOVAK_HEAP_DIRECT` / `KOVAK_OBJECT_DIRECT`: past the last take of
+        // `BOOTLEG_HEAP_DIRECT` / `BOOTLEG_OBJECT_DIRECT`: past the last take of
         // queued heap copies and object uploads, cut this submission so writes
         // in place decided before it land before the GPU sees it.
         crate::heapfeed::cut(this_submission);
@@ -11761,7 +11761,7 @@ impl Host {
             working(was_working);
             return Some((submitted, sent));
         }
-        // Diagnostics: each list on its own, timed (`KOVAK_GPU_TIMING`).
+        // Diagnostics: each list on its own, timed (`BOOTLEG_GPU_TIMING`).
         #[cfg(feature = "diagnostics")]
         let groups: Vec<&[Option<ID3D12CommandList>]> = if let Some(firsts) = &firsts {
             firsts
@@ -11780,7 +11780,7 @@ impl Host {
         // Behind every copy the copy queue was sent so far, as above.
         self.behind_copies(crate::queues::GRAPHICS);
         for (i, group) in groups.iter().enumerate() {
-            let _zone = kovak_tracy::zone!("synchronous submission: run and wait");
+            let _zone = bootleg_tracy::zone!("synchronous submission: run and wait");
             let started = std::time::Instant::now();
             // SAFETY: closed lists; the fence and event are ours.
             unsafe {
@@ -11972,7 +11972,7 @@ impl Host {
         None
     }
 
-    /// With `KOVAK_D3D12_DRED`: the faulting address and the allocations
+    /// With `BOOTLEG_D3D12_DRED`: the faulting address and the allocations
     /// it lies in (by the names we give them) or the title memory copy just
     /// below it; for each list that did not finish, the command it stopped
     /// at and what the draws and dispatches in flight there run (the whole
@@ -12674,7 +12674,7 @@ impl HostList {
     }
 
     /// Invalidates tracked depth/twin sync proofs touching `tex_raw` while
-    /// preserving synchronized proofs of unrelated depth/twin pairs (`KOVAK_TWIN_VERSIONING`).
+    /// preserving synchronized proofs of unrelated depth/twin pairs (`BOOTLEG_TWIN_VERSIONING`).
     pub(crate) fn invalidate_twin_for(&self, tex_raw: usize) {
         if !self.has_dirty(DIRTY_SYNCED_TWIN) {
             return;
@@ -12986,7 +12986,7 @@ impl HostList {
         const COPY_SOURCE: u32 = 0x800;
         if twin.has_through() {
             static PARTIAL: OnceLock<bool> = OnceLock::new();
-            if sub != crate::barriers::WHOLE && !*PARTIAL.get_or_init(|| opt_flag("KOVAK_PLANE_RANGES")) {
+            if sub != crate::barriers::WHOLE && !*PARTIAL.get_or_init(|| opt_flag("BOOTLEG_PLANE_RANGES")) {
                 return false;
             }
             let Some(range) = plane_range(sub, depth.shape()) else { return false };
@@ -13017,7 +13017,7 @@ impl HostList {
             static TRIM: OnceLock<bool> = OnceLock::new();
             let allow_strip = !twin.has_through()
                 && depth.shape()[2] == 1
-                && *TRIM.get_or_init(|| opt_flag("KOVAK_TWIN_STRIPS"));
+                && *TRIM.get_or_init(|| opt_flag("BOOTLEG_TWIN_STRIPS"));
             let tracker = self.synced_twin.lock().unwrap_or_else(|e| e.into_inner());
             if tracker.covers(next) {
                 return false;
@@ -14038,7 +14038,7 @@ impl HostList {
     fn run_deferred(&self, batch: &mut Batch) {
         #[cfg(feature = "diagnostics")]
         use crate::copystat::{C, add};
-        let _zone = kovak_tracy::zone!("steps of a list");
+        let _zone = bootleg_tracy::zone!("steps of a list");
         #[cfg(feature = "diagnostics")]
         crate::texlevels::submitted(std::ptr::from_ref(self) as usize, started());
         {
@@ -14070,9 +14070,9 @@ impl HostList {
         }
         for step in &self.deferred().copies {
             // The profiler's zone of the step, by kind (fine zones).
-            let _zone = if kovak_tracy::fine() {
-                use kovak_tracy::location as at;
-                kovak_tracy::Zone::at(match step {
+            let _zone = if bootleg_tracy::fine() {
+                use bootleg_tracy::location as at;
+                bootleg_tracy::Zone::at(match step {
                     Step::Copy(..) => at!("step: title buffer copy"),
                     Step::Fill(..) => at!("step: fill of upload memory"),
                     Step::Refresh(..) => at!("step: refresh"),
@@ -14082,7 +14082,7 @@ impl HostList {
                     Step::GpuWrite(..) => at!("step: shader writes declared"),
                 })
             } else {
-                kovak_tracy::Zone::off()
+                bootleg_tracy::Zone::off()
             };
             // Timed only where it is counted (the CPU's copies, fills and
             // steps of ours): most steps are refreshes and shader-write
@@ -14317,7 +14317,7 @@ struct Gathered {
     to: usize,
     /// The ranges to bring up to date exactly (`Step::Exact`).
     exact: Vec<(usize, usize)>,
-    /// With `KOVAK_ASK_WHY=1`: the plain refreshes (address, bytes, who
+    /// With `BOOTLEG_ASK_WHY=1`: the plain refreshes (address, bytes, who
     /// asked) and the exact ones (`crate::askwhy`), in order.
     #[cfg(feature = "diagnostics")]
     members: Vec<(usize, usize, Ask)>,
@@ -14450,7 +14450,7 @@ impl Batch {
     }
 
     fn flush(&mut self) {
-        let _zone = kovak_tracy::zone!("flush: refreshes");
+        let _zone = bootleg_tracy::zone!("flush: refreshes");
         self.index.clear();
         let _phase = crate::vmcalls::enter(if self.refreshes.len() >= WIDE_FROM {
             crate::vmcalls::Phase::RefreshWide
@@ -14537,7 +14537,7 @@ impl Batch {
 /// tables to the region's end), which made copies run at 100-200 MB/s.
 #[track_caller]
 pub(crate) fn copy_mapped(dst: *mut u8, src: *const u8, len: usize, title_dst: bool) {
-    let _zone = kovak_tracy::zone_fine!("copy of title memory");
+    let _zone = bootleg_tracy::zone_fine!("copy of title memory");
     // A title copy to or from a piece's address (`crate::pieces`) is made
     // on the card (`crate::list` `copy_owned`); here it is refused.
     if title_dst && (crate::pieces::holds(dst as u64, len as u64) || crate::pieces::holds(src as u64, len as u64)) {
@@ -14611,7 +14611,7 @@ pub(crate) fn copy_mapped(dst: *mut u8, src: *const u8, len: usize, title_dst: b
 /// After a failed bulk read into host memory, skip contiguous holes. Never
 /// cache the query across copies: the title may remap the same address.
 fn read_sparse(src: *const u8, dst: *mut u8, len: usize) {
-    let _zone = kovak_tracy::zone!("read around unmapped pages");
+    let _zone = bootleg_tracy::zone!("read around unmapped pages");
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_NOACCESS, VirtualQuery,
     };
@@ -14701,7 +14701,7 @@ fn flights_of(line: &Line) -> Vec<&Flight> {
 /// pipelines (the title's programs it binds, and of the layer's own passes
 /// the host ray-tracing builds and position copies) and, for the
 /// first `noted` flights in a diagnostics build, the commands it noted
-/// (`KOVAK_D3D12_DRED`). `what` heads every line; `error` says them as
+/// (`BOOTLEG_D3D12_DRED`). `what` heads every line; `error` says them as
 /// errors, else as warnings.
 fn say_flights(flights: &[&Flight], what: &str, noted: usize, error: bool) {
     macro_rules! say {
@@ -15144,18 +15144,18 @@ pub(crate) fn present_flags() -> DXGI_PRESENT {
     if TEARING.load(Ordering::Relaxed) { DXGI_PRESENT_ALLOW_TEARING } else { DXGI_PRESENT(0) }
 }
 
-/// Whether explicit VSync (`KOVAK_VSYNC=1`) was requested.
+/// Whether explicit VSync (`BOOTLEG_VSYNC=1`) was requested.
 pub(crate) fn vsync_requested() -> bool {
     static VSYNC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *VSYNC.get_or_init(|| {
-        std::env::var("KOVAK_VSYNC")
+        std::env::var("BOOTLEG_VSYNC")
             .ok()
             .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"))
     })
 }
 
 /// Resolved `(sync_interval, flags)` for `IDXGISwapChain::Present`.
-/// When `KOVAK_VSYNC=1`, uses `Present(1, 0)` on plain/FSR/XeSS paths and on
+/// When `BOOTLEG_VSYNC=1`, uses `Present(1, 0)` on plain/FSR/XeSS paths and on
 /// Streamline DLSS-G when `is_vsync_support_available` is supported (falling
 /// back to `Present(0, 0)` if Streamline explicitly reports VSync unsupported).
 pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
@@ -15193,7 +15193,7 @@ struct Presenter {
     meter: Meter,
 }
 
-/// The profiler's plots (`kovak_tracy`), at each present: the frame's
+/// The profiler's plots (`bootleg_tracy`), at each present: the frame's
 /// time and its share of counters, some of which the lines below take
 /// every second (`Second`) or every five (`Lines`, diagnostics builds).
 /// Each is read at every present and the difference plotted; a counter
@@ -15216,7 +15216,7 @@ impl Plots {
 
     fn read() -> [u64; PLOTTED] {
         let mut v = [0; PLOTTED];
-        if !kovak_tracy::ON {
+        if !bootleg_tracy::ON {
             return v;
         }
         v[0] = crate::draw::drawn();
@@ -15245,7 +15245,7 @@ impl Plots {
 
     /// A frame was presented: its plots.
     fn frame(&mut self) {
-        if !kovak_tracy::ON {
+        if !bootleg_tracy::ON {
             return;
         }
         let now = Plots::read();
@@ -15253,28 +15253,28 @@ impl Plots {
         self.last = now;
         let at = std::time::Instant::now();
         if let Some(before) = self.at.replace(at) {
-            kovak_tracy::plot!("frame ms", (at - before).as_secs_f64() * 1e3);
+            bootleg_tracy::plot!("frame ms", (at - before).as_secs_f64() * 1e3);
         }
-        kovak_tracy::plot!("draws", d[0]);
-        kovak_tracy::plot!("dispatches", d[1]);
-        kovak_tracy::plot!("draws dropped", d[2]);
-        kovak_tracy::plot!("pipelines being made", crate::pipeline::making() as f64);
-        kovak_tracy::plot!("submissions", d[3]);
-        kovak_tracy::plot!("submissions: preparing ms", d[4] / 1e3);
-        kovak_tracy::plot!("submissions: waiting for the card ms", d[5] / 1e3);
-        kovak_tracy::plot!("copies ms", d[6] / 1e3);
-        kovak_tracy::plot!("copies MB", d[7] / 1e6);
-        kovak_tracy::plot!("copying back ms", d[8] / 1e3);
-        kovak_tracy::plot!("copying back MB", d[9] / 1e6);
+        bootleg_tracy::plot!("draws", d[0]);
+        bootleg_tracy::plot!("dispatches", d[1]);
+        bootleg_tracy::plot!("draws dropped", d[2]);
+        bootleg_tracy::plot!("pipelines being made", crate::pipeline::making() as f64);
+        bootleg_tracy::plot!("submissions", d[3]);
+        bootleg_tracy::plot!("submissions: preparing ms", d[4] / 1e3);
+        bootleg_tracy::plot!("submissions: waiting for the card ms", d[5] / 1e3);
+        bootleg_tracy::plot!("copies ms", d[6] / 1e3);
+        bootleg_tracy::plot!("copies MB", d[7] / 1e6);
+        bootleg_tracy::plot!("copying back ms", d[8] / 1e3);
+        bootleg_tracy::plot!("copying back MB", d[9] / 1e6);
         #[cfg(feature = "diagnostics")]
         {
-            kovak_tracy::plot!("title copies", d[10]);
-            kovak_tracy::plot!("title copies MB", d[11] / 1e6);
-            kovak_tracy::plot!("refreshes", d[12]);
-            kovak_tracy::plot!("refreshes MB", d[13] / 1e6);
-            kovak_tracy::plot!("list calls", d[14]);
-            kovak_tracy::plot!("list calls ms", d[15] / 1e6);
-            kovak_tracy::plot!("write-watch askings ms", d[16] / 1e3);
+            bootleg_tracy::plot!("title copies", d[10]);
+            bootleg_tracy::plot!("title copies MB", d[11] / 1e6);
+            bootleg_tracy::plot!("refreshes", d[12]);
+            bootleg_tracy::plot!("refreshes MB", d[13] / 1e6);
+            bootleg_tracy::plot!("list calls", d[14]);
+            bootleg_tracy::plot!("list calls ms", d[15] / 1e6);
+            bootleg_tracy::plot!("write-watch askings ms", d[16] / 1e3);
         }
     }
 
@@ -15488,7 +15488,7 @@ impl Meter {
             }
         }
         #[cfg(feature = "diagnostics")]
-        tracing::trace!(target: "kovak_gpu::frame", token = crate::frame::current(), "present: counted");
+        tracing::trace!(target: "bootleg_gpu::frame", token = crate::frame::current(), "present: counted");
         #[cfg(feature = "diagnostics")]
         crate::copystat::presented();
         self.frames += 1;
@@ -15817,7 +15817,7 @@ impl Meter {
             self.caption = Some(buffer);
         }
         let Some(caption) = &self.caption else { return };
-        let text = format!(" | kovak {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
+        let text = format!(" | bootleg {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
         let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,
@@ -15828,7 +15828,7 @@ impl Meter {
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some((hwnd.0 as usize, text));
         SETTER.call_once(|| {
             let _ = std::thread::Builder::new()
-                .name("kovak-caption".into())
+                .name("bootleg-caption".into())
                 .spawn(|| {
                     loop {
                         let next = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -15860,7 +15860,7 @@ impl Host {
         over: &[std::sync::Arc<crate::resource::HostTexture>],
         frame: u64,
     ) -> Option<bool> {
-        let _zone = kovak_tracy::zone!("present: copy and Present");
+        let _zone = bootleg_tracy::zone!("present: copy and Present");
         let texture = &shown.texture;
         // SAFETY: a live resource.
         let desc = unsafe { texture.GetDesc() };
@@ -16141,7 +16141,7 @@ impl Host {
                 let _ = photo.send(crate::capture::photo::PhotoFrame { buffer, footprint, hdr_paper_white });
             }
             {
-                let _zone = kovak_tracy::zone!("swap chain Present");
+                let _zone = bootleg_tracy::zone!("swap chain Present");
                 let called = std::time::Instant::now();
                 if xefg {
                     crate::xefg::before_present();
@@ -16185,7 +16185,7 @@ impl Host {
         // SAFETY: plain object creation for our window.
         unsafe {
             let mut factory: IDXGIFactory2 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?;
-            // Intel's XeSS frame generation swap chain when requested (`KOVAK_XESS_FG=2..4`);
+            // Intel's XeSS frame generation swap chain when requested (`BOOTLEG_XESS_FG=2..4`);
             // otherwise Streamline's factory proxy, else our plain swap chain.
             if !crate::xefg::on() {
                 if let Some(proxy) = crate::streamline::upgrade_factory(&factory) {
@@ -16202,7 +16202,7 @@ impl Host {
                     std::mem::size_of::<windows::core::BOOL>() as u32,
                 )
             });
-            let no_tearing = std::env::var("KOVAK_NO_TEARING")
+            let no_tearing = std::env::var("BOOTLEG_NO_TEARING")
                 .ok()
                 .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"));
             let oversized = {
@@ -16271,9 +16271,9 @@ impl Host {
             // Apply startup window mode asynchronously via PostMessageW to the
             // window thread so we never deadlock the Win32 message loop from
             // the render thread. Defaults to borderless fullscreen unless
-            // windowed was requested via settings or KOVAK_DISPLAY_MODE.
+            // windowed was requested via settings or BOOTLEG_DISPLAY_MODE.
             let asked = DISPLAY_ASKED.load(Ordering::Acquire);
-            let env_mode = std::env::var("KOVAK_DISPLAY_MODE").ok();
+            let env_mode = std::env::var("BOOTLEG_DISPLAY_MODE").ok();
             if startup_borderless(asked, env_mode.as_deref()) {
                 let _ = PostMessageW(
                     Some(hwnd),
@@ -16413,7 +16413,7 @@ mod window_close_tests {
 }
 
 /// What ends the run when the window the picture is shown in is gone
-/// ([`window_gone`]): the runtime's (`kovak-hle` lifecycle: the title
+/// ([`window_gone`]): the runtime's (`bootleg-hle` lifecycle: the title
 /// suspended as the console ends it, the pipeline cache saved, the process
 /// terminated).
 static ON_WINDOW_GONE: OnceLock<fn()> = OnceLock::new();
@@ -16585,7 +16585,7 @@ impl Host {
     /// pool's tiled copies are measured on other cards so far
     /// (upstream project#5693).
     pub(crate) fn is_amd(&self) -> bool {
-        kovak_shader::emit::host_is_amd()
+        bootleg_shader::emit::host_is_amd()
     }
 
     /// The host adapter's dedicated video memory in bytes (its physical
@@ -16974,7 +16974,7 @@ impl Host {
     /// [`Host::uav_buffer_in_heap`] in card memory the CPU maps
     /// (`D3D12_HEAP_TYPE_GPU_UPLOAD`, where the host has it), the buffer
     /// mapped: what the CPU writes there the card reads in place, with no
-    /// copy (`KOVAK_HEAP_DIRECT=1`, `crate::heapfeed`; upstream project #5707). `None`
+    /// copy (`BOOTLEG_HEAP_DIRECT=1`, `crate::heapfeed`; upstream project #5707). `None`
     /// where the host has no such heaps (Windows 11 before 24H2, or no large
     /// BAR), or one could not be made or mapped: the caller then makes the
     /// default one and feeds it through the copy queue.
@@ -17054,7 +17054,7 @@ impl Host {
 
 /// For adapters without device-removed data (the software one): the last
 /// commands each list of the failed submission noted (with
-/// `KOVAK_D3D12_DRED`).
+/// `BOOTLEG_D3D12_DRED`).
 fn last_notes(runs: &[&HostList]) -> String {
     let mut text = String::new();
     for (i, r) in runs.iter().enumerate() {
@@ -17267,7 +17267,7 @@ pub(crate) fn uav_barrier_for(resource: &ID3D12Resource) -> D3D12_RESOURCE_BARRI
     }
 }
 
-/// What the input side (`kovak-hle` gameinput's mouse and keyboard) does
+/// What the input side (`bootleg-hle` gameinput's mouse and keyboard) does
 /// with a window message: `Some(result)` when it handled it (the procedure
 /// returns that), `None` to go on.
 pub type WindowInput = fn(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize>;
@@ -17279,7 +17279,7 @@ pub fn on_window_input(f: WindowInput) {
     let _ = WINDOW_INPUT.set(f);
 }
 
-/// For the procedure of a window (the title's, through `kovak-hle`, or
+/// For the procedure of a window (the title's, through `bootleg-hle`, or
 /// ours), after [`alt_enter`]: what the input side made of `message`.
 pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lparam: isize) -> Option<isize> {
     WINDOW_INPUT.get().and_then(|f| f(hwnd, message, wparam, lparam))
@@ -17289,7 +17289,7 @@ pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lp
 fn window(width: u32, height: u32) -> windows::core::Result<HWND> {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::Builder::new()
-        .name("kovak-window".into())
+        .name("bootleg-window".into())
         .spawn(move || {
             let made = make_window(width, height);
             let ok = made.is_ok();
@@ -17338,7 +17338,7 @@ const ASKED_WINDOWED: u8 = 1;
 const ASKED_BORDERLESS: u8 = 2;
 
 /// Whether the window should start in borderless fullscreen given any setting
-/// (`DISPLAY_ASKED`) and `KOVAK_DISPLAY_MODE` environment variable. Defaults to
+/// (`DISPLAY_ASKED`) and `BOOTLEG_DISPLAY_MODE` environment variable. Defaults to
 /// borderless fullscreen unless windowed is explicitly requested.
 fn startup_borderless(asked: u8, env_mode: Option<&str>) -> bool {
     match asked {
@@ -17384,7 +17384,7 @@ pub fn display_mode_status() -> String {
     }
 }
 
-/// For the procedure of a window (the title's, through `kovak-hle`, or
+/// For the procedure of a window (the title's, through `bootleg-hle`, or
 /// ours), before anything else sees `message`: handles our display-mode
 /// message, topmost Z-order maintenance on `WM_ACTIVATE`, and Alt+Enter in
 /// the window the picture is shown in. Returns `true` when `message` was
@@ -17621,7 +17621,7 @@ fn ensure_backdrop() -> Option<HWND> {
         return Some(HWND(existing as *mut std::ffi::c_void));
     }
     use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, GetStockObject, HBRUSH};
-    const CLASS: PCWSTR = w!("kovak-backdrop");
+    const CLASS: PCWSTR = w!("bootleg-backdrop");
     // SAFETY: creates a plain black non-activating popup window on the window's thread.
     unsafe {
         let instance = GetModuleHandleW(None).ok()?;
@@ -17659,11 +17659,11 @@ fn ensure_backdrop() -> Option<HWND> {
 /// monitor ([`Borderless::stays_short`]).
 #[derive(Clone, Copy)]
 struct Borderless {
-    /// `KOVAK_BORDERLESS_EXACT`: always cover the whole monitor.
+    /// `BOOTLEG_BORDERLESS_EXACT`: always cover the whole monitor.
     exact: bool,
-    /// `KOVAK_BORDERLESS_COMPOSED`: only on request. A window a pixel short
+    /// `BOOTLEG_BORDERLESS_COMPOSED`: only on request. A window a pixel short
     /// shows the taskbar along the bottom row and squeezes the frame one row,
-    /// so neither `KOVAK_NO_TEARING` (flip presents without `ALLOW_TEARING`
+    /// so neither `BOOTLEG_NO_TEARING` (flip presents without `ALLOW_TEARING`
     /// never tear, Independent Flip included) nor a swap chain bigger than
     /// the monitor (DWM composes it anyway when it cannot scale it in
     /// hardware) turns it on.
@@ -17821,10 +17821,10 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
                 .ok()
                 .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"))
         };
-        let composed = env_on("KOVAK_BORDERLESS_COMPOSED");
+        let composed = env_on("BOOTLEG_BORDERLESS_COMPOSED");
         let wine = on_wine();
         let short = Borderless {
-            exact: env_on("KOVAK_BORDERLESS_EXACT"),
+            exact: env_on("BOOTLEG_BORDERLESS_EXACT"),
             composed,
             wine,
         }
@@ -17836,7 +17836,7 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
         let (sw, sh) = ((packed >> 32) as u32, packed as u32);
         // Under Wine, winex11 makes a window full-screen only if it covers its
         // whole monitor; a smaller window over a second one is not that.
-        let (ox, oy, fit_w, fit_h) = if wine || env_on("KOVAK_BORDERLESS_STRETCH") {
+        let (ox, oy, fit_w, fit_h) = if wine || env_on("BOOTLEG_BORDERLESS_STRETCH") {
             (0, 0, mw, mh)
         } else {
             fit_aspect(mw, mh, sw, sh)
@@ -17909,7 +17909,7 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
 }
 
 fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
-    const CLASS: PCWSTR = w!("kovak");
+    const CLASS: PCWSTR = w!("bootleg");
     // SAFETY: registers our class once and creates a window of it.
     unsafe {
         let instance = GetModuleHandleW(None)?;
@@ -17932,7 +17932,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             CLASS,
-            w!("kovak"),
+            w!("bootleg"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -18069,16 +18069,16 @@ fn opt_flag(name: &str) -> bool {
     })
 }
 
-/// `KOVAK_TWIN_VERSIONING` (default on): multi-pair depth/twin sync tracking
+/// `BOOTLEG_TWIN_VERSIONING` (default on): multi-pair depth/twin sync tracking
 /// and per-resource invalidation so unrelated writes and buffer-only compute
 /// dispatches do not force redundant 4K depth/twin copies.
 pub(crate) fn twin_versioning() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| opt_flag("KOVAK_TWIN_VERSIONING"))
+    *ON.get_or_init(|| opt_flag("BOOTLEG_TWIN_VERSIONING"))
 }
 
 /// Tracks up to 8 simultaneously synchronized `(depth, colour)` pairs on a
-/// single command list (`KOVAK_TWIN_VERSIONING`).
+/// single command list (`BOOTLEG_TWIN_VERSIONING`).
 #[derive(Default, Debug, Clone)]
 struct TwinSyncTracker {
     entries: Vec<TwinSync>,

@@ -1,8 +1,8 @@
 //! The title's statements that a range of its graphics heap is written,
-//! heard for the heap as a card buffer (`kovak_gpu::heapfeed`):
+//! heard for the heap as a card buffer (`bootleg_gpu::heapfeed`):
 //! each detour turns its function's
 //! arguments into byte ranges of title memory and tells the feed. The table
-//! for the build is `kovak_game::hooks::HeapEvents`. What the feed does
+//! for the build is `bootleg_game::hooks::HeapEvents`. What the feed does
 //! with a range is its own.
 
 use std::cell::{Cell, RefCell};
@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 
-use kovak_game::hooks::{Function, HeapEvents, ViewItems};
-use kovak_hle::heapfeed::{self, Event};
+use bootleg_game::hooks::{Function, HeapEvents, ViewItems};
+use bootleg_hle::heapfeed::{self, Event};
 
 /// The build's table and the image's base, set before the first detour is
 /// placed.
@@ -211,7 +211,7 @@ extern "system" fn flipping() -> u64 {
     // SAFETY: the function as it was.
     let original: extern "system" fn() -> u64 = unsafe { original(FLIP) };
     // The tick's frame is built: its number goes to the render thread.
-    kovak_hle::reflex::frame_built();
+    bootleg_hle::reflex::frame_built();
     if !heapfeed::on() {
         return original();
     }
@@ -1124,7 +1124,7 @@ extern "system" fn material_binding(material: usize, ctx: usize, descriptor: usi
                 let view: u8 = load(descriptor + m.bind_view_at);
                 if (root != m.no_root_constant || view != 0) && of.slots != 0 {
                     #[cfg(feature = "diagnostics")]
-                    table_looked(kovak_hle::tableslots::BIND, material, &of);
+                    table_looked(bootleg_hle::tableslots::BIND, material, &of);
                     if stamp(t, &of, of.blocks) == 0 {
                         table_written(t, &of);
                     }
@@ -1151,7 +1151,7 @@ extern "system" fn material_binding(material: usize, ctx: usize, descriptor: usi
 
 /// Diagnostics: the title names the texture-index table of `material` for
 /// the card at `place`; its slots as they stand are counted by what each
-/// names (`kovak_gpu` `tableslots`).
+/// names (`bootleg_gpu` `tableslots`).
 ///
 /// # Safety
 /// `of` was read by [`instances`] of `material` with handles.
@@ -1175,7 +1175,7 @@ unsafe fn table_looked(place: usize, material: usize, of: &Instances) {
         for (i, slot) in slots[..of.slots].iter_mut().enumerate() {
             *slot = load(ptr + t.materials.table_slot * i);
         }
-        kovak_hle::tableslots::table(place, material, ptr, base, &slots[..of.slots]);
+        bootleg_hle::tableslots::table(place, material, ptr, base, &slots[..of.slots]);
     }
 }
 
@@ -1197,7 +1197,7 @@ extern "system" fn hit_record_built(geometry: usize, record: usize, a3: usize, a
             if load::<u32>(record + t.hit_table_at) != 0 {
                 let material: usize = load(geometry);
                 if let Some(of) = instances(t, material).filter(|of| of.handles != 0) {
-                    table_looked(kovak_hle::tableslots::HIT, material, &of);
+                    table_looked(bootleg_hle::tableslots::HIT, material, &of);
                 }
             }
         }
@@ -1524,11 +1524,11 @@ extern "system" fn view_finished(vis: usize) -> u64 {
 
 /// Detours the title's statements that a range of its graphics heap is
 /// written, in the image at `base`, if it is a build we have them for, and
-/// tells the feed when all are in (`kovak_gpu::heapfeed::hooked`):
+/// tells the feed when all are in (`bootleg_gpu::heapfeed::hooked`):
 /// without all of them the heap is not fed (its buffers have host copies
 /// of their own). Call before the title runs.
 pub fn heap_events(blake3_hex: &str, base: usize) {
-    let Some(events) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.heap_events) else {
+    let Some(events) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.heap_events) else {
         tracing::warn!("hook: none for this build (heap events); the graphics heap is not fed");
         return;
     };
@@ -1580,7 +1580,7 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
     for (name, f, hook, row) in detours {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &ORIGINALS[row]) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &ORIGINALS[row]) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (heap events)", f.rva),
             Err(e) => {
                 tracing::warn!(
@@ -1593,13 +1593,13 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
         }
     }
     // Diagnostics: the hit records' builder, for the slots their material
-    // tables name (`kovak_gpu` `tableslots`). Nothing rests on it.
+    // tables name (`bootleg_gpu` `tableslots`). Nothing rests on it.
     #[cfg(feature = "diagnostics")]
     {
         let f = &e.hit_record;
         // SAFETY: as above.
         match unsafe {
-            kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hit_record_built as *const () as usize, &ORIGINALS[HIT_RECORD])
+            bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hit_record_built as *const () as usize, &ORIGINALS[HIT_RECORD])
         } {
             Ok(()) => tracing::debug!("hook: the hit records' builder at title+{:#x} (material tables' slots)", f.rva),
             Err(e) => tracing::debug!("hook: the hit records' builder at title+{:#x} not placed: {e}", f.rva),

@@ -50,9 +50,9 @@ fn emit_shipped_shaders() {
 fn main() {
     println!("cargo:rerun-if-changed=icons/icon.ico");
     // Release identity checked by scripts/build-release.ps1 (see runtime/build.rs).
-    println!("cargo:rerun-if-env-changed=KOVAK_BUILD_ID");
-    let id = env::var("KOVAK_BUILD_ID").ok().filter(|v| !v.is_empty());
-    println!("cargo:rustc-env=KOVAK_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
+    println!("cargo:rerun-if-env-changed=BOOTLEG_BUILD_ID");
+    let id = env::var("BOOTLEG_BUILD_ID").ok().filter(|v| !v.is_empty());
+    println!("cargo:rustc-env=BOOTLEG_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
     emit_shipped_shaders();
     tauri_build::build();
 }

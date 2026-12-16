@@ -5,7 +5,7 @@
 //! describing its host pipeline (`HostPipeline::new`) to learn that name.
 //!
 //! Ported from upstream project (`gamingwithhomie69/upstream project` `pipeline/manifest.rs`,
-//! GPL-3.0-or-later) and adapted to Project Kovak's shader-cache identity and runtime
+//! GPL-3.0-or-later) and adapted to BOOTLEG's shader-cache identity and runtime
 //! switches.
 //!
 //! A blob's name is a hash of the host description, which follows from the
@@ -28,7 +28,7 @@
 //! whole, to a temporary name renamed over it, by whoever saves the list of
 //! creations (`super::blobs::save_created`), when something changed.
 //!
-//! `KOVAK_WARM_MANIFEST` (read as `kovak_core::switch::word_in` reads a word):
+//! `BOOTLEG_WARM_MANIFEST` (read as `bootleg_core::switch::word_in` reads a word):
 //! unset, empty, `1`, `on`, `true` or `yes` on; `0`, `off`, `false` or `no`
 //! off; `verify` makes each pipeline the manifest would pass over anyway and
 //! warns of an entry whose name differs. Any other value warns and is on.
@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use kovak_shader::emit::Strips;
+use bootleg_shader::emit::Strips;
 
 const FILE: &str = "warm-manifest-v1.bin";
 const MAGIC: &[u8; 8] = b"VICMAN01";
@@ -58,105 +58,105 @@ const RECORD: usize = 32;
 const RUNTIME_ONLY: &[&str] = &[
     // Profile storage is independent of pipeline descriptions. The actual
     // post-processing settings are hashed separately in identity_now.
-    "KOVAK_DATA_DIR",
-    "KOVAK_UPLOAD_ARENA_SHARED",
-    "KOVAK_UPLOAD_ARENA_AHEAD",
-    "KOVAK_HEAP_GROW_ONE",
-    "KOVAK_UPLOAD_HEAP_RETAIN",
-    "KOVAK_HOST_RAM_FLOOR_MB",
-    "KOVAK_ASYNC_RESIDENT",
-    "KOVAK_MIPS_READ_POOL",
-    "KOVAK_TEXTURE_ALLOC_INFO_CACHE",
-    "KOVAK_TEXHEAP_FAST_SEARCH",
-    "KOVAK_THIN_PRIORITY",
-    "KOVAK_THIN_CORES",
-    "KOVAK_THIN_THREADS",
-    "KOVAK_THIN_EARLY_PRIORITY",
-    "KOVAK_THIN_LARGEST_FIRST",
-    "KOVAK_THIN_TRACE_MS",
-    "KOVAK_PSO_BIND_TRACE_US",
-    "KOVAK_PSO_PREBIND",
-    "KOVAK_BG_ECORES",
-    "KOVAK_PIPELINE_BANNER",
-    "KOVAK_IN_WORLD_PIPELINE_WORKERS",
-    "KOVAK_HITCH_MS",
-    "KOVAK_RR_PREWARM_SR",
-    "KOVAK_RR_FRESH_FRAMES",
-    "KOVAK_PRELOAD",
-    "KOVAK_KEEP_GRAPHICS_PIPELINES",
-    "KOVAK_DRIVER_CACHE_TRIM", "KOVAK_KEEP_MIN_FREE_MB",
-    "KOVAK_TILES_AFTER_COPIES", "KOVAK_COMPILER_GUARD",
-    "KOVAK_KEEP_DRAWN_PIPELINES",
-    "KOVAK_KEEP_WORLD_LOAD",
-    "KOVAK_KEPT_MIPS_MB",
-    "KOVAK_QUAD_PREWARM",
-    "KOVAK_QUAD_VARIANT_WAIT",
-    "KOVAK_PIPELINE_WAIT_MS",
-    "KOVAK_PIPELINE_HOLD_PRIORITY",
-    "KOVAK_PIPELINE_BLOBS_MEMORY_MB",
-    "KOVAK_WORKER_STACK_MB",
-    "KOVAK_LOG",
-    "KOVAK_CARD_TIMES",
-    "KOVAK_TRACY_FINE",
-    "KOVAK_TRACY_WAIT",
-    "KOVAK_WARM_MANIFEST",
-    "KOVAK_STALL_S",
-    "KOVAK_STACKS",
-    "KOVAK_STACKS_AT_KILL",
-    "KOVAK_TITLE_WATCHDOG",
-    "KOVAK_SUBMIT_AHEAD",
-    "KOVAK_HIDE_PIPELINE_BANNER",
-    "KOVAK_GAME_LANGUAGE",
-    "KOVAK_WEATHER_FIX",
-    "KOVAK_EXIT_GAME",
-    "KOVAK_PHOTO_DIR",
-    "KOVAK_VSYNC",
-    "KOVAK_NO_TEARING",
-    "KOVAK_PERF_OVERLAY",
-    "KOVAK_PANEL_SCALE",
-    "KOVAK_COLOR_FILTER",
-    "KOVAK_HDR_PAPER_WHITE",
-    "KOVAK_HDR_MAX_NITS",
-    "KOVAK_HDR_REFRESH",
-    "KOVAK_OVERLAY_THEME",
-    "KOVAK_DLSS_PRESET",
-    "KOVAK_XESS_FG",
+    "BOOTLEG_DATA_DIR",
+    "BOOTLEG_UPLOAD_ARENA_SHARED",
+    "BOOTLEG_UPLOAD_ARENA_AHEAD",
+    "BOOTLEG_HEAP_GROW_ONE",
+    "BOOTLEG_UPLOAD_HEAP_RETAIN",
+    "BOOTLEG_HOST_RAM_FLOOR_MB",
+    "BOOTLEG_ASYNC_RESIDENT",
+    "BOOTLEG_MIPS_READ_POOL",
+    "BOOTLEG_TEXTURE_ALLOC_INFO_CACHE",
+    "BOOTLEG_TEXHEAP_FAST_SEARCH",
+    "BOOTLEG_THIN_PRIORITY",
+    "BOOTLEG_THIN_CORES",
+    "BOOTLEG_THIN_THREADS",
+    "BOOTLEG_THIN_EARLY_PRIORITY",
+    "BOOTLEG_THIN_LARGEST_FIRST",
+    "BOOTLEG_THIN_TRACE_MS",
+    "BOOTLEG_PSO_BIND_TRACE_US",
+    "BOOTLEG_PSO_PREBIND",
+    "BOOTLEG_BG_ECORES",
+    "BOOTLEG_PIPELINE_BANNER",
+    "BOOTLEG_IN_WORLD_PIPELINE_WORKERS",
+    "BOOTLEG_HITCH_MS",
+    "BOOTLEG_RR_PREWARM_SR",
+    "BOOTLEG_RR_FRESH_FRAMES",
+    "BOOTLEG_PRELOAD",
+    "BOOTLEG_KEEP_GRAPHICS_PIPELINES",
+    "BOOTLEG_DRIVER_CACHE_TRIM", "BOOTLEG_KEEP_MIN_FREE_MB",
+    "BOOTLEG_TILES_AFTER_COPIES", "BOOTLEG_COMPILER_GUARD",
+    "BOOTLEG_KEEP_DRAWN_PIPELINES",
+    "BOOTLEG_KEEP_WORLD_LOAD",
+    "BOOTLEG_KEPT_MIPS_MB",
+    "BOOTLEG_QUAD_PREWARM",
+    "BOOTLEG_QUAD_VARIANT_WAIT",
+    "BOOTLEG_PIPELINE_WAIT_MS",
+    "BOOTLEG_PIPELINE_HOLD_PRIORITY",
+    "BOOTLEG_PIPELINE_BLOBS_MEMORY_MB",
+    "BOOTLEG_WORKER_STACK_MB",
+    "BOOTLEG_LOG",
+    "BOOTLEG_CARD_TIMES",
+    "BOOTLEG_TRACY_FINE",
+    "BOOTLEG_TRACY_WAIT",
+    "BOOTLEG_WARM_MANIFEST",
+    "BOOTLEG_STALL_S",
+    "BOOTLEG_STACKS",
+    "BOOTLEG_STACKS_AT_KILL",
+    "BOOTLEG_TITLE_WATCHDOG",
+    "BOOTLEG_SUBMIT_AHEAD",
+    "BOOTLEG_HIDE_PIPELINE_BANNER",
+    "BOOTLEG_GAME_LANGUAGE",
+    "BOOTLEG_WEATHER_FIX",
+    "BOOTLEG_EXIT_GAME",
+    "BOOTLEG_PHOTO_DIR",
+    "BOOTLEG_VSYNC",
+    "BOOTLEG_NO_TEARING",
+    "BOOTLEG_PERF_OVERLAY",
+    "BOOTLEG_PANEL_SCALE",
+    "BOOTLEG_COLOR_FILTER",
+    "BOOTLEG_HDR_PAPER_WHITE",
+    "BOOTLEG_HDR_MAX_NITS",
+    "BOOTLEG_HDR_REFRESH",
+    "BOOTLEG_OVERLAY_THEME",
+    "BOOTLEG_DLSS_PRESET",
+    "BOOTLEG_XESS_FG",
     // Input and prompts. Keep these exact so an unrelated new switch
     // still participates in the identity by default.
-    "KOVAK_MOUSE_RAW_THREAD",
-    "KOVAK_INPUT_SCRIPT",
-    "KOVAK_PROMPTS",
-    "KOVAK_MNK_BINDINGS",
-    "KOVAK_DS_TRIGGERS",
-    "KOVAK_DS_TRIGGER_STRENGTH",
-    "KOVAK_DS_TRIGGER_RUMBLE",
-    "KOVAK_DS_HAPTICS",
-    "KOVAK_DS_LIGHTBAR",
-    "KOVAK_DS_TOUCHPAD",
-    "KOVAK_DS_SDL",
+    "BOOTLEG_MOUSE_RAW_THREAD",
+    "BOOTLEG_INPUT_SCRIPT",
+    "BOOTLEG_PROMPTS",
+    "BOOTLEG_MNK_BINDINGS",
+    "BOOTLEG_DS_TRIGGERS",
+    "BOOTLEG_DS_TRIGGER_STRENGTH",
+    "BOOTLEG_DS_TRIGGER_RUMBLE",
+    "BOOTLEG_DS_HAPTICS",
+    "BOOTLEG_DS_LIGHTBAR",
+    "BOOTLEG_DS_TOUCHPAD",
+    "BOOTLEG_DS_SDL",
     // Store entitlements, the DirectStorage cap and queue/thread layout.
-    "KOVAK_OWNED",
-    "KOVAK_DSTORAGE_CACHE_GB",
-    "KOVAK_INFLATE_CACHE_MB",
-    "KOVAK_INFLATE_STATS",
-    "KOVAK_ARENA_KEEP",
-    "KOVAK_SUBRENDER_WORKERS",
-    "KOVAK_ASYNC_COMPUTE",
-    "KOVAK_HEAP_DIRECT",
-    "KOVAK_OBJECT_DIRECT",
-    "KOVAK_BARRIER_MERGE",
-    "KOVAK_SHED_DXIL",
-    "KOVAK_COMPACT_TEXTURES",
-    "KOVAK_GPU_DETILE",
-    "KOVAK_DLSS_KEEP_SR",
-    "KOVAK_MMCSS_RELAY",
-    "KOVAK_ALIAS_TILED",
-    "KOVAK_LATEWARP_PATH",
+    "BOOTLEG_OWNED",
+    "BOOTLEG_DSTORAGE_CACHE_GB",
+    "BOOTLEG_INFLATE_CACHE_MB",
+    "BOOTLEG_INFLATE_STATS",
+    "BOOTLEG_ARENA_KEEP",
+    "BOOTLEG_SUBRENDER_WORKERS",
+    "BOOTLEG_ASYNC_COMPUTE",
+    "BOOTLEG_HEAP_DIRECT",
+    "BOOTLEG_OBJECT_DIRECT",
+    "BOOTLEG_BARRIER_MERGE",
+    "BOOTLEG_SHED_DXIL",
+    "BOOTLEG_COMPACT_TEXTURES",
+    "BOOTLEG_GPU_DETILE",
+    "BOOTLEG_DLSS_KEEP_SR",
+    "BOOTLEG_MMCSS_RELAY",
+    "BOOTLEG_ALIAS_TILED",
+    "BOOTLEG_LATEWARP_PATH",
 ];
 /// Nor do those with these prefixes.
-const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["KOVAK_PRELOAD_", "KOVAK_LOG_", "KOVAK_FRAME_WARP"];
+const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["BOOTLEG_PRELOAD_", "BOOTLEG_LOG_", "BOOTLEG_FRAME_WARP"];
 
-/// `KOVAK_WARM_MANIFEST`.
+/// `BOOTLEG_WARM_MANIFEST`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode {
     Off,
@@ -164,10 +164,10 @@ pub(crate) enum Mode {
     Verify,
 }
 
-/// The words `KOVAK_WARM_MANIFEST` takes.
+/// The words `BOOTLEG_WARM_MANIFEST` takes.
 const WORDS: [&str; 9] = ["0", "off", "false", "no", "1", "on", "true", "yes", "verify"];
 
-/// `KOVAK_WARM_MANIFEST`'s mode: on unless an off word or `verify`; a value
+/// `BOOTLEG_WARM_MANIFEST`'s mode: on unless an off word or `verify`; a value
 /// that is none of [`WORDS`] warns and is on.
 fn parse_mode(value: Option<&OsStr>) -> Mode {
     let Some(raw) = value else { return Mode::On };
@@ -182,7 +182,7 @@ fn parse_mode(value: Option<&OsStr>) -> Mode {
         Some(_) => Mode::On,
         None => {
             tracing::warn!(
-                "KOVAK_WARM_MANIFEST: {raw:?} is none of {}; ignored",
+                "BOOTLEG_WARM_MANIFEST: {raw:?} is none of {}; ignored",
                 WORDS.join(", ")
             );
             Mode::On
@@ -249,9 +249,9 @@ pub(crate) fn load() {
     if MANIFEST.get().is_some() {
         return;
     }
-    let mode = parse_mode(std::env::var_os("KOVAK_WARM_MANIFEST").as_deref());
+    let mode = parse_mode(std::env::var_os("BOOTLEG_WARM_MANIFEST").as_deref());
     if mode == Mode::Off {
-        tracing::info!("pipeline warm manifest: off (KOVAK_WARM_MANIFEST)");
+        tracing::info!("pipeline warm manifest: off (BOOTLEG_WARM_MANIFEST)");
         return;
     }
     let Some(dir) = super::blobs::entries_dir() else {
@@ -352,7 +352,7 @@ pub(crate) fn verified(key: &str, expected: &str, actual: Option<&str>) -> bool 
             pipeline = key,
             expected,
             actual = actual.unwrap_or("none"),
-            "pipeline warm manifest: an entry names another blob than the pipeline's (KOVAK_WARM_MANIFEST=verify), it is replaced"
+            "pipeline warm manifest: an entry names another blob than the pipeline's (BOOTLEG_WARM_MANIFEST=verify), it is replaced"
         );
     }
     false
@@ -488,7 +488,7 @@ struct Parts {
     samplers: &'static [u8],
     /// The loaded D3D12 runtime's modules: path and bytes.
     modules: [Vec<u8>; 2],
-    /// The `KOVAK_` and `VKD3D_` variables that may change a description.
+    /// The `BOOTLEG_` and `VKD3D_` variables that may change a description.
     env: Vec<(Vec<u8>, Vec<u8>)>,
 }
 
@@ -536,7 +536,7 @@ fn identity_now(dir: &Path) -> Option<[u8; IDENTITY]> {
         dir: dir.as_os_str().as_encoded_bytes().to_vec(),
         exe,
         translation: translation_settings(),
-        // The settings file is read before the title runs (`kovak_hle::settings::load`),
+        // The settings file is read before the title runs (`bootleg_hle::settings::load`),
         // so before its first pipeline loads the manifest (`make::listed`).
         postfx: crate::shader_cache::postfx_asked(),
         diagnostics: cfg!(feature = "diagnostics"),
@@ -551,23 +551,23 @@ fn identity_now(dir: &Path) -> Option<[u8; IDENTITY]> {
 
 /// The settings a translation runs with, matching `crate::shader_cache::build`.
 fn translation_settings() -> [u8; 32] {
-    translation_settings_for(kovak_shader::emit::host_float_bits())
+    translation_settings_for(bootleg_shader::emit::host_float_bits())
 }
 
 fn translation_settings_for(float_bits: u32) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
-    hash.update(&kovak_shader::emit::loop_limit().to_le_bytes());
+    hash.update(&bootleg_shader::emit::loop_limit().to_le_bytes());
     crate::descriptor::host::probe_view_limit();
-    hash.update(&kovak_shader::emit::view_heap_limit().to_le_bytes());
-    hash.update(&kovak_shader::emit::view_title_limit().to_le_bytes());
-    hash.update(&[u8::from(kovak_shader::emit::host_uses_wave32())]);
-    hash.update(&kovak_shader::emit::host_max_wave().to_le_bytes());
+    hash.update(&bootleg_shader::emit::view_heap_limit().to_le_bytes());
+    hash.update(&bootleg_shader::emit::view_title_limit().to_le_bytes());
+    hash.update(&[u8::from(bootleg_shader::emit::host_uses_wave32())]);
+    hash.update(&bootleg_shader::emit::host_max_wave().to_le_bytes());
     hash.update(&float_bits.to_le_bytes());
     crate::shader_cache::hash_amd_settings(&mut hash);
-    hash.update(&[u8::from(kovak_shader::emit::host_nvidia())]);
-    hash.update(&kovak_shader::emit::shader_opt().to_le_bytes());
-    hash.update(&(kovak_shader::SWITCHES.len() as u64).to_le_bytes());
-    for name in kovak_shader::SWITCHES {
+    hash.update(&[u8::from(bootleg_shader::emit::host_nvidia())]);
+    hash.update(&bootleg_shader::emit::shader_opt().to_le_bytes());
+    hash.update(&(bootleg_shader::SWITCHES.len() as u64).to_le_bytes());
+    for name in bootleg_shader::SWITCHES {
         hash.update(&(name.len() as u64).to_le_bytes());
         hash.update(name.as_bytes());
         match std::env::var_os(name) {
@@ -641,7 +641,7 @@ fn module_bytes(path: &Path) -> std::io::Result<[u8; 32]> {
 /// Whether the variable `key` may change what a pipeline is described as.
 fn affects_blobs(key: &OsStr) -> bool {
     let key = key.to_string_lossy().to_ascii_uppercase();
-    (key.starts_with("KOVAK_") || key.starts_with("VKD3D_"))
+    (key.starts_with("BOOTLEG_") || key.starts_with("VKD3D_"))
         && !RUNTIME_ONLY.contains(&key.as_str())
         && !RUNTIME_ONLY_PREFIXES.iter().any(|prefix| key.starts_with(prefix))
 }
@@ -670,7 +670,7 @@ mod tests {
             replacements: [3; 32],
             samplers: b"title places",
             modules: [b"d3d12.dll: C:/w/d3d12.dll".to_vec(), b"D3D12Core.dll: not loaded".to_vec()],
-            env: vec![(b"KOVAK_X".to_vec(), b"1".to_vec())],
+            env: vec![(b"BOOTLEG_X".to_vec(), b"1".to_vec())],
         }
     }
 
@@ -700,7 +700,7 @@ mod tests {
             ("d3d12core", |p| p.modules[1] = b"D3D12Core.dll: C:/w/D3D12Core.dll".to_vec()),
             ("env value", |p| p.env[0].1 = b"2".to_vec()),
             ("env added", |p| p.env.push((b"VKD3D_CONFIG".to_vec(), b"fault".to_vec()))),
-            ("env split", |p| p.env[0] = (b"KOVAK_X1".to_vec(), Vec::new())),
+            ("env split", |p| p.env[0] = (b"BOOTLEG_X1".to_vec(), Vec::new())),
         ];
         let base = parts().identity();
         assert_eq!(base, parts().identity(), "deterministic");
@@ -715,18 +715,18 @@ mod tests {
     #[test]
     fn the_environment_leaves_out_runtime_knobs() {
         let vars = [
-            "KOVAK_UPLOAD_ARENA_SHARED", "KOVAK_UPLOAD_ARENA_AHEAD", "KOVAK_HEAP_GROW_ONE", "KOVAK_UPLOAD_HEAP_RETAIN",
-            "KOVAK_ASYNC_RESIDENT", "KOVAK_MIPS_READ_POOL", "KOVAK_TEXTURE_ALLOC_INFO_CACHE", "KOVAK_TEXHEAP_FAST_SEARCH",
-            "KOVAK_PRELOAD", "KOVAK_PRELOAD_FLUSH_S", "KOVAK_KEEP_GRAPHICS_PIPELINES", "KOVAK_KEEP_DRAWN_PIPELINES",
-            "KOVAK_KEEP_WORLD_LOAD", "KOVAK_QUAD_PREWARM", "KOVAK_QUAD_VARIANT_WAIT", "KOVAK_PIPELINE_BLOBS_MEMORY_MB",
-            "KOVAK_PIPELINE_WAIT_MS", "KOVAK_PIPELINE_HOLD_PRIORITY", "KOVAK_WORKER_STACK_MB", "KOVAK_LOG",
-            "KOVAK_LOG_FILE", "KOVAK_CARD_TIMES", "KOVAK_WARM_MANIFEST", "KOVAK_HIDE_PIPELINE_BANNER",
-            "KOVAK_GAME_LANGUAGE", "KOVAK_WEATHER_FIX", "KOVAK_VSYNC", "KOVAK_NO_TEARING", "kovak_log", "PATH", "KOVAKX",
-            "KOVAK_SHADER_REPLACE", "VKD3D_CONFIG", "KOVAK_PRELOADX", "Kovak_Pipeline_Blobs",
+            "BOOTLEG_UPLOAD_ARENA_SHARED", "BOOTLEG_UPLOAD_ARENA_AHEAD", "BOOTLEG_HEAP_GROW_ONE", "BOOTLEG_UPLOAD_HEAP_RETAIN",
+            "BOOTLEG_ASYNC_RESIDENT", "BOOTLEG_MIPS_READ_POOL", "BOOTLEG_TEXTURE_ALLOC_INFO_CACHE", "BOOTLEG_TEXHEAP_FAST_SEARCH",
+            "BOOTLEG_PRELOAD", "BOOTLEG_PRELOAD_FLUSH_S", "BOOTLEG_KEEP_GRAPHICS_PIPELINES", "BOOTLEG_KEEP_DRAWN_PIPELINES",
+            "BOOTLEG_KEEP_WORLD_LOAD", "BOOTLEG_QUAD_PREWARM", "BOOTLEG_QUAD_VARIANT_WAIT", "BOOTLEG_PIPELINE_BLOBS_MEMORY_MB",
+            "BOOTLEG_PIPELINE_WAIT_MS", "BOOTLEG_PIPELINE_HOLD_PRIORITY", "BOOTLEG_WORKER_STACK_MB", "BOOTLEG_LOG",
+            "BOOTLEG_LOG_FILE", "BOOTLEG_CARD_TIMES", "BOOTLEG_WARM_MANIFEST", "BOOTLEG_HIDE_PIPELINE_BANNER",
+            "BOOTLEG_GAME_LANGUAGE", "BOOTLEG_WEATHER_FIX", "BOOTLEG_VSYNC", "BOOTLEG_NO_TEARING", "bootleg_log", "PATH", "BOOTLEGX",
+            "BOOTLEG_SHADER_REPLACE", "VKD3D_CONFIG", "BOOTLEG_PRELOADX", "BOOTLEG_Pipeline_Blobs",
         ];
         let env = blob_env(vars.iter().rev().map(|k| (OsString::from(k), OsString::from("v"))));
         let names: Vec<&[u8]> = env.iter().map(|(k, _)| k.as_slice()).collect();
-        assert_eq!(names, [&b"KOVAK_PRELOADX"[..], b"KOVAK_SHADER_REPLACE", b"Kovak_Pipeline_Blobs", b"VKD3D_CONFIG"]);
+        assert_eq!(names, [&b"BOOTLEG_PRELOADX"[..], b"BOOTLEG_SHADER_REPLACE", b"BOOTLEG_Pipeline_Blobs", b"VKD3D_CONFIG"]);
     }
 
     #[test]
@@ -739,22 +739,22 @@ mod tests {
             decode(&bytes, &changed.identity())
         };
         for key in [
-            "KOVAK_NO_TEARING", "KOVAK_PERF_OVERLAY", "KOVAK_PANEL_SCALE", "KOVAK_OVERLAY_THEME", "KOVAK_DLSS_PRESET",
-            "KOVAK_XESS_FG", "Kovak_Input_Script", "KOVAK_PROMPTS", "KOVAK_MNK_BINDINGS", "KOVAK_DS_TRIGGERS",
-            "KOVAK_DS_TRIGGER_STRENGTH", "KOVAK_DS_TRIGGER_RUMBLE", "KOVAK_DS_HAPTICS", "KOVAK_DS_LIGHTBAR",
-            "KOVAK_DS_TOUCHPAD", "KOVAK_DS_SDL", "KOVAK_OWNED", "KOVAK_DSTORAGE_CACHE_GB", "KOVAK_SUBRENDER_WORKERS",
-            "KOVAK_ASYNC_COMPUTE", "KOVAK_HOST_RAM_FLOOR_MB",
-            "KOVAK_DATA_DIR", "KOVAK_TILES_AFTER_COPIES", "KOVAK_COMPILER_GUARD",
-            "KOVAK_THIN_THREADS", "KOVAK_THIN_EARLY_PRIORITY", "KOVAK_THIN_LARGEST_FIRST", "KOVAK_THIN_TRACE_MS",
-            "KOVAK_DRIVER_CACHE_TRIM", "KOVAK_KEEP_MIN_FREE_MB", "KOVAK_INFLATE_CACHE_MB", "KOVAK_INFLATE_STATS", "KOVAK_ARENA_KEEP",
-            "KOVAK_RR_FRESH_FRAMES", "KOVAK_PSO_BIND_TRACE_US", "KOVAK_PSO_PREBIND",
+            "BOOTLEG_NO_TEARING", "BOOTLEG_PERF_OVERLAY", "BOOTLEG_PANEL_SCALE", "BOOTLEG_OVERLAY_THEME", "BOOTLEG_DLSS_PRESET",
+            "BOOTLEG_XESS_FG", "BOOTLEG_Input_Script", "BOOTLEG_PROMPTS", "BOOTLEG_MNK_BINDINGS", "BOOTLEG_DS_TRIGGERS",
+            "BOOTLEG_DS_TRIGGER_STRENGTH", "BOOTLEG_DS_TRIGGER_RUMBLE", "BOOTLEG_DS_HAPTICS", "BOOTLEG_DS_LIGHTBAR",
+            "BOOTLEG_DS_TOUCHPAD", "BOOTLEG_DS_SDL", "BOOTLEG_OWNED", "BOOTLEG_DSTORAGE_CACHE_GB", "BOOTLEG_SUBRENDER_WORKERS",
+            "BOOTLEG_ASYNC_COMPUTE", "BOOTLEG_HOST_RAM_FLOOR_MB",
+            "BOOTLEG_DATA_DIR", "BOOTLEG_TILES_AFTER_COPIES", "BOOTLEG_COMPILER_GUARD",
+            "BOOTLEG_THIN_THREADS", "BOOTLEG_THIN_EARLY_PRIORITY", "BOOTLEG_THIN_LARGEST_FIRST", "BOOTLEG_THIN_TRACE_MS",
+            "BOOTLEG_DRIVER_CACHE_TRIM", "BOOTLEG_KEEP_MIN_FREE_MB", "BOOTLEG_INFLATE_CACHE_MB", "BOOTLEG_INFLATE_STATS", "BOOTLEG_ARENA_KEEP",
+            "BOOTLEG_RR_FRESH_FRAMES", "BOOTLEG_PSO_BIND_TRACE_US", "BOOTLEG_PSO_PREBIND",
         ] {
             let entries = with(key).unwrap_or_else(|| panic!("{key} invalidated the manifest"));
             assert_eq!(entries.get(&name(1)), Some(&name(2)));
         }
         for key in [
-            "KOVAK_INPUT_SCRIPT_2", "KOVAK_DS_UNKNOWN", "KOVAK_MIP_BIAS", "KOVAK_SHADER_REPLACE", "KOVAK_DLSS_INT8",
-            "KOVAK_MFG_UNLOCKER", "KOVAK_RT", "KOVAK_AMD_GLASS_PREPASS", "VKD3D_CONFIG",
+            "BOOTLEG_INPUT_SCRIPT_2", "BOOTLEG_DS_UNKNOWN", "BOOTLEG_MIP_BIAS", "BOOTLEG_SHADER_REPLACE", "BOOTLEG_DLSS_INT8",
+            "BOOTLEG_MFG_UNLOCKER", "BOOTLEG_RT", "BOOTLEG_AMD_GLASS_PREPASS", "VKD3D_CONFIG",
         ] {
             assert!(with(key).is_none(), "{key} must stay in the identity");
         }
@@ -762,7 +762,7 @@ mod tests {
 
     #[test]
     fn runtime_knobs_never_name_a_description_input() {
-        let inputs = kovak_shader::SWITCHES.iter().copied().chain(["KOVAK_SHADER_REPLACE", "KOVAK_PIPELINE_BLOBS"]);
+        let inputs = bootleg_shader::SWITCHES.iter().copied().chain(["BOOTLEG_SHADER_REPLACE", "BOOTLEG_PIPELINE_BLOBS"]);
         for input in inputs {
             assert!(affects_blobs(OsStr::new(input)), "{input} is left out of the identity");
             assert!(!RUNTIME_ONLY.contains(&input), "{input} is listed as runtime-only");
@@ -803,7 +803,7 @@ mod tests {
         assert_eq!(decode(&twice, &identity).unwrap().get(&name(3)), Some(&name(9)));
 
         let nonce = std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_nanos();
-        let dir = std::env::temp_dir().join(format!("kovak-manifest-test-{}-{nonce}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("bootleg-manifest-test-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(FILE);
         write_whole(&path, &bytes).unwrap();

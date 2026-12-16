@@ -401,10 +401,10 @@ pub(crate) fn bracket(texture: &crate::resource::HostTexture, access: u32) -> (V
 }
 
 /// Adapted from @frizzynero's Whiskey v0.1.2. Runtime recording only.
-/// Keep the experiment outside the pipeline manifest's KOVAK_/VKD3D_ inputs.
+/// Keep the experiment outside the pipeline manifest's BOOTLEG_/VKD3D_ inputs.
 pub(crate) fn scoped_barriers() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("KOVAK_SCOPED_BARRIERS").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("BOOTLEG_SCOPED_BARRIERS").is_some_and(|v| v == "1"))
 }
 
 /// Append only the required layout transitions. In particular, layouts()
@@ -984,7 +984,7 @@ fn merge_access(a: u32, b: u32) -> Option<u32> {
     Some(if a == ACCESS_COMMON || b == ACCESS_COMMON { ACCESS_COMMON } else { a | b })
 }
 
-/// The `KOVAK_BARRIER_MERGE=0` kill-switch setting for a raw env value:
+/// The `BOOTLEG_BARRIER_MERGE=0` kill-switch setting for a raw env value:
 /// only `0` (after trimming) disables the merge, anything else --
 /// including an unset variable -- leaves it on, so an A/B run differs
 /// only by that one variable.
@@ -993,11 +993,11 @@ fn barrier_merge_setting(value: Option<&str>) -> bool {
 }
 
 /// Whether the same-sync merge and subsumption in [`dedup_globals`] run
-/// (default on; `KOVAK_BARRIER_MERGE=0` turns them off for A/B runs,
+/// (default on; `BOOTLEG_BARRIER_MERGE=0` turns them off for A/B runs,
 /// leaving only the exact-duplicate removal and `FULL` collapse).
 fn barrier_merge_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| barrier_merge_setting(std::env::var("KOVAK_BARRIER_MERGE").ok().as_deref()))
+    *ON.get_or_init(|| barrier_merge_setting(std::env::var("BOOTLEG_BARRIER_MERGE").ok().as_deref()))
 }
 
 /// Deduplicates, same-sync merges, and subsumption-prunes `Global` barriers
@@ -1008,7 +1008,7 @@ fn dedup_globals(kept: &mut Vec<Global>) {
 }
 
 /// [`dedup_globals`] with the merge and subsumption pass switched by
-/// `merge_enabled` (the `KOVAK_BARRIER_MERGE` kill-switch). When it is
+/// `merge_enabled` (the `BOOTLEG_BARRIER_MERGE` kill-switch). When it is
 /// on, entries with identical sync masks first merge by unioning both
 /// access slots -- only where neither side is `NO_ACCESS` and the
 /// combined pair is still one D3D12 takes in a global barrier
@@ -1336,7 +1336,7 @@ pub(crate) enum Wait {
     CopyBetween,
     /// After a copy on the card.
     CopyAfter,
-    /// Before the byte dump's copies (`KOVAK_DUMP_DRAW_BYTES`).
+    /// Before the byte dump's copies (`BOOTLEG_DUMP_DRAW_BYTES`).
     #[cfg(feature = "diagnostics")]
     Dump,
 }
@@ -1613,7 +1613,7 @@ pub(crate) fn wait(list: &HostList, wait: Wait) {
 }
 
 /// Sanitizes an enhanced-barrier `D3D12_BARRIER_SYNC` mask for a
-/// `D3D12_COMMAND_LIST_TYPE_COMPUTE` command list (`KOVAK_ASYNC_COMPUTE=1`).
+/// `D3D12_COMMAND_LIST_TYPE_COMPUTE` command list (`BOOTLEG_ASYNC_COMPUTE=1`).
 fn compute_sync(sync: u32) -> u32 {
     // ALL, COMPUTE_SHADING, RAYTRACING, COPY, EXECUTE_INDIRECT, ALL_SHADING,
     // NON_PIXEL_SHADING, EMIT_POSTBUILD_INFO, CLEAR_UAV, BUILD/COPY RTAS, SPLIT.
@@ -1634,7 +1634,7 @@ fn compute_sync(sync: u32) -> u32 {
 }
 
 /// Sanitizes one `(sync, access)` side of a global barrier for a
-/// `D3D12_COMMAND_LIST_TYPE_COMPUTE` command list (`KOVAK_ASYNC_COMPUTE=1`).
+/// `D3D12_COMMAND_LIST_TYPE_COMPUTE` command list (`BOOTLEG_ASYNC_COMPUTE=1`).
 fn compute_global_side(sync: u32, access: u32) -> (u32, u32) {
     let sync = compute_sync(sync);
     if sync == SYNC_NONE || access == ACCESS_NO_ACCESS {
@@ -1781,7 +1781,7 @@ fn transition_runs(textures: &[Texture], enabled: bool) -> std::borrow::Cow<'_, 
 /// per-entry layouts and write intent have already been published by Read.
 fn record(list7: &ID3D12GraphicsCommandList7, globals: &[Global], textures: &[Texture]) {
     static RUNS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let enabled = textures.len() > 1 && *RUNS.get_or_init(|| crate::enabled_by_default("KOVAK_TRANSITION_RUNS"));
+    let enabled = textures.len() > 1 && *RUNS.get_or_init(|| crate::enabled_by_default("BOOTLEG_TRANSITION_RUNS"));
     let runs = transition_runs(textures, enabled);
     let textures = runs.as_ref();
     let mut groups = [D3D12_BARRIER_GROUP::default(), D3D12_BARRIER_GROUP::default()];
@@ -1821,7 +1821,7 @@ unsafe impl Send for Batch {}
 
 pub(crate) fn coalesce_list_barriers() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::enabled_by_default("KOVAK_COALESCE_LIST_BARRIERS"))
+    *ON.get_or_init(|| crate::enabled_by_default("BOOTLEG_COALESCE_LIST_BARRIERS"))
 }
 
 fn subresources_overlap(a: [u32; 6], b: [u32; 6]) -> bool {

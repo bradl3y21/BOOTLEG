@@ -15,31 +15,31 @@ pub fn run(
     title_args: &[String],
 ) -> Result<()> {
     use std::sync::Arc;
-    use kovak_hle::{HleResolver, HostPolicy};
-    use kovak_loader::{BindReport, UnimplementedPolicy, WithTitleDlls};
+    use bootleg_hle::{HleResolver, HostPolicy};
+    use bootleg_loader::{BindReport, UnimplementedPolicy, WithTitleDlls};
 
     // A title that relaunched itself: the old process must be gone first.
-    kovak_hle::modules::lifecycle::wait_for_previous();
-    let cfg = kovak_core::Config::load()?;
+    bootleg_hle::modules::lifecycle::wait_for_previous();
+    let cfg = bootleg_core::Config::load()?;
     let original = std::fs::read(exe).with_context(|| format!("reading {}", exe.display()))?;
-    let prepared = kovak_loader::prepare(&original)?;
+    let prepared = bootleg_loader::prepare(&original)?;
     let hash = prepared.original_hash.to_hex();
-    match kovak_game::identify(&hash) {
+    match bootleg_game::identify(&hash) {
         Some(build) => println!("build          {} ({hash})", build.label),
         None => println!("build          unknown ({hash})"),
     }
 
     let images = cfg.cache_subdir("images")?;
-    kovak_hle::modules::d3d12x::use_shader_cache(cfg.cache_subdir("shaders")?);
+    bootleg_hle::modules::d3d12x::use_shader_cache(cfg.cache_subdir("shaders")?);
     // Our replacement shaders, before the title starts.
-    kovak_hle::modules::d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
+    bootleg_hle::modules::d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
     // DirectStorage's decoded results, beside the translations.
-    kovak_hle::modules::dstorage::use_cache(cfg.cache_subdir("dstorage")?);
-    let image = kovak_loader::load(&prepared, &images)?;
+    bootleg_hle::modules::dstorage::use_cache(cfg.cache_subdir("dstorage")?);
+    let image = bootleg_loader::load(&prepared, &images)?;
     // The title's watchdog is fed while a draw or dispatch waits for its
-    // pipeline (`kovak_gpu::pipeline`, "wait for every pipeline").
-    if let Some(heartbeat) = kovak_loader::watchdog_heartbeat(image.base(), &prepared.original_hash) {
-        kovak_hle::modules::d3d12x::feed_watchdog_at(heartbeat);
+    // pipeline (`bootleg_gpu::pipeline`, "wait for every pipeline").
+    if let Some(heartbeat) = bootleg_loader::watchdog_heartbeat(image.base(), &prepared.original_hash) {
+        bootleg_hle::modules::d3d12x::feed_watchdog_at(heartbeat);
     }
     // The program is mapped from the copy `load` wrote: the file's bytes
     // and their patched copy are not read again, and were held for the
@@ -47,9 +47,9 @@ pub fn run(
     // physical memory: one run's memory map).
     drop(prepared);
     drop(original);
-    kovak_hle::runtime::set_main_image(image.base());
-    kovak_hle::runtime::set_image_path(image.base(), exe);
-    kovak_hle::modules::kernel::set_title_args(exe, title_args);
+    bootleg_hle::runtime::set_main_image(image.base());
+    bootleg_hle::runtime::set_image_path(image.base(), exe);
+    bootleg_hle::modules::kernel::set_title_args(exe, title_args);
     println!(
         "mapped at      {:#x} (preferred {:#x})",
         image.base(),
@@ -65,7 +65,7 @@ pub fn run(
     // A missing manifest leaves id 0 and no storage quota.
     let manifest =
         std::fs::read_to_string(title_dir.join("MicrosoftGame.config")).unwrap_or_default();
-    let title = kovak_hle::runtime::Title::from_manifest(&manifest);
+    let title = bootleg_hle::runtime::Title::from_manifest(&manifest);
     let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id))?;
     println!(
         "title          {:08X}, storage {} ({} MB)",
@@ -74,20 +74,20 @@ pub fn run(
         title.storage_bytes >> 20
     );
     // The console's fixed drives: the package as `G:`, temporary files `T:`.
-    kovak_hle::modules::files::mount_at('G', title_dir);
+    bootleg_hle::modules::files::mount_at('G', title_dir);
     let temp = cfg.data_subdir(&format!("{:08X}/temp", title.id))?;
-    kovak_hle::modules::files::mount_at('T', &temp);
-    kovak_hle::runtime::set_title(kovak_hle::runtime::Title { storage, ..title });
-    kovak_hle::console::set(match console {
-        Console::SeriesX => kovak_hle::console::Console::SeriesX,
-        Console::SeriesS => kovak_hle::console::Console::SeriesS,
+    bootleg_hle::modules::files::mount_at('T', &temp);
+    bootleg_hle::runtime::set_title(bootleg_hle::runtime::Title { storage, ..title });
+    bootleg_hle::console::set(match console {
+        Console::SeriesX => bootleg_hle::console::Console::SeriesX,
+        Console::SeriesS => bootleg_hle::console::Console::SeriesS,
     });
-    println!("console        {}", kovak_hle::console::current().name());
-    kovak_hle::cardmem::ask(card_budget.map(|mb| mb << 20));
-    let dlls = kovak_loader::load_title_dlls(image.info(), title_dir, &images, &wanted)?;
+    println!("console        {}", bootleg_hle::console::current().name());
+    bootleg_hle::cardmem::ask(card_budget.map(|mb| mb << 20));
+    let dlls = bootleg_loader::load_title_dlls(image.info(), title_dir, &images, &wanted)?;
     for (name, dll) in &dlls {
         println!("title dll      {name} at {:#x}", dll.base());
-        kovak_hle::runtime::set_image_path(dll.base(), &title_dir.join(name));
+        bootleg_hle::runtime::set_image_path(dll.base(), &title_dir.join(name));
     }
 
     let policy = match unimplemented {
@@ -148,12 +148,12 @@ pub fn run(
         SleepInhibitGuard
     };
     // On-screen button prompts (PC keyboard key caps, PlayStation, or stock Xbox):
-    //   KOVAK_PROMPTS env var overrides; otherwise `Prompts` in `bindings.ini`
+    //   BOOTLEG_PROMPTS env var overrides; otherwise `Prompts` in `bindings.ini`
     //   (`auto` selects PC keyboard key caps whenever `bindings.ini` is active).
     {
-        use kovak_game::prompts::Style;
-        use kovak_hle::modules::gameinput::mnk::{self, PromptMode};
-        let env_style = std::env::var("KOVAK_PROMPTS")
+        use bootleg_game::prompts::Style;
+        use bootleg_hle::modules::gameinput::mnk::{self, PromptMode};
+        let env_style = std::env::var("BOOTLEG_PROMPTS")
             .ok()
             .map(|s| s.trim().to_ascii_lowercase());
         enum SelectedPrompts {
@@ -174,23 +174,23 @@ pub fn run(
             },
         };
         if mnk::enabled() {
-            kovak_game::prompts::use_bound_keys(mnk::bound_keys());
+            bootleg_game::prompts::use_bound_keys(mnk::bound_keys());
         }
-        if let Some(b) = kovak_game::identify(&hash) {
+        if let Some(b) = bootleg_game::identify(&hash) {
             match selected {
                 SelectedPrompts::Auto => {
-                    let at_start = if kovak_hle::modules::gameinput::playstation::connected() {
+                    let at_start = if bootleg_hle::modules::gameinput::playstation::connected() {
                         Some(Style::PlayStation)
-                    } else if kovak_hle::modules::gameinput::xinput_connected() {
+                    } else if bootleg_hle::modules::gameinput::xinput_connected() {
                         None
                     } else if mnk::enabled() {
                         Some(Style::KeyCaps)
                     } else {
                         None
                     };
-                    let pick: kovak_game::prompts::hook::Pick = Box::new(move || {
-                        use kovak_hle::modules::gameinput::LastInput;
-                        match kovak_hle::modules::gameinput::last_input() {
+                    let pick: bootleg_game::prompts::hook::Pick = Box::new(move || {
+                        use bootleg_hle::modules::gameinput::LastInput;
+                        match bootleg_hle::modules::gameinput::last_input() {
                             None => at_start,
                             Some(LastInput::KeyboardMouse) => Some(Style::KeyCaps),
                             Some(LastInput::PlayStationPad) => Some(Style::PlayStation),
@@ -199,7 +199,7 @@ pub fn run(
                     });
                     // SAFETY: image is mapped and no title threads run yet.
                     match unsafe {
-                        kovak_game::prompts::hook::install(
+                        bootleg_game::prompts::hook::install(
                             &image,
                             b.key_prompts,
                             vec![Style::KeyCaps, Style::PlayStation],
@@ -215,10 +215,10 @@ pub fn run(
                         Style::PlayStation => "PlayStation symbols",
                         Style::KeyCaps => "Keyboard key caps",
                     };
-                    let pick: kovak_game::prompts::hook::Pick = Box::new(move || Some(style));
+                    let pick: bootleg_game::prompts::hook::Pick = Box::new(move || Some(style));
                     // SAFETY: image is mapped and no title threads run yet.
                     match unsafe {
-                        kovak_game::prompts::hook::install(&image, b.key_prompts, vec![style], pick)
+                        bootleg_game::prompts::hook::install(&image, b.key_prompts, vec![style], pick)
                     } {
                         Ok(()) => println!("prompts        {label}: hook placed"),
                         Err(refused) => println!("prompts        {label}: {refused}"),
@@ -231,32 +231,32 @@ pub fn run(
     // DualSense adaptive triggers, R2 notch, PS5 rumble curve, light bar and
     // USB haptics (ported from upstream project #1525/#1380/#1672): hooks into
     // the title before it runs, and their release when `run` returns.
-    kovak_hle::modules::gameinput::install_dualsense_triggers();
+    bootleg_hle::modules::gameinput::install_dualsense_triggers();
     struct PadReleaseGuard;
     impl Drop for PadReleaseGuard {
         fn drop(&mut self) {
-            kovak_hle::modules::gameinput::shutdown();
+            bootleg_hle::modules::gameinput::shutdown();
         }
     }
     let _pad_release = PadReleaseGuard;
     // Which processors title threads run on, before anything starts one.
-    kovak_hle::modules::placement::start();
+    bootleg_hle::modules::placement::start();
     // The settings file before the hooks that read it.
-    kovak_hle::settings::load(kovak_hle::runtime::title().settings_file());
-    kovak_loader::report_crashes();
-    if std::env::var_os("KOVAK_PARACHUTE_GUARD").is_some_and(|value| value == "1") {
-        if kovak_loader::enable_parachute_guard(&hash, image.base()) {
+    bootleg_hle::settings::load(bootleg_hle::runtime::title().settings_file());
+    bootleg_loader::report_crashes();
+    if std::env::var_os("BOOTLEG_PARACHUTE_GUARD").is_some_and(|value| value == "1") {
+        if bootleg_loader::enable_parachute_guard(&hash, image.base()) {
             tracing::info!("parachute mission guard enabled");
         } else {
             tracing::warn!("parachute mission guard unavailable for this title image");
         }
     }
-    kovak_loader::log_crashes_to(temp.with_file_name("crashes.log"));
-    kovak_hle::modules::kernel::report_host_aborts();
-    kovak_hle::modules::kernel::save_pipelines_on_console_close();
-    kovak_hle::runtime::use_console_timers();
+    bootleg_loader::log_crashes_to(temp.with_file_name("crashes.log"));
+    bootleg_hle::modules::kernel::report_host_aborts();
+    bootleg_hle::modules::kernel::save_pipelines_on_console_close();
+    bootleg_hle::runtime::use_console_timers();
     // Every thread's stack when the title stops for good (the stall observer).
-    kovak_hle::modules::d3d12x::stacks_at_stall(kovak_loader::dump_stacks);
+    bootleg_hle::modules::d3d12x::stacks_at_stall(bootleg_loader::dump_stacks);
     #[cfg(feature = "diagnostics")]
     diagnostics();
     // Before any hook: it aims the title's instructions at moved arrays, and a detour's copy of some would not follow.
@@ -274,9 +274,9 @@ pub fn run(
     crate::hooks::stream_pager(&hash, image.base(), stream_budget.map(|mb| mb << 20)).map_err(anyhow::Error::msg)?;
     crate::mips::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     crate::hooks::streamed_final(&hash, image.base());
-    kovak_hle::mouselook::install_for(&hash, image.base());
-    kovak_hle::vehicle::install_for(&hash, image.base());
-    kovak_hle::native_actions::install_for(&hash, image.base());
+    bootleg_hle::mouselook::install_for(&hash, image.base());
+    bootleg_hle::vehicle::install_for(&hash, image.base());
+    bootleg_hle::native_actions::install_for(&hash, image.base());
     crate::hooks::render_phases(&hash, image.base());
     crate::hooks::render_phases_create(&hash, image.base());
     crate::hooks::reflex(&hash, image.base());
@@ -290,8 +290,8 @@ pub fn run(
     crate::hooks::settings(&hash, image.base());
     crate::hooks::lod_scale(&hash, image.base());
     crate::hooks::first_person(&hash, image.base());
-    // Pause -> Game -> Exit Game: shown, and quits to the desktop (KOVAK_EXIT_GAME=0 leaves it to the title).
-    kovak_hle::exit_game::install_for(&hash, image.base());
+    // Pause -> Game -> Exit Game: shown, and quits to the desktop (BOOTLEG_EXIT_GAME=0 leaves it to the title).
+    bootleg_hle::exit_game::install_for(&hash, image.base());
     crate::hooks::turn_limit(&hash, image.base());
     crate::hooks::population(&hash, image.base());
     crate::hooks::aim_vignette(&hash, image.base());
@@ -313,30 +313,30 @@ pub fn run(
         mapped: std::sync::Mutex::new(dlls.clone()),
         lock: LoaderLock::default(),
     };
-    kovak_hle::runtime::set_title_dll_loader(Box::new(move |file| {
+    bootleg_hle::runtime::set_title_dll_loader(Box::new(move |file| {
         late.load(file, show).map_err(|e| format!("{e:#}"))
     }));
     // SAFETY: imports are bound; from here on we run title code.
-    let main = unsafe { Arc::new(image).spawn_main(dlls, kovak_hle::modules::placement::title_thread)? };
+    let main = unsafe { Arc::new(image).spawn_main(dlls, bootleg_hle::modules::placement::title_thread)? };
     let code = main
         .join()
         .map_err(|_| anyhow::anyhow!("title main thread panicked"))??;
     // A direct entry-point return bypasses the CRT exit hook. Drain before
     // the loader's atexit handler ends the other threads.
-    kovak_hle::modules::lifecycle::drain_saves();
+    bootleg_hle::modules::lifecycle::drain_saves();
     println!("title exited with {code}");
     Ok(())
 }
 
 /// The title's calls into the console's ray-tracing structure builder
-/// (`XboxBvhBuilder.dll`) go to `kovak_gpu::bvh`, which answers the prebuild with the host's
+/// (`XboxBvhBuilder.dll`) go to `bootleg_gpu::bvh`, which answers the prebuild with the host's
 /// sizes and the build, rehydrate and copy calls with host structures alone (the prebuild with
 /// the DLL's own when the host has no ray tracing), and the title's structure memory is the
 /// layer's buffers (`crate::hooks::bvh_memory`). Only if all four imports are there and both
 /// memory functions are detoured; else no import is touched (a detour placed runs the function
 /// as it was), and nothing builds the title's structures.
-fn bvh_builder(image: &kovak_loader::LoadedImage, hash: &str) -> Result<()> {
-    use kovak_hle::bvh;
+fn bvh_builder(image: &bootleg_loader::LoadedImage, hash: &str) -> Result<()> {
+    use bootleg_hle::bvh;
     const DLL: &str = "xboxbvhbuilder";
     const PREBUILD: &str = "?GetRaytracingAccelerationStructurePrebuildInfo@XboxBvhBuilder@@";
     let imports = [
@@ -368,15 +368,15 @@ fn bvh_builder(image: &kovak_loader::LoadedImage, hash: &str) -> Result<()> {
     Ok(())
 }
 
-/// Unless `KOVAK_UPSCALER=off`: the title's FidelityFX upscaler is answered
-/// by DLSS or FSR (`kovak_gpu::dlss`, `kovak_gpu::fsr`): the four
+/// Unless `BOOTLEG_UPSCALER=off`: the title's FidelityFX upscaler is answered
+/// by DLSS or FSR (`bootleg_gpu::dlss`, `bootleg_gpu::fsr`): the four
 /// FidelityFX imports go to the layer and the title's upscaler pick is
 /// detoured to the FidelityFX path. Everything is checked first (the build's
 /// hooks, the imports, NGX and AMD's runtime on the host device); each of
 /// the two missing is said, and with neither the title is left as it is.
-fn dlss(hash: &str, image: &kovak_loader::LoadedImage) -> Result<bool> {
-    use kovak_hle::dlss;
-    let mode = kovak_game::hooks::hooks(hash).and_then(|h| h.upscaler_mode);
+fn dlss(hash: &str, image: &bootleg_loader::LoadedImage) -> Result<bool> {
+    use bootleg_hle::dlss;
+    let mode = bootleg_game::hooks::hooks(hash).and_then(|h| h.upscaler_mode);
     if !dlss::wanted() {
         if let Some(mode) = mode {
             crate::hooks::upscaler_fallback(image.base(), &mode);
@@ -406,8 +406,8 @@ fn dlss(hash: &str, image: &kovak_loader::LoadedImage) -> Result<bool> {
     let mut ready = false;
     for (upscaler, name, prepared) in [
         (dlss::DLSS, "DLSS", dlss::prepare()),
-        (dlss::FSR, "FSR", kovak_hle::fsr::prepare()),
-        (dlss::XESS, "XeSS", kovak_hle::xess::prepare()),
+        (dlss::FSR, "FSR", bootleg_hle::fsr::prepare()),
+        (dlss::XESS, "XeSS", bootleg_hle::xess::prepare()),
     ] {
         match prepared {
             Ok(line) => {
@@ -430,36 +430,36 @@ fn dlss(hash: &str, image: &kovak_loader::LoadedImage) -> Result<bool> {
     // never called.
     for (symbol, entry) in imports {
         image.hook_import(DLL, symbol, entry)?;
-        tracing::debug!("hook: {symbol} (KOVAK_UPSCALER)");
+        tracing::debug!("hook: {symbol} (BOOTLEG_UPSCALER)");
     }
     let hooked = crate::hooks::upscaler_mode(image.base(), &mode);
     if hooked {
         // Frame generation goes by the upscaler dispatch's inputs.
         crate::hooks::camera_source(hash, image.base());
         // Each generator's answer: DLSS's where Streamline is set up,
-        // AMD's where its runtime loads (`kovak_hle::ffx::prepare`).
-        for line in kovak_hle::dlssfg::prepare() {
+        // AMD's where its runtime loads (`bootleg_hle::ffx::prepare`).
+        for line in bootleg_hle::dlssfg::prepare() {
             println!("dlss           {line}");
         }
     }
-    Ok(hooked && dlss::rr_at_start() && kovak_hle::rr::asked())
+    Ok(hooked && dlss::rr_at_start() && bootleg_hle::rr::asked())
 }
 
 fn apply_denoiser_patches(hash: &str, base: usize, _rr_active: bool) {
-    let Some(build) = kovak_game::identify(hash) else {
+    let Some(build) = bootleg_game::identify(hash) else {
         return;
     };
-    let setting = std::env::var("KOVAK_TITLE_DENOISERS").unwrap_or_default();
+    let setting = std::env::var("BOOTLEG_TITLE_DENOISERS").unwrap_or_default();
     let setting = setting.trim();
     // Keep the title's reflection & shadow denoisers intact by default even
     // when Ray Reconstruction is active: disabling the reflection spatial
     // filters causes car-window red/salmon reflection artifacts and up to
     // 16-34% reflective-scene GPU regressions (PR #930 A/B). Explicit opt-in
-    // remains available via `KOVAK_TITLE_DENOISERS=0` or `=reflections`.
-    let (why, lists): (&str, &[&[kovak_game::CodePatch]]) = if setting == "0" {
-        ("KOVAK_TITLE_DENOISERS=0", &[build.denoiser_filters, build.denoiser_histories])
+    // remains available via `BOOTLEG_TITLE_DENOISERS=0` or `=reflections`.
+    let (why, lists): (&str, &[&[bootleg_game::CodePatch]]) = if setting == "0" {
+        ("BOOTLEG_TITLE_DENOISERS=0", &[build.denoiser_filters, build.denoiser_histories])
     } else if setting.eq_ignore_ascii_case("reflections") {
-        ("KOVAK_TITLE_DENOISERS=reflections", &[build.denoiser_filters])
+        ("BOOTLEG_TITLE_DENOISERS=reflections", &[build.denoiser_filters])
     } else {
         ("", &[])
     };
@@ -467,7 +467,7 @@ fn apply_denoiser_patches(hash: &str, base: usize, _rr_active: bool) {
     for list in lists {
         for p in *list {
             // SAFETY: checked `expect` bytes inside the mapped title image before title threads start.
-            match unsafe { kovak_loader::patch(base + p.rva, p.expect, p.write) } {
+            match unsafe { bootleg_loader::patch(base + p.rva, p.expect, p.write) } {
                 Ok(()) => patched += 1,
                 Err(e) => tracing::warn!(patch = p.name, rva = format_args!("{:#x}", p.rva), "{why}: denoiser patch skipped: {e}"),
             }
@@ -481,24 +481,24 @@ fn apply_denoiser_patches(hash: &str, base: usize, _rr_active: bool) {
 /// The debugging aids (README): scheduled stack dumps.
 #[cfg(feature = "diagnostics")]
 fn diagnostics() {
-    kovak_loader::dump_stacks_on_schedule();
-    kovak_hle::modules::audio::timing_probe();
+    bootleg_loader::dump_stacks_on_schedule();
+    bootleg_hle::modules::audio::timing_probe();
 }
 
 /// DLLs the host or our runtime provide are never taken from the title.
-fn title_dll(host: &kovak_hle::HostPolicy, dll: &str) -> bool {
-    !host.allows(dll) && !kovak_hle::registry().iter().any(|m| m.serves(dll))
+fn title_dll(host: &bootleg_hle::HostPolicy, dll: &str) -> bool {
+    !host.allows(dll) && !bootleg_hle::registry().iter().any(|m| m.serves(dll))
 }
 
 /// Title DLLs the title loads itself (`LoadLibrary`) that nothing imports,
 /// e.g. The title's upscaler behind its FidelityFX loader.
 struct LateDlls {
-    host: kovak_hle::HostPolicy,
+    host: bootleg_hle::HostPolicy,
     title_dir: std::path::PathBuf,
     cache_dir: std::path::PathBuf,
-    policy: kovak_loader::UnimplementedPolicy,
+    policy: bootleg_loader::UnimplementedPolicy,
     /// Every title DLL mapped so far, to bind new ones against.
-    mapped: std::sync::Mutex<Vec<(String, kovak_loader::LoadedImage)>>,
+    mapped: std::sync::Mutex<Vec<(String, bootleg_loader::LoadedImage)>>,
     lock: LoaderLock,
 }
 
@@ -510,9 +510,9 @@ impl LateDlls {
     fn load(
         &self,
         file: &str,
-        show: impl Fn(&str, kovak_loader::BindReport),
+        show: impl Fn(&str, bootleg_loader::BindReport),
     ) -> Result<Option<usize>> {
-        use kovak_hle::runtime::{forget_image, image_named, set_image_path};
+        use bootleg_hle::runtime::{forget_image, image_named, set_image_path};
         // Waits while another thread initialises a DLL; a `DllMain` that
         // loads another DLL re-enters.
         self.lock.hold(|| {
@@ -522,18 +522,18 @@ impl LateDlls {
             let new = {
                 let mut mapped = self.mapped.lock().unwrap_or_else(|e| e.into_inner());
                 let wanted = |dll: &str| title_dll(&self.host, dll) && image_named(dll).is_none();
-                let new = kovak_loader::load_title_dll(
+                let new = bootleg_loader::load_title_dll(
                     file,
                     &self.title_dir,
                     &self.cache_dir,
                     &wanted,
                 )?;
-                let hle = kovak_hle::HleResolver::new(self.host.clone());
-                let old = kovak_loader::WithTitleDlls {
+                let hle = bootleg_hle::HleResolver::new(self.host.clone());
+                let old = bootleg_loader::WithTitleDlls {
                     inner: &hle,
                     dlls: &mapped,
                 };
-                let resolver = kovak_loader::WithTitleDlls {
+                let resolver = bootleg_loader::WithTitleDlls {
                     inner: &old,
                     dlls: &new,
                 };

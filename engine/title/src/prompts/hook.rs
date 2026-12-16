@@ -19,8 +19,8 @@ use std::mem::offset_of;
 use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
-use kovak_formats::gfx;
-use kovak_loader::{LoadedImage, SlotError};
+use bootleg_formats::gfx;
+use bootleg_loader::{LoadedImage, SlotError};
 
 use super::{
     Exported, HookOffsets, ICON_CLASS, LIVE_PLATFORM, LOOK_MARKERS, LOOK_PROBE, Refusal, Style,
@@ -274,7 +274,7 @@ pub unsafe fn install(
         // to, whose first bytes are checked against the entry, which holds
         // whole instructions with no relative operand; no title thread
         // runs, per the caller.
-        unsafe { kovak_loader::detour(at, offsets.class_lookup_entry, &[], lookup, &CLASS_LOOKUP) }
+        unsafe { bootleg_loader::detour(at, offsets.class_lookup_entry, &[], lookup, &CLASS_LOOKUP) }
             .map_err(|e| e.to_string())
     });
     if let Err(error) = placed {

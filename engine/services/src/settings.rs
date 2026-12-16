@@ -1,4 +1,4 @@
-//! The layer's settings for the title (`kovak_game::settings`): the
+//! The layer's settings for the title (`bootleg_game::settings`): the
 //! settings file beside the saves, the values it gives put into the
 //! title's settings blocks at the title's own points, and the menu over
 //! the game that changes them (F10, [`input`]).
@@ -16,11 +16,11 @@
 //! field of the title's restart list, as restart-pending with a frame
 //! reset asked for, which the render thread commits at its next frame
 //! boundary before it makes the renderer's resources again
-//! (`kovak_game::settings::When::Reset`).
+//! (`bootleg_game::settings::When::Reset`).
 //!
 //! An option the title takes only at its start (the output size) is given
 //! at the launch by its environment variable and is in neither the file nor
-//! the menu (`kovak_game::settings::Setting::at_launch`).
+//! the menu (`bootleg_game::settings::Setting::at_launch`).
 
 mod file;
 mod menu;
@@ -29,8 +29,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicUsize, Ordering};
 
-use kovak_game::hooks::SettingsManager;
-use kovak_game::settings::{BLOCK_SIZE, Kind, SETTINGS, ScreenEffect, Setting, Target, When, size, size_of};
+use bootleg_game::hooks::SettingsManager;
+use bootleg_game::settings::{BLOCK_SIZE, Kind, SETTINGS, ScreenEffect, Setting, Target, When, size, size_of};
 
 pub use menu::{
     BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input,
@@ -76,7 +76,7 @@ impl Opt {
             When::Now | When::Reset if !live && self.def.target.in_block() => {
                 When::Start("no hook of the condition of the settings manager's update")
             }
-            When::Reset if matches!(self.def.target, Target::Upscaler | Target::UpscalerScale) && !kovak_gpu::dlss::live() => {
+            When::Reset if matches!(self.def.target, Target::Upscaler | Target::UpscalerScale) && !bootleg_gpu::dlss::live() => {
                 When::Start("none of DLSS, FSR and XeSS is there, or no hook of the title's frame reset")
             }
             w => w,
@@ -179,7 +179,7 @@ fn parse(s: &Setting, value: &str) -> Option<Pick> {
         .map(Some)
 }
 
-/// KOVAK_PANEL_SCALE accepts either a percentage (120 or 120%) or the
+/// BOOTLEG_PANEL_SCALE accepts either a percentage (120 or 120%) or the
 /// equivalent factor (1.2). A bare percentage is unique to this setting.
 fn parse_panel_scale_env(text: &str) -> Option<f64> {
     let text = text.trim();
@@ -240,7 +240,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             .map(f64::from),
         // One of the option's own values, by its text, or its number; off
         // also leaves the title's upscaler unhooked
-        // (`kovak_gpu::dlss::wanted`).
+        // (`bootleg_gpu::dlss::wanted`).
         Target::Upscaler | Target::FrameGenerator => match text.trim() {
             "0" if s.target == Target::Upscaler => Some(0.0),
             "1" => Some(1.0),
@@ -261,7 +261,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         },
         // One of the option's own values, by its text.
         Target::Reflex => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
-        Target::FrameWarp => kovak_gpu::framewarp::Mode::parse(&text).map(|m| f64::from(m as u8)),
+        Target::FrameWarp => bootleg_gpu::framewarp::Mode::parse(&text).map(|m| f64::from(m as u8)),
         // The same, or the variable's numbers: 0 none, 1 or 2 one picture
         // to each frame, 3 two, 4 three.
         Target::FrameGeneration => match text.trim() {
@@ -305,7 +305,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PanelScale => parse_panel_scale_env(&text),
         Target::ColorFilter => parse_color_filter_env(&text),
-        Target::HdrPaperWhite => kovak_gpu::hdr::parse_paper_white(&text).map(f64::from),
+        Target::HdrPaperWhite => bootleg_gpu::hdr::parse_paper_white(&text).map(f64::from),
         Target::PerfAlerts => None,
         Target::TreeFix | Target::Lod(_) => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
     };
@@ -321,29 +321,29 @@ fn env(s: &Setting) -> Option<(String, f64)> {
 /// Gives the layer the value of one of its own options that takes effect
 /// while the title runs (`None`: its default); nothing for the others.
 fn ours(target: Target, value: Option<f64>) {
-    use kovak_gpu::reflex::{self, Mode};
+    use bootleg_gpu::reflex::{self, Mode};
     match target {
         Target::Reflex => reflex::set(match value {
             Some(0.0) => Mode::Off,
             Some(2.0) => Mode::Boost,
             _ => Mode::On,
         }),
-        Target::FrameWarp => kovak_gpu::framewarp::set_mode(kovak_gpu::framewarp::Mode::from_u8(
+        Target::FrameWarp => bootleg_gpu::framewarp::set_mode(bootleg_gpu::framewarp::Mode::from_u8(
             value.unwrap_or(0.0) as u8,
         )),
         Target::FrameGeneration => {
-            kovak_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);
+            bootleg_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);
         }
-        Target::Upscaler => kovak_gpu::dlss::ask_upscaler(value.map(|v| v as u32)),
-        Target::UpscalerScale => kovak_gpu::dlss::ask_scale(value.unwrap_or(0.5)),
-        Target::Sharpening => kovak_gpu::sharpen::ask(value.unwrap_or(0.2)),
-        Target::Sharpener => kovak_gpu::sharpen::ask_mode(value.unwrap_or(0.0) as u32),
-        Target::RayReconstruction => kovak_gpu::rr::ask(value.map(|v| v != 0.0)),
-        Target::NeuralRendering => kovak_gpu::dlss::nr::ask(value.map(|v| v != 0.0)),
-        Target::NeuralRenderingScale => kovak_gpu::dlss::nr::ask_scale(value),
-        Target::NeuralRenderingHook => kovak_gpu::dlss::nr::ask_hook(value.is_some_and(|v| v >= 0.5)),
-        Target::FrameGenerator => kovak_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
-        Target::TextureDetail => kovak_gpu::cardmem::ask_texture_drop(value.unwrap_or(0.0) as u32),
+        Target::Upscaler => bootleg_gpu::dlss::ask_upscaler(value.map(|v| v as u32)),
+        Target::UpscalerScale => bootleg_gpu::dlss::ask_scale(value.unwrap_or(0.5)),
+        Target::Sharpening => bootleg_gpu::sharpen::ask(value.unwrap_or(0.2)),
+        Target::Sharpener => bootleg_gpu::sharpen::ask_mode(value.unwrap_or(0.0) as u32),
+        Target::RayReconstruction => bootleg_gpu::rr::ask(value.map(|v| v != 0.0)),
+        Target::NeuralRendering => bootleg_gpu::dlss::nr::ask(value.map(|v| v != 0.0)),
+        Target::NeuralRenderingScale => bootleg_gpu::dlss::nr::ask_scale(value),
+        Target::NeuralRenderingHook => bootleg_gpu::dlss::nr::ask_hook(value.is_some_and(|v| v >= 0.5)),
+        Target::FrameGenerator => bootleg_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
+        Target::TextureDetail => bootleg_gpu::cardmem::ask_texture_drop(value.unwrap_or(0.0) as u32),
         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
         Target::FirstPersonFov => FIRST_PERSON_FOV.store(value.unwrap_or(0.0) as u8, Ordering::Relaxed),
         // Read once, at the first translation; the aim vignette by `runtime` through
@@ -351,24 +351,24 @@ fn ours(target: Target, value: Option<f64>) {
         Target::ScreenEffect(effect) => {
             let kept = value.is_none_or(|v| v >= 0.5);
             match effect {
-                ScreenEffect::DepthOfField => kovak_gpu::shader_cache::ask_depth_of_field(kept),
-                ScreenEffect::Vignette => kovak_gpu::shader_cache::ask_vignette(kept),
-                ScreenEffect::DarkEdges => kovak_gpu::shader_cache::ask_dark_edges(kept),
-                ScreenEffect::HeatHaze => kovak_gpu::shader_cache::ask_heat_haze(kept),
+                ScreenEffect::DepthOfField => bootleg_gpu::shader_cache::ask_depth_of_field(kept),
+                ScreenEffect::Vignette => bootleg_gpu::shader_cache::ask_vignette(kept),
+                ScreenEffect::DarkEdges => bootleg_gpu::shader_cache::ask_dark_edges(kept),
+                ScreenEffect::HeatHaze => bootleg_gpu::shader_cache::ask_heat_haze(kept),
                 ScreenEffect::AimVignette => {}
             }
         }
         // Borderless fullscreen by default unless windowed is chosen.
-        Target::DisplayMode => kovak_gpu::ask_display_mode(value.is_none_or(|v| v >= 0.5)),
-        Target::Hdr => kovak_gpu::hdr::ask_hdr(value.is_some_and(|v| v >= 0.5)),
+        Target::DisplayMode => bootleg_gpu::ask_display_mode(value.is_none_or(|v| v >= 0.5)),
+        Target::Hdr => bootleg_gpu::hdr::ask_hdr(value.is_some_and(|v| v >= 0.5)),
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
-        Target::ColorFilter => kovak_gpu::color_filter::ask(value),
-        Target::HdrPaperWhite => kovak_gpu::hdr::ask_paper_white(value.map(|v| v as f32)),
-        Target::PerfAlerts => kovak_gpu::overlay::advisor::set_mode(
-            kovak_gpu::overlay::advisor::Mode::from_setting(value),
+        Target::ColorFilter => bootleg_gpu::color_filter::ask(value),
+        Target::HdrPaperWhite => bootleg_gpu::hdr::ask_paper_white(value.map(|v| v as f32)),
+        Target::PerfAlerts => bootleg_gpu::overlay::advisor::set_mode(
+            bootleg_gpu::overlay::advisor::Mode::from_setting(value),
         ),
-        Target::PanelScale => kovak_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
+        Target::PanelScale => bootleg_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         // Read once, before the title runs, by `runtime` through [`start_value`].
         Target::TreeFix | Target::Lod(_) => {}
         Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => {}
@@ -379,21 +379,21 @@ fn ours(target: Target, value: Option<f64>) {
 /// for the menu, empty with nothing to say.
 fn ours_status(target: Target) -> String {
     match target {
-        Target::Reflex => kovak_gpu::reflex::status(),
-        Target::FrameWarp => kovak_gpu::framewarp::status(),
-        Target::FrameGeneration => kovak_gpu::dlssfg::status(),
-        Target::Upscaler | Target::UpscalerScale => kovak_gpu::dlss::status(),
-        Target::Sharpening | Target::Sharpener => kovak_gpu::sharpen::status(),
-        Target::RayReconstruction => kovak_gpu::rr::status(),
-        Target::NeuralRendering | Target::NeuralRenderingScale => kovak_gpu::dlss::nr::status(),
-        Target::FrameGenerator => kovak_gpu::dlssfg::status(),
-        Target::TextureDetail => kovak_gpu::cardmem::texture_drop_status(),
-        Target::DisplayMode => kovak_gpu::display_mode_status(),
-        Target::Hdr | Target::HdrPaperWhite => kovak_gpu::hdr::status(),
-        Target::PerfAlerts => kovak_gpu::overlay::advisor::status(),
+        Target::Reflex => bootleg_gpu::reflex::status(),
+        Target::FrameWarp => bootleg_gpu::framewarp::status(),
+        Target::FrameGeneration => bootleg_gpu::dlssfg::status(),
+        Target::Upscaler | Target::UpscalerScale => bootleg_gpu::dlss::status(),
+        Target::Sharpening | Target::Sharpener => bootleg_gpu::sharpen::status(),
+        Target::RayReconstruction => bootleg_gpu::rr::status(),
+        Target::NeuralRendering | Target::NeuralRenderingScale => bootleg_gpu::dlss::nr::status(),
+        Target::FrameGenerator => bootleg_gpu::dlssfg::status(),
+        Target::TextureDetail => bootleg_gpu::cardmem::texture_drop_status(),
+        Target::DisplayMode => bootleg_gpu::display_mode_status(),
+        Target::Hdr | Target::HdrPaperWhite => bootleg_gpu::hdr::status(),
+        Target::PerfAlerts => bootleg_gpu::overlay::advisor::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
-        Target::ColorFilter => kovak_gpu::color_filter::status(),
+        Target::ColorFilter => bootleg_gpu::color_filter::status(),
         Target::FirstPerson
         | Target::FirstPersonFov
         | Target::NeuralRenderingHook
@@ -638,7 +638,7 @@ pub fn hooked(manager: &'static SettingsManager, live: bool) {
     #[cfg(feature = "diagnostics")]
     if live {
         let _ = count::TABLE.set(manager);
-        kovak_gpu::on_report(count::report);
+        bootleg_gpu::on_report(count::report);
     }
 }
 
@@ -650,7 +650,7 @@ pub fn live() -> bool {
 }
 
 /// Where the title keeps its world LOD scale, in the image
-/// (`kovak_game::hooks::LodScale`).
+/// (`bootleg_game::hooks::LodScale`).
 pub fn lod_scale_at(at: usize) {
     LOD_SCALE_AT.store(at, Ordering::Relaxed);
 }
@@ -736,7 +736,7 @@ mod count {
     use std::sync::OnceLock;
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-    use kovak_game::hooks::SettingsManager;
+    use bootleg_game::hooks::SettingsManager;
 
     /// The manager's offsets, read at every entry without the state's lock.
     pub(super) static TABLE: OnceLock<&'static SettingsManager> = OnceLock::new();
@@ -1043,16 +1043,16 @@ pub unsafe fn applying(block: *mut u8) {
                         o.number(was)
                     ));
                 }
-                if o.def.env == Some("KOVAK_FRAME_RATE") && o.env.is_some() && was != v {
+                if o.def.env == Some("BOOTLEG_FRAME_RATE") && o.env.is_some() && was != v {
                     println!(
-                        "frame rate     the title's settings held a cap of {was} frames a second: made {v} (KOVAK_FRAME_RATE)"
+                        "frame rate     the title's settings held a cap of {was} frames a second: made {v} (BOOTLEG_FRAME_RATE)"
                     );
                 }
             }
         }
     }
     if let Some(o) = s.opts.iter().find(|o| o.def.key == "frame_rate") {
-        kovak_gpu::overlay::advisor::note_frame_cap(o.written().or(o.title).map(|v| v.round() as u32));
+        bootleg_gpu::overlay::advisor::note_frame_cap(o.written().or(o.title).map(|v| v.round() as u32));
     }
     if let Some(scale) = draw_scale {
         // SAFETY: `block` is writable (`BLOCK_SIZE` bytes) per caller contract.
@@ -1094,7 +1094,7 @@ static RUN_OUTPUT: std::sync::Mutex<RunOutput> = std::sync::Mutex::new(RunOutput
 
 /// The run's output size in `block` (its width and height at `at`): read at
 /// the first apply into `run`. A size the title does not list (16:10: asked
-/// for, or saved from a run that had `kovak-ultrawide`'s any-resolution
+/// for, or saved from a run that had `bootleg-ultrawide`'s any-resolution
 /// patches) without such patches in (`patched`, asked then: none asked
 /// for, or they declined) would leave the title on one of its own modes
 /// while the budget was sized for this one, so the listed size inside it
@@ -1119,7 +1119,7 @@ unsafe fn settle_output(
                 read(block, height_at, Kind::U32) as u32,
             );
             let (w, h) = run.size;
-            if w != 0 && h != 0 && !kovak_game::settings::title_lists(w, h) && !patched() {
+            if w != 0 && h != 0 && !bootleg_game::settings::title_lists(w, h) && !patched() {
                 let (lw, lh) = listed_within(w, h);
                 println!(
                     "ui layout      output {w}x{h} is not one of the title's sizes and no any-resolution patches are in (see the uw: lines): {lw}x{lh}"
@@ -1148,7 +1148,7 @@ pub fn on_output(f: impl Fn(u32, u32) + Send + Sync + 'static) {
     let _ = ON_OUTPUT.set(Box::new(f));
 }
 
-/// Whether `kovak-ultrawide`'s any-resolution patches are in the title this
+/// Whether `bootleg-ultrawide`'s any-resolution patches are in the title this
 /// run (`runtime` mods, before the title starts, give the question;
 /// [`ui_layout`] asks it once, at the first settings apply): only then does
 /// the title take an output size it does not list.
@@ -1157,7 +1157,7 @@ static ANY_SIZE: std::sync::OnceLock<Box<dyn Fn() -> bool + Send + Sync>> =
 
 /// Gives [`ANY_SIZE`]'s question: `patched` answers whether the
 /// any-resolution patches are in, and from then on that they stay as they
-/// are (`kovak_ultrawide::settle`).
+/// are (`bootleg_ultrawide::settle`).
 pub fn any_size_patches(patched: impl Fn() -> bool + Send + Sync + 'static) {
     let _ = ANY_SIZE.set(Box::new(patched));
 }
@@ -1169,7 +1169,7 @@ fn any_size() -> bool {
 /// The largest of the title's own sizes inside `w` x `h` (the smallest of
 /// them when none fits).
 fn listed_within(w: u32, h: u32) -> (u32, u32) {
-    kovak_game::settings::TITLE_SIZES
+    bootleg_game::settings::TITLE_SIZES
         .iter()
         .copied()
         .filter(|&(lw, lh)| lw <= w && lh <= h)
@@ -1180,10 +1180,10 @@ fn listed_within(w: u32, h: u32) -> (u32, u32) {
 /// Retail b99f876b: the UI plane (the video settings' `uiOverlay` +0x638 and
 /// `uiResolution` +0x63C, +0x640). With it on, the title makes a second set
 /// of back buffers at that size, draws its interface into it and hands both
-/// planes over (`kovak_gpu` planes stretches each over the window). With an
+/// planes over (`bootleg_gpu` planes stretches each over the window). With an
 /// output other than 4K it is on at 4K, as the back-buffer budget sized for
 /// that output expects (`runtime` hooks' `backbuffer_budget`), also for a
-/// size the title does not list (16:10): `kovak-ultrawide` reads this layer's
+/// size the title does not list (16:10): `bootleg-ultrawide` reads this layer's
 /// detour of the settings apply as a fork that forces 3840x2160 here, and
 /// maps its UI from that size; at 4K it is
 /// off, as the stock budget expects (a flag the title saved from a run at
@@ -1254,7 +1254,7 @@ pub unsafe fn updating(manager: usize) {
 /// for and before this one's update can be queued, so the set races with
 /// no update, and its answer then has the pending flag the set raised:
 /// the update commits the change in the same frame. A change of the
-/// restart list needs no update (`kovak_game::settings::When::Reset`).
+/// restart list needs no update (`bootleg_game::settings::When::Reset`).
 ///
 /// # Safety
 /// `manager` must be the title's settings manager, at the entry of its
@@ -1347,8 +1347,8 @@ unsafe fn hand_over(manager: usize) {
         return;
     }
     if let Some(fps) = live_frame_rate {
-        kovak_gpu::overlay::advisor::note_frame_cap(fps);
-        kovak_gpu::frame::apply_live_fps(fps);
+        bootleg_gpu::overlay::advisor::note_frame_cap(fps);
+        bootleg_gpu::frame::apply_live_fps(fps);
     }
     // SAFETY: the manager's vtable and its set slot (the table); the set
     // reads the copy (frame_settings_copy into its pending block) and does
@@ -1403,17 +1403,17 @@ mod tests {
 
     #[test]
     fn panel_scale_menu_saves_resets_and_respects_the_environment() {
-        use kovak_gpu::overlay::panel_scale;
+        use bootleg_gpu::overlay::panel_scale;
         use std::fs;
 
         // Isolate the menu state and environment from concurrent settings tests.
-        const CHILD: &str = "KOVAK_TEST_PANEL_SCALE";
+        const CHILD: &str = "BOOTLEG_TEST_PANEL_SCALE";
         let Ok(case) = std::env::var(CHILD) else {
             for value in ["50", "1.236"] {
                 let output = std::process::Command::new(std::env::current_exe().unwrap())
                     .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
                     .env(CHILD, value)
-                    .env("KOVAK_PANEL_SCALE", value)
+                    .env("BOOTLEG_PANEL_SCALE", value)
                     .output()
                     .unwrap();
                 let stdout = String::from_utf8_lossy(&output.stdout);
@@ -1426,7 +1426,7 @@ mod tests {
             return;
         };
 
-        let path = std::env::temp_dir().join(format!("kovak-panel-{}.ini", std::process::id()));
+        let path = std::env::temp_dir().join(format!("bootleg-panel-{}.ini", std::process::id()));
         let text = "[picture]\nfirst_person_fov = 91\npanel_scale = 75%\n";
         fs::write(&path, text).unwrap();
         load(path.clone());
@@ -1435,7 +1435,7 @@ mod tests {
             input(0, false);
         };
         let row = SETTINGS.iter()
-            .filter(|s| s.page == kovak_game::settings::Page::Picture && !s.at_launch() && !s.ini_only())
+            .filter(|s| s.page == bootleg_game::settings::Page::Picture && !s.at_launch() && !s.ini_only())
             .position(|s| s.target == Target::PanelScale)
             .unwrap();
         press(TOGGLE);
@@ -1584,7 +1584,7 @@ mod tests {
 
     #[test]
     fn bom_is_not_part_of_a_section_or_the_first_key() {
-        use kovak_game::settings::Page;
+        use bootleg_game::settings::Page;
         let mut file = file::File::parse("\u{feff}hdr = on\n[picture]\nb = 1\n");
         let first = file.entries().next().unwrap();
         assert_eq!((first.line, first.key, first.value), (1, "hdr", "on"));
@@ -1602,7 +1602,7 @@ mod tests {
         use std::fs;
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("kovak-ini-{}-{unique}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("bootleg-ini-{}-{unique}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let path = root.join("settings.ini");
         let def = SETTINGS.iter().find(|s| s.target == Target::FirstPersonFov).unwrap();
@@ -1637,7 +1637,7 @@ mod tests {
     #[test]
     fn ray_reconstruction_changes_live_and_saves_from_picture_menu() {
         let def = SETTINGS.iter().find(|setting| setting.target == Target::RayReconstruction).unwrap();
-        let path = std::env::temp_dir().join(format!("kovak-rr-menu-{}.ini", std::process::id()));
+        let path = std::env::temp_dir().join(format!("bootleg-rr-menu-{}.ini", std::process::id()));
         let contents = "[picture]\nray_reconstruction = off\n";
         let off = parse(def, "off").unwrap();
         let on = parse(def, "on").unwrap();
@@ -1660,20 +1660,20 @@ mod tests {
         press(CONFIRM);
         press(RIGHT);
         press(CONFIRM);
-        assert!(kovak_gpu::rr::asked());
+        assert!(bootleg_gpu::rr::asked());
         assert_eq!(state().as_ref().unwrap().opts[0].running, on);
         assert!(std::fs::read_to_string(&path).unwrap().contains("ray_reconstruction = on"));
 
         press(CONFIRM);
         press(LEFT);
         press(CONFIRM);
-        assert!(!kovak_gpu::rr::asked());
+        assert!(!bootleg_gpu::rr::asked());
         assert_eq!(state().as_ref().unwrap().opts[0].running, off);
         assert!(std::fs::read_to_string(&path).unwrap().contains("ray_reconstruction = off"));
 
         press(TOGGLE);
         *state() = None;
-        kovak_gpu::rr::ask(None);
+        bootleg_gpu::rr::ask(None);
         std::fs::remove_file(path).unwrap();
     }
 

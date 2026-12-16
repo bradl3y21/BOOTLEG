@@ -1,8 +1,8 @@
 # Credits
 
-Project Kovak is derived from **VODKA**, by **skuza** and contributors ([source](https://github.com/skuza-oss/vodka)).
+BOOTLEG is derived from **VODKA**, by **skuza** and contributors ([source](https://github.com/skuza-oss/vodka)).
 
-Project Kovak is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6).
+BOOTLEG is licensed under **GPL-3.0-or-later**. Third-party source retains its upstream notices. Publish each binary release alongside equivalent access to the complete corresponding source for that exact build at no additional charge, including its build scripts, shader sources, and launcher sources when applicable. See [LICENSE](LICENSE) and [GPLv3 section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6).
 
 - **VIctory**, by Marvisak and contributors, provides the original Xbox Series compatibility layer. [VIctory](https://github.com/Marvisak/VIctory).
 - **XCL**, by ivall and contributors, served as a reference for title behavior. The resulting fixes were written in VIctory's code. [XCL](https://github.com/ivall/xcl).
@@ -22,7 +22,7 @@ Thanks to [XiRIseven](https://github.com/skuza-oss/vodka/pull/204) for the Proto
 
 ## Additional source references
 
-The following original source references are retained here while product names and internal identifiers use Kovak. File paths refer to the current source layout.
+The following original source references are retained here while product names and internal identifiers use BOOTLEG. File paths refer to the current source layout.
 
 - `runtime/src/patches/first_person.rs`: See also larpcity/larp#490 for the horizontal 16:9 convention.
 - `runtime/src/hooks.rs`: unless disabled via `LARP_OPT_FENCE_WAIT=0` (`larpcity/larp#4477`).
@@ -42,7 +42,7 @@ The following original source references are retained here while product names a
 - `engine/title/src/hooks.rs`: back to a working spatial endpoint (ported from larpcity/larp v1.3.0, #3179).
 - `engine/title/src/hooks.rs`: From SAS CNF LARP LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via larpcity/larp #3362):
 - `engine/title/src/hooks.rs`: Ported from larpcity/larp v1.3.0 (#3179), same build.
-- `engine/title/src/hooks.rs`: SlyWater (kovak #930), from larpcity/larp #211. After taking the lock
+- `engine/title/src/hooks.rs`: SlyWater (bootleg #930), from larpcity/larp #211. After taking the lock
 - `engine/title/src/hooks.rs`: `weather.rs`). Ported from sov87/larp-weather-fix & LarpCity PR #3715
 - `engine/renderer/build.rs`: (LarpCity PR #5691.)
 - `engine/renderer/d3d12ma/seh_guard.c`: via VGLALALA/vodka-rdna bbd26617. Keep the complete SEH frame in C:
@@ -97,7 +97,7 @@ The following original source references are retained here while product names a
 - `engine/renderer/src/indirect.rs`: Adapted from larpcity/larp via KleynArt's #601. Read the real clamp
 - `engine/renderer/src/list/thin/adapt.rs`: Why: testers' A/Bs of the deferral (larpcity/larp#2837) split by machine.
 - `engine/renderer/src/mips.rs`: does not stall on D3D12MA::CreateResource (larpcity #3092).
-- `engine/renderer/src/mips.rs`: Adapted from larpcity/larp#5698, including Project Kovak's GPU detile ops.
+- `engine/renderer/src/mips.rs`: Adapted from larpcity/larp#5698, including BOOTLEG's GPU detile ops.
 - `engine/renderer/src/mips.rs`: (LarpCity PR #5691: heap compaction.)
 - `engine/renderer/src/mips.rs`: (LarpCity PR #5691: heap compaction.)
 - `engine/renderer/src/mips.rs`: larpcity #3035): avoids acquiring the global `MIPS` mutex on every split
@@ -127,7 +127,7 @@ The following original source references are retained here while product names a
 - `engine/renderer/src/poolheap.rs`: LarpCity does since v1.3.1-rc.2 (`LARP_RESIDENCY_ALIAS_POOL`, default on, `0`
 - `engine/renderer/src/poolheap.rs`: (`LARP_ALIAS_OVERLAP_LIMIT`: unset or anything but `0` is on; issue #215 / larpcity #1816).
 - `engine/renderer/src/poolheap.rs`: Ported from larpcity/larp#5693.
-- `engine/renderer/src/queue.rs`: Ported from LarpCity PR #5706 (GPL-3.0-or-later), adapted to Project Kovak's
+- `engine/renderer/src/queue.rs`: Ported from LarpCity PR #5706 (GPL-3.0-or-later), adapted to BOOTLEG's
 - `engine/renderer/src/queue.rs`: including a queue waiting on its first fence (vodka-rdna 66a9a94).
 - `engine/renderer/src/rt.rs`: for its first build (vodka-rdna 48c2cb4, SousaTrashBin 747eec1).
 - `engine/renderer/src/shader_cache.rs`: even when the environment is identical (vodka-rdna 48f5910).
@@ -168,14 +168,14 @@ The following original source references are retained here while product names a
 - `engine/services/src/modules/gameinput.rs`: dynamic light bar and USB PadHaptics hooks (ported from larpcity/larp
 - `engine/services/src/modules/gameinput.rs`: PlayStation pads (larpcity/larp#875); `true` when a pad was told to.
 - `engine/services/src/modules/gameinput.rs`: fallback; larpcity/larp#1525).
-- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
-- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
-- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
+- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; BOOTLEG sets it at start
+- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; BOOTLEG sets it at start
+- `engine/services/src/modules/gameinput/haptics.rs`: live F10 setting in LarpCity; BOOTLEG sets it at start
 - `engine/services/src/modules/gameinput/mnk.rs`: As in larpcity/larp #1579, a complete sweep takes 800 ms.
-- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
-- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
-- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; Project Kovak sets it at start
-- `engine/services/src/modules/gameinput/playstation.rs`: ported (Project Kovak's map hooks differ from LarpCity's
+- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; BOOTLEG sets it at start
+- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; BOOTLEG sets it at start
+- `engine/services/src/modules/gameinput/playstation.rs`: live F10 setting in LarpCity; BOOTLEG sets it at start
+- `engine/services/src/modules/gameinput/playstation.rs`: ported (BOOTLEG's map hooks differ from LarpCity's
 - `engine/services/src/modules/gameinput/sdl.rs`: stand aside (larpcity/larp's docs: "Not with SDL3.dll").
 - `engine/services/src/modules/gameinput/taps.rs`: Ported from larpcity/larp, commit a5be5808 (GPL-3.0-or-later).
 - `engine/services/src/modules/gameinput/taps.rs`: From larpcity/larp#3596 (mihalij).
@@ -186,7 +186,7 @@ The following original source references are retained here while product names a
 - `engine/loader/src/console_insn.rs`: (`larpcity/larp#4648`).
 - `engine/translation/src/emit/bitcode/opt.rs`: LarpCity `#1723`).
 - `engine/translation/src/emit/bitcode/opt.rs`: unconditional chains (`a: Br(b)` into `a`) (`larpcity/larp#3758`).
-- `engine/translation/src/emit/by_hash/code.rs`: LarpCity #5225. Backported by MarkPorohnja in Project Kovak #902.
+- `engine/translation/src/emit/by_hash/code.rs`: LarpCity #5225. Backported by MarkPorohnja in BOOTLEG #902.
 - `engine/translation/src/emit/by_hash/whole.rs`: VGLALALA/vodka-rdna #39 (c72843e4).
 - `engine/translation/src/emit/lower.rs`: the AMD-only forms below are on then. From larpcity/larp's AMD builds.
 - `engine/translation/src/emit/lower.rs`: stages of a graphics pipeline (`super::shader::USER_ZERO`, LarpCity #2811); compute programs
@@ -194,7 +194,7 @@ The following original source references are retained here while product names a
 - `engine/translation/src/emit/lower.rs`: it soon after (ported from `larpcity/larp` #3251; fixes 4x4 SSR squares).
 - `engine/translation/src/emit/lower.rs`: The largest exponent field [`Lower::rcp_rounded`] corrects (`larpcity/larp` #3251).
 - `engine/translation/src/emit/shader.rs`: same rows read at an unknown row are always right. Ported from LarpCity #2811.
-- `engine/translation/tests/shadow_atlas.rs`: vodka-rdna keeps no replacement shader sources (they come from Project Kovak's release).
+- `engine/translation/tests/shadow_atlas.rs`: vodka-rdna keeps no replacement shader sources (they come from BOOTLEG's release).
 - `engine/translation/tests/shadow_atlas.rs`: the leader's bit from the other lanes' prefix counts (larpcity/larp #3958).
 - `engine/translation/tests/shadow_atlas.rs`: vodka-rdna uses the release pack.
 - `desktop/src-tauri/src/pcsetup.rs`: LarpCity install.

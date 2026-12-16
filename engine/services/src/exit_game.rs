@@ -26,13 +26,13 @@
 //! The quit path is installed first and the item is shown only when it is:
 //! shown without it, Exit Game would reload the last save. Every byte is
 //! checked before anything is written; anything unexpected leaves the title
-//! alone and is logged. `KOVAK_EXIT_GAME=0` leaves both to the title.
+//! alone and is logged. `BOOTLEG_EXIT_GAME=0` leaves both to the title.
 //!
 //! [`lifecycle::end_title`]: crate::modules::lifecycle::end_title
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use kovak_loader::callhook::{self, Regs};
+use bootleg_loader::callhook::{self, Regs};
 
 const BUILD_1_0_2_1: &str = "b99f876b74d4a77f";
 
@@ -83,7 +83,7 @@ type End = extern "system" fn();
 /// What the enter function returns for an event it has dealt with.
 const HANDLED: usize = 1;
 
-/// On unless `KOVAK_EXIT_GAME=0`.
+/// On unless `BOOTLEG_EXIT_GAME=0`.
 fn wanted(value: Option<&str>) -> bool {
     value.map(str::trim) != Some("0")
 }
@@ -91,8 +91,8 @@ fn wanted(value: Option<&str>) -> bool {
 /// Shows the pause menu's Exit Game and makes it end the title, on build
 /// 1.0.2.1 (see the module). Call before the title starts running.
 pub fn install_for(blake3_hex: &str, base: usize) {
-    if !wanted(std::env::var("KOVAK_EXIT_GAME").ok().as_deref()) {
-        tracing::info!("pause menu: Exit Game left to the title (KOVAK_EXIT_GAME=0)");
+    if !wanted(std::env::var("BOOTLEG_EXIT_GAME").ok().as_deref()) {
+        tracing::info!("pause menu: Exit Game left to the title (BOOTLEG_EXIT_GAME=0)");
         return;
     }
     if !blake3_hex.to_ascii_lowercase().starts_with(BUILD_1_0_2_1) {
@@ -124,7 +124,7 @@ pub fn install_for(blake3_hex: &str, base: usize) {
         callhook::redirect_call(base + SHOW_CALL_SITE, base + SET_EXIT_GAME_VISIBLE, show)
     } {
         Ok(()) => tracing::info!(
-            "pause menu: Exit Game shown under Game and ends the title (KOVAK_EXIT_GAME=0 leaves it to the title)"
+            "pause menu: Exit Game shown under Game and ends the title (BOOTLEG_EXIT_GAME=0 leaves it to the title)"
         ),
         Err(e) => tracing::warn!(
             error = %e,

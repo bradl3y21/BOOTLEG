@@ -2,13 +2,13 @@
 //! cache folder, keyed by the container's content, by the translator
 //! that translated it (the BLAKE3 of its sources and settings, [`build`]),
 //! and by the rules by hash that apply to the container's program
-//! (`kovak_shader::emit::rules_for`), so a changed translator never serves
+//! (`bootleg_shader::emit::rules_for`), so a changed translator never serves
 //! an old translation, one that did not change keeps its translations
 //! through a rebuild, and a rule by hash edited, added or removed translates
 //! again only the programs it applies to. The screen effects the screen effect
 //! options leave out of a program are part of its key too, and only of the
 //! keys of the programs they change ([`postfx_key`]). Entries go through
-//! `kovak-pipeline`'s content-addressed cache, which writes them
+//! `bootleg-pipeline`'s content-addressed cache, which writes them
 //! atomically; an entry that does not read back is translated again.
 //!
 //! The entry is our own encoding of [`HostShader`]: a field added to it
@@ -19,10 +19,10 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use kovak_pipeline::{Cache, Converter};
-use kovak_shader::emit::{HostShader, StaticSampler, Strips, UserData};
-use kovak_shader::resource::RootIndexedView;
-use kovak_shader::{HwStage, RootType};
+use bootleg_pipeline::{Cache, Converter};
+use bootleg_shader::emit::{HostShader, StaticSampler, Strips, UserData};
+use bootleg_shader::resource::RootIndexedView;
+use bootleg_shader::{HwStage, RootType};
 
 static CACHE: OnceLock<Cache> = OnceLock::new();
 static HITS: AtomicU64 = AtomicU64::new(0);
@@ -44,7 +44,7 @@ pub(crate) fn counts() -> (u64, u64) {
 }
 
 /// Probes the host D3D12 device so view-heap limits and host wave width
-/// match `kovak run` before offline cache warming (`prepare-shaders`).
+/// match `bootleg run` before offline cache warming (`prepare-shaders`).
 pub fn prepare_host_for_cache() {
     let _ = crate::host::offline_host();
     crate::descriptor::host::probe_view_limit();
@@ -53,16 +53,16 @@ pub fn prepare_host_for_cache() {
 /// Offline pipeline compilation must use the same adapter and translation
 /// settings as gameplay, including on hybrid laptops. WARP remains an
 /// explicit option for offline validation only.
-pub fn pipeline_host() -> Result<kovak_shader::emit::host::Host, String> {
-    if std::env::var_os("KOVAK_WARP").is_some_and(|v| v == "1") {
-        return kovak_shader::emit::host::Host::new();
+pub fn pipeline_host() -> Result<bootleg_shader::emit::host::Host, String> {
+    if std::env::var_os("BOOTLEG_WARP").is_some_and(|v| v == "1") {
+        return bootleg_shader::emit::host::Host::new();
     }
     let host = crate::host::offline_host().ok_or("no compatible D3D12 hardware adapter")?;
     crate::descriptor::host::probe_view_limit();
     // SAFETY: the offline creator synchronously submits the supplied
     // descriptor to its own device, just like the runtime creator.
     Ok(unsafe {
-        kovak_shader::emit::host::Host::with_creator(
+        bootleg_shader::emit::host::Host::with_creator(
             host.device.clone(),
             crate::pipeline::host::compiler_guard::offline,
         )
@@ -70,7 +70,7 @@ pub fn pipeline_host() -> Result<kovak_shader::emit::host::Host, String> {
 }
 
 /// Translates `container` through the disk shader cache using the exact same
-/// cache key as `kovak run`.
+/// cache key as `bootleg run`.
 pub fn warm_container(container: &[u8]) -> Result<HostShader, String> {
     host_shader(container)
 }
@@ -81,11 +81,11 @@ pub fn stats() -> (u64, u64) {
 }
 
 /// What identifies this translator: the BLAKE3 of its sources
-/// (`kovak_shader::sources`: the rules by hash are not among them, each
+/// (`bootleg_shader::sources`: the rules by hash are not among them, each
 /// program's key takes its own, [`cached`]), of this file (the entries' encoding), of
 /// the package version, and of the translation settings it runs with (the loop limit, the view heap's null slot and the
 /// end of the title's slots there, the clean-up passes, and every
-/// `KOVAK_` switch a translation reads, `kovak_shader::SWITCHES`).
+/// `BOOTLEG_` switch a translation reads, `bootleg_shader::SWITCHES`).
 /// Feeds a Rust source file into `hash` with comments (`//...`, `/*...*/`) and
 /// inconsequential whitespace stripped so comment-only edits never invalidate
 /// the translated shader cache.
@@ -183,10 +183,10 @@ fn hash_source_normalized(hash: &mut blake3::Hasher, source: &str) {
 // Include the *effective* kill policy, which varies by Radeon generation
 // even when the environment is identical (upstream GPU fork 48f5910).
 pub(crate) fn hash_amd_settings(hash: &mut blake3::Hasher) {
-    if kovak_shader::emit::host_is_amd() {
+    if bootleg_shader::emit::host_is_amd() {
         hash.update(b"amd");
-        if let Some(value) = kovak_shader::emit::kills_go_on_key() {
-            hash.update(b"KOVAK_KILLS_GO_ON=");
+        if let Some(value) = bootleg_shader::emit::kills_go_on_key() {
+            hash.update(b"BOOTLEG_KILLS_GO_ON=");
             hash.update(value.as_bytes());
             hash.update(&[0]);
         }
@@ -196,15 +196,15 @@ pub(crate) fn hash_amd_settings(hash: &mut blake3::Hasher) {
 fn build() -> &'static [u8; 32] {
     static BUILD: OnceLock<[u8; 32]> = OnceLock::new();
     BUILD.get_or_init(|| {
-        let limit = kovak_shader::emit::loop_limit();
-        if limit != kovak_shader::emit::DEFAULT_LOOP_LIMIT {
+        let limit = bootleg_shader::emit::loop_limit();
+        if limit != bootleg_shader::emit::DEFAULT_LOOP_LIMIT {
             tracing::info!(
                 limit,
-                "KOVAK_SHADER_LOOP_LIMIT: translated loops stop sooner"
+                "BOOTLEG_SHADER_LOOP_LIMIT: translated loops stop sooner"
             );
         }
         let mut hash = blake3::Hasher::new();
-        for source in kovak_shader::sources().iter().copied().chain([include_str!("shader_cache.rs")]) {
+        for source in bootleg_shader::sources().iter().copied().chain([include_str!("shader_cache.rs")]) {
             hash_source_normalized(&mut hash, source);
         }
         hash.update(&limit.to_le_bytes());
@@ -213,22 +213,22 @@ fn build() -> &'static [u8; 32] {
         // host's own regions, `descriptor/host.rs`): a translation cached
         // with another clamp must not be served.
         crate::descriptor::host::probe_view_limit();
-        hash.update(&kovak_shader::emit::view_heap_limit().to_le_bytes());
-        hash.update(&kovak_shader::emit::view_title_limit().to_le_bytes());
+        hash.update(&bootleg_shader::emit::view_heap_limit().to_le_bytes());
+        hash.update(&bootleg_shader::emit::view_title_limit().to_le_bytes());
         // And whether the host runs waves of 32 (wave64 programs are made
         // for them then) plus its reported max wave size for wave-bound folds:
         // known once the host is made, as it is now.
-        hash.update(&[u8::from(kovak_shader::emit::host_uses_wave32())]);
-        hash.update(&kovak_shader::emit::host_max_wave().to_le_bytes());
-        hash.update(&kovak_shader::emit::host_float_bits().to_le_bytes());
+        hash.update(&[u8::from(bootleg_shader::emit::host_uses_wave32())]);
+        hash.update(&bootleg_shader::emit::host_max_wave().to_le_bytes());
+        hash.update(&bootleg_shader::emit::host_float_bits().to_le_bytes());
         hash_amd_settings(&mut hash);
         // And whether the host is NVIDIA's, whose graphics stages read user
-        // data at rows the driver cannot know (`kovak_shader::emit::USER_ZERO`).
-        hash.update(&[u8::from(kovak_shader::emit::host_nvidia())]);
+        // data at rows the driver cannot know (`bootleg_shader::emit::USER_ZERO`).
+        hash.update(&[u8::from(bootleg_shader::emit::host_nvidia())]);
         // So are the switches a translation reads: without them here a
         // run with a translator switch set is served the translations an
         // earlier run of the same executable cached with the switch unset.
-        for name in kovak_shader::SWITCHES {
+        for name in bootleg_shader::SWITCHES {
             hash.update(name.as_bytes());
             hash.update(b"=");
             if let Some(value) = std::env::var_os(name) {
@@ -237,7 +237,7 @@ fn build() -> &'static [u8; 32] {
             hash.update(&[0]);
         }
         // And which clean-up passes ran over the translated code.
-        hash.update(&kovak_shader::emit::shader_opt().to_le_bytes());
+        hash.update(&bootleg_shader::emit::shader_opt().to_le_bytes());
         *hash.finalize().as_bytes()
     })
 }
@@ -245,15 +245,15 @@ fn build() -> &'static [u8; 32] {
 /// The translation of a console shader container, from the cache when
 /// there is one.
 pub(crate) fn host_shader(container: &[u8]) -> Result<HostShader, String> {
-    let translate = |c: &[u8]| kovak_shader::emit::translate(c).map_err(|e| e.to_string());
+    let translate = |c: &[u8]| bootleg_shader::emit::translate(c).map_err(|e| e.to_string());
     translation(container, "shader.dxil", translate)
 }
 
 /// The quad mask variant of a pixel program's translation
-/// (`kovak_shader::emit::translate_quad_masked`), from the cache when there
+/// (`bootleg_shader::emit::translate_quad_masked`), from the cache when there
 /// is one: an entry of its own, beside the program's translation.
 pub(crate) fn host_shader_quad_masked(container: &[u8]) -> Result<HostShader, String> {
-    let translate = |c: &[u8]| kovak_shader::emit::translate_quad_masked(c).map_err(|e| e.to_string());
+    let translate = |c: &[u8]| bootleg_shader::emit::translate_quad_masked(c).map_err(|e| e.to_string());
     translation(container, "shader-quad-mask.dxil", translate)
 }
 
@@ -268,15 +268,15 @@ fn translation(
     // of earlier runs' pipelines, a title thread) translates with them; and part of the key
     // of this program's entry alone ([`postfx_key`]).
     let strips = postfx_strips(container);
-    let translate = |c: &[u8]| kovak_shader::emit::with_postfx_strips(strips, || translate(c));
+    let translate = |c: &[u8]| bootleg_shader::emit::with_postfx_strips(strips, || translate(c));
     let out = match CACHE.get() {
         Some(cache) => cached(
             cache,
             id,
             build(),
-            kovak_shader::emit::host_uses_wave32(),
-            kovak_shader::emit::differs_by_diagnostics(container),
-            &postfx_key(kovak_shader::emit::rules_for(container), strips),
+            bootleg_shader::emit::host_uses_wave32(),
+            bootleg_shader::emit::differs_by_diagnostics(container),
+            &postfx_key(bootleg_shader::emit::rules_for(container), strips),
             container,
             translate,
         ),
@@ -299,29 +299,29 @@ static KEEP_HEAT_HAZE: AtomicBool = AtomicBool::new(true);
 static ASKED: OnceLock<Strips> = OnceLock::new();
 
 /// Keeps the title's depth of field (`kept`) or leaves it out of the programs that work out a
-/// circle of confusion (the `F10` `depth_of_field` row, `KOVAK_DEPTH_OF_FIELD`). Given by
-/// `kovak_hle::settings` when it loads, before the title runs: read once, at the first
+/// circle of confusion (the `F10` `depth_of_field` row, `BOOTLEG_DEPTH_OF_FIELD`). Given by
+/// `bootleg_hle::settings` when it loads, before the title runs: read once, at the first
 /// translation, so a later ask changes nothing until the next start.
 pub fn ask_depth_of_field(kept: bool) {
     ask(&KEEP_DEPTH_OF_FIELD, kept, "depth_of_field", |s| s.dof);
 }
 
 /// Keeps the vignette of the title's final composite (`kept`) or leaves it out (the `F10`
-/// `vignette` row, `KOVAK_VIGNETTE`); as [`ask_depth_of_field`].
+/// `vignette` row, `BOOTLEG_VIGNETTE`); as [`ask_depth_of_field`].
 pub fn ask_vignette(kept: bool) {
     ask(&KEEP_VIGNETTE, kept, "vignette", |s| s.vignette);
 }
 
 /// Keeps the screen gradient behind the dark screen edges (`kept`) or leaves it out of the
 /// composite and of the local-exposure grid together (the `F10` `dark_edges` row,
-/// `KOVAK_DARK_EDGES`); as [`ask_depth_of_field`].
+/// `BOOTLEG_DARK_EDGES`); as [`ask_depth_of_field`].
 pub fn ask_dark_edges(kept: bool) {
     ask(&KEEP_DARK_EDGES, kept, "dark_edges", |s| s.gradient);
 }
 
 /// Keeps the heat-haze shimmer distortion (`kept`) or takes the built-in zero-heat-haze skip
 /// path in `PS_EarlyComposite_HeatHaze_*` and `CS_*ApplyDiffusionInScattering_HeatHaze` (the
-/// `F10` `heat_haze` row, `KOVAK_HEAT_HAZE`); as [`ask_depth_of_field`].
+/// `F10` `heat_haze` row, `BOOTLEG_HEAT_HAZE`); as [`ask_depth_of_field`].
 pub fn ask_heat_haze(kept: bool) {
     ask(&KEEP_HEAT_HAZE, kept, "heat_haze", |s| s.heat_haze);
 }
@@ -352,7 +352,7 @@ fn strips_of(depth_of_field: bool, vignette: bool, dark_edges: bool, heat_haze: 
 /// The screen effects left out, read once at the first translation (the settings ask before
 /// the title runs, [`ask_depth_of_field`]) and said then when any is. Ported from Darner's
 /// `darner-gpu` `shader_cache` (GPL-3.0-or-later, release v2026.12.04.01). The translator reads
-/// none of them, so they are not in `kovak_shader::SWITCHES`: only the programs they change get
+/// none of them, so they are not in `bootleg_shader::SWITCHES`: only the programs they change get
 /// keys of their own ([`postfx_key`]).
 pub(crate) fn postfx_asked() -> Strips {
     *ASKED.get_or_init(|| {
@@ -369,7 +369,7 @@ pub(crate) fn postfx_asked() -> Strips {
                 dark_edges = !asked.gradient,
                 heat_haze = !asked.heat_haze,
                 "screen effects left out (F10 depth_of_field / vignette / dark_edges / heat_haze, \
-                 KOVAK_DEPTH_OF_FIELD / KOVAK_VIGNETTE / KOVAK_DARK_EDGES / KOVAK_HEAT_HAZE = 0): \
+                 BOOTLEG_DEPTH_OF_FIELD / BOOTLEG_VIGNETTE / BOOTLEG_DARK_EDGES / BOOTLEG_HEAT_HAZE = 0): \
                  the programs they change are translated without them"
             );
         }
@@ -378,17 +378,17 @@ pub(crate) fn postfx_asked() -> Strips {
 }
 
 /// Which of the screen effects asked to be left out ([`postfx_asked`]) change the program of
-/// `container` (`kovak_shader::emit::postfx_strips_for`: only a program of exactly the shape
+/// `container` (`bootleg_shader::emit::postfx_strips_for`: only a program of exactly the shape
 /// looked for); none when none is asked, without a look at the container.
 pub(crate) fn postfx_strips(container: &[u8]) -> Strips {
     let asked = postfx_asked();
     if !asked.any() {
         return Strips::default();
     }
-    kovak_shader::emit::postfx_strips_for(container, asked)
+    bootleg_shader::emit::postfx_strips_for(container, asked)
 }
 
-/// The key part of a program's rules by hash (`kovak_shader::emit::rules_for`), with the screen
+/// The key part of a program's rules by hash (`bootleg_shader::emit::rules_for`), with the screen
 /// effects left out of it: `rules` unchanged when none is, so every other program keeps its
 /// entry, whatever the options; else a digest of its own for each set of them, so a
 /// translation is never served to a run that leaves out other effects.
@@ -446,7 +446,7 @@ impl<F: Fn(&[u8]) -> Result<HostShader, String> + Send + Sync> Converter for Tra
     fn convert(&self, input: &[u8]) -> anyhow::Result<Vec<u8>> {
         self.ran.store(true, Ordering::Relaxed);
         let shader = (self.translate)(&input[KEYED..]).map_err(anyhow::Error::msg)?;
-        let _zone = kovak_tracy::zone!("shader cache: encode");
+        let _zone = bootleg_tracy::zone!("shader cache: encode");
         Ok(encode(&shader))
     }
 }
@@ -457,10 +457,10 @@ const KEYED: usize = 32 + 1 + 1 + 32;
 
 /// `diagnostics`: whether this build's translation of the container is one a
 /// build without the diagnostics feature does not make
-/// (`kovak_shader::emit::differs_by_diagnostics`). Only those entries are
+/// (`bootleg_shader::emit::differs_by_diagnostics`). Only those entries are
 /// kept apart: every other translation is the same in both builds, which
 /// share them. `rules`: the digest of the rules by hash that apply to the
-/// container's program (`kovak_shader::emit::rules_for`).
+/// container's program (`bootleg_shader::emit::rules_for`).
 fn cached(
     cache: &Cache,
     id: &'static str,
@@ -483,7 +483,7 @@ fn cached(
             .get_or_convert(&converter, &input)
             .map_err(|e| format!("{e:#}"))?;
         let read = {
-            let _zone = kovak_tracy::zone!("shader cache: read");
+            let _zone = bootleg_tracy::zone!("shader cache: read");
             std::fs::read(&path).ok().and_then(|b| decode(&b))
         };
         if let Some(shader) = read {

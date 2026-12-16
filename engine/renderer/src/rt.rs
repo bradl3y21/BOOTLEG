@@ -59,7 +59,7 @@
 //! list is reset) holds it. A top level holds the buffers its bottom levels lie in ([`Holds`]):
 //! the arena's block and the slabs.
 //!
-//! Translated programs that query a structure view (`kovak_shader::emit::sites`) are bound
+//! Translated programs that query a structure view (`bootleg_shader::emit::sites`) are bound
 //! the host top level of the view's address ([`structure`]), or an empty top level of ours
 //! when none was built there.
 //!
@@ -110,14 +110,14 @@ use crate::askwhy::{Ask, Who};
 use crate::host::{HostList, host, transition};
 use crate::sparse::{Class, Span, Sparse};
 
-/// The pool's size, `KOVAK_RT_POSITIONS_MB` (MiB, 1 to 4095: a pool offset is a dword),
+/// The pool's size, `BOOTLEG_RT_POSITIONS_MB` (MiB, 1 to 4095: a pool offset is a dword),
 /// default [`POOL_MB`]. The triangles alive are not known before a run counts them; the report
 /// says the pool's most used.
 fn pool_bytes() -> u64 {
     if off() {
         return 1 << 20;
     }
-    let mb = std::env::var("KOVAK_RT_POSITIONS_MB")
+    let mb = std::env::var("BOOTLEG_RT_POSITIONS_MB")
         .ok()
         .and_then(|v| v.trim().parse::<u64>().ok())
         .filter(|&mb| (1..4096).contains(&mb))
@@ -142,12 +142,12 @@ const BLOCK_CHUNK: u64 = 64 << 10;
 pub(crate) const SLOT_POOL: u8 = 254;
 /// The root UAV `u<SLOT_INSTANCES + k> space1`: the instance array of the top level bound at
 /// `t<SLOT_RTAS + k>` (in the pool, read only), beside the structure view `k`.
-pub(crate) const SLOT_INSTANCES: u8 = kovak_shader::emit::sites::SLOT_RTAS;
+pub(crate) const SLOT_INSTANCES: u8 = bootleg_shader::emit::sites::SLOT_RTAS;
 
 /// The structure view whose instance array root UAV `slot` is.
 pub(crate) fn instances_view(slot: u8) -> Option<usize> {
     let k = slot.checked_sub(SLOT_INSTANCES)?;
-    (k < kovak_shader::emit::sites::RTAS_VIEWS).then_some(usize::from(k))
+    (k < bootleg_shader::emit::sites::RTAS_VIEWS).then_some(usize::from(k))
 }
 
 /// Whether root UAV `slot` is one of the positions' ([`SLOT_POOL`], [`SLOT_INSTANCES`]).
@@ -169,7 +169,7 @@ struct Ready {
     /// and its cached GPU virtual address.
     empty: ID3D12Resource,
     empty_gpu: u64,
-    /// The sites' counters (`kovak_shader::emit::sites::RT_COUNTS` dwords), then the
+    /// The sites' counters (`bootleg_shader::emit::sites::RT_COUNTS` dwords), then the
     /// instance misses: written by shaders, read here, plus its cached GPU address.
     counts: ID3D12Resource,
     counts_gpu: u64,
@@ -199,19 +199,19 @@ unsafe impl Sync for Ready {}
 
 static READY: OnceLock<Option<Ready>> = OnceLock::new();
 
-/// `KOVAK_RT=off` keeps the DXR bindings valid with an empty TLAS.
+/// `BOOTLEG_RT=off` keeps the DXR bindings valid with an empty TLAS.
 fn off() -> bool {
     static OFF: OnceLock<bool> = OnceLock::new();
     *OFF.get_or_init(|| {
-        let value = std::env::var("KOVAK_RT").unwrap_or_default();
+        let value = std::env::var("BOOTLEG_RT").unwrap_or_default();
         match value.trim().to_ascii_lowercase().as_str() {
             "off" => {
-                tracing::info!("host ray tracing: KOVAK_RT=off, rays trace against an empty TLAS");
+                tracing::info!("host ray tracing: BOOTLEG_RT=off, rays trace against an empty TLAS");
                 true
             }
             "" | "hardware" => false,
             value => {
-                tracing::warn!(value, "host ray tracing: invalid KOVAK_RT, using hardware");
+                tracing::warn!(value, "host ray tracing: invalid BOOTLEG_RT, using hardware");
                 false
             }
         }
@@ -249,7 +249,7 @@ fn made() -> Option<&'static Ready> {
 }
 
 fn make_ready() -> Option<Ready> {
-    let _zone = kovak_tracy::zone!("ray tracing: set-up");
+    let _zone = bootleg_tracy::zone!("ray tracing: set-up");
     let host = host()?;
     let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS5::default();
     // SAFETY: a plain query into a struct of its size.
@@ -274,7 +274,7 @@ fn make_ready() -> Option<Ready> {
     let Some(copies) = make_copies(&host.device, size) else {
         tracing::warn!(
             mb = size >> 20,
-            "host ray tracing: the positions' pool or passes could not be made (its size: KOVAK_RT_POSITIONS_MB)"
+            "host ray tracing: the positions' pool or passes could not be made (its size: BOOTLEG_RT_POSITIONS_MB)"
         );
         return None;
     };
@@ -292,7 +292,7 @@ fn make_ready() -> Option<Ready> {
     let counts_gpu = unsafe { counts.GetGPUVirtualAddress() };
     Some(Ready {
         device,
-        rt_host: RtHost { wine: crate::host::on_wine(), nvidia: kovak_shader::emit::host_nvidia() },
+        rt_host: RtHost { wine: crate::host::on_wine(), nvidia: bootleg_shader::emit::host_nvidia() },
         decode,
         positions,
         empty,
@@ -339,8 +339,8 @@ fn make_copies(device: &ID3D12Device, size: u64) -> Option<Copies> {
 }
 
 /// The first dwords of the counts buffer: the sites' counters, the instance misses, then the
-/// samples of the committed hits (`kovak_shader::emit::sites::SAMPLES_AT`).
-const COUNT_DWORDS: u32 = kovak_shader::emit::sites::SAMPLES_AT + kovak_shader::emit::sites::SAMPLES;
+/// samples of the committed hits (`bootleg_shader::emit::sites::SAMPLES_AT`).
+const COUNT_DWORDS: u32 = bootleg_shader::emit::sites::SAMPLES_AT + bootleg_shader::emit::sites::SAMPLES;
 
 /// The counts buffer has [`POSITION_COUNTS`] dwords from here: what a
 /// replacement that reads positions counts (`shaders/replace/README.md`, "Ray tracing"): per
@@ -751,15 +751,15 @@ static MET_AT_OPEN: AtomicU64 = AtomicU64::new(0);
 const C_PREBUILD_ZERO: usize = C_REFUSED + Refusal::ALL.len();
 static C: [AtomicU64; C_PREBUILD_ZERO + Refusal::ALL.len()] = [const { AtomicU64::new(0) }; C_PREBUILD_ZERO + Refusal::ALL.len()];
 
-/// Per program of the site table (`kovak_shader::emit::sites::program`): its structure
+/// Per program of the site table (`bootleg_shader::emit::sites::program`): its structure
 /// views bound to a host top level, to the empty one, its dispatches dropped before the host
 /// side was ready, and its dispatches bound with its walks.
 const P_BOUND_HOST: usize = 0;
 const P_BOUND_EMPTY: usize = 1;
 const P_DROPPED: usize = 2;
 const P_WALKS_BOUND: usize = 3;
-static P: [[AtomicU64; 4]; kovak_shader::emit::sites::PROGRAMS] =
-    [const { [const { AtomicU64::new(0) }; 4] }; kovak_shader::emit::sites::PROGRAMS];
+static P: [[AtomicU64; 4]; bootleg_shader::emit::sites::PROGRAMS] =
+    [const { [const { AtomicU64::new(0) }; 4] }; bootleg_shader::emit::sites::PROGRAMS];
 
 /// The same counts (the first three) for each program outside the table whose structure
 /// views its replacement declares (`shader_replace`, `<hash>.<stage>.views`), by hash, since
@@ -771,7 +771,7 @@ static DECLARED: Mutex<Vec<(String, [u64; 3])>> = Mutex::new(Vec::new());
 /// table, else (diagnostics builds) in [`DECLARED`]: a structure slot outside the table is
 /// one a replacement declares.
 fn count(hash: &str, what: usize) {
-    if let Some(k) = u64::from_str_radix(hash, 16).ok().and_then(kovak_shader::emit::sites::program) {
+    if let Some(k) = u64::from_str_radix(hash, 16).ok().and_then(bootleg_shader::emit::sites::program) {
         P[k][what].fetch_add(1, Ordering::Relaxed);
         return;
     }
@@ -2252,7 +2252,7 @@ pub(crate) fn released(at: usize, len: usize) {
 /// (a top level with no instances has no hit, so it is not read).
 pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u32) -> Option<(u64, u64)> {
     #[cfg(feature = "diagnostics")]
-    if let (Some(t), Some(k)) = (title, u64::from_str_radix(hash, 16).ok().and_then(kovak_shader::emit::sites::program)) {
+    if let (Some(t), Some(k)) = (title, u64::from_str_radix(hash, 16).ok().and_then(bootleg_shader::emit::sites::program)) {
         with(&BOUND_TOPS, |m| m.insert((k, view), t));
     }
     #[cfg(not(feature = "diagnostics"))]
@@ -2289,7 +2289,7 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
     // first used) the builds are recorded seconds later, and a program that traces the empty
     // top level there never ends: 3592426e3e9142d8 (Primary_GatherVBuffer_WithFar), the first
     // world frames after a driver cache rebuild, device removed 0x887A0006. A view of an
-    // address outside that memory still gets the empty one. `KOVAK_DROP_UNBUILT_RT=0` binds the
+    // address outside that memory still gets the empty one. `BOOTLEG_DROP_UNBUILT_RT=0` binds the
     // empty one as before.
     if drop_unbuilt()
         && let Some(t) = title.filter(|&t| t != 0 && in_structure_memory(t))
@@ -2316,8 +2316,8 @@ fn in_structure_memory(at: u64) -> bool {
 fn drop_unbuilt() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| drop_unbuilt_for(
-        kovak_shader::emit::host_is_amd(),
-        std::env::var("KOVAK_DROP_UNBUILT_RT").ok().as_deref(),
+        bootleg_shader::emit::host_is_amd(),
+        std::env::var("BOOTLEG_DROP_UNBUILT_RT").ok().as_deref(),
     ))
 }
 
@@ -2348,7 +2348,7 @@ fn dropped_unbuilt(hash: &str, title: u64, why: &str) {
             hash,
             title = format_args!("{title:#x}"),
             why,
-            "host ray tracing: a dispatch over structures nothing has built is dropped (KOVAK_DROP_UNBUILT_RT=0 runs it)"
+            "host ray tracing: a dispatch over structures nothing has built is dropped (BOOTLEG_DROP_UNBUILT_RT=0 runs it)"
         );
     }
 }
@@ -3156,7 +3156,7 @@ pub(crate) fn pool() -> Option<u64> {
     Some(made()?.copies.gpu)
 }
 
-/// The host address of the sites' counters (`kovak_shader::emit::sites::SLOT_RT_COUNTS`).
+/// The host address of the sites' counters (`bootleg_shader::emit::sites::SLOT_RT_COUNTS`).
 pub(crate) fn counters() -> Option<u64> {
     made().map(|r| r.counts_gpu)
 }
@@ -3180,7 +3180,7 @@ pub(crate) fn walks_bound(hash: &str) {
 ///
 /// False: the dispatch is dropped ([`drop_unbuilt`]). Its walks read node memory that no
 /// build ever writes in the console's layout (the host builds its own structures, and under
-/// `KOVAK_RT=off` nothing builds at all), and on AMD such a walk can run without end: the
+/// `BOOTLEG_RT=off` nothing builds at all), and on AMD such a walk can run without end: the
 /// device removed 0x887A0006 in 6d7fe7745ab9c6d8 (RaytraceVBuffer_..._WithFar) right after
 /// this program was said (2026-12-12). Its effect is lost either way: what it would have
 /// traced is not there.
@@ -3299,7 +3299,7 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
     // the call begins.
     let scratches: Vec<u64> = (0..count).map(|i| read::<u64>(descs as u64 + i * 80 + 0x28).unwrap_or(0)).collect();
     let ordered_scratches = ordered_scratch_addresses(&scratches);
-    let amd = kovak_shader::emit::host_is_amd();
+    let amd = bootleg_shader::emit::host_is_amd();
     let mut jobs = Vec::new();
     for i in 0..count {
         let d = descs as u64 + i * 80;
@@ -4006,7 +4006,7 @@ fn describe(g: u64, stand_in: u64) -> Result<Described, Refusal> {
 /// Default promotes TLAS (`top`) only: forcing `PREFER_FAST_TRACE` on static BLASes
 /// inflates their size by ~1.47x on NVIDIA, causing BLAS copies into the title's fixed
 /// pool slots to be refused and leaving holes in RT shadows (issue #66). Set
-/// `KOVAK_RT_FAST_TRACE=all` to opt back into BLAS promotion or `0`/`off` to disable.
+/// `BOOTLEG_RT_FAST_TRACE=all` to opt back into BLAS promotion or `0`/`off` to disable.
 fn fast_trace_flags(top: bool, flags: u32) -> u32 {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Mode {
@@ -4015,7 +4015,7 @@ fn fast_trace_flags(top: bool, flags: u32) -> u32 {
         All,
     }
     static MODE: std::sync::OnceLock<Mode> = std::sync::OnceLock::new();
-    let mode = *MODE.get_or_init(|| match std::env::var("KOVAK_RT_FAST_TRACE").ok().as_deref().map(str::trim) {
+    let mode = *MODE.get_or_init(|| match std::env::var("BOOTLEG_RT_FAST_TRACE").ok().as_deref().map(str::trim) {
         Some("0" | "off") => Mode::Off,
         Some("all" | "blas") => Mode::All,
         _ => Mode::TlasOnly,
@@ -4806,7 +4806,7 @@ fn publish_builds(accepted: &mut Vec<AcceptedBuild<'_>>, into: &mut PublishedInt
 
 /// [`record`] on the host list `l`; whether a pass of ours ran.
 fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool) -> bool {
-    let _zone = kovak_tracy::zone!("ray tracing: host structure builds recorded");
+    let _zone = bootleg_tracy::zone!("ray tracing: host structure builds recorded");
     let Ok(l4) = l.list.cast::<ID3D12GraphicsCommandList4>() else { return false };
     place_transforms(l, &mut jobs);
     if jobs.is_empty() {
@@ -4943,7 +4943,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
     // An incompatible refit can revert to a full build, so count the original
     // flags for capacity but allocate only after resolving the effective flags.
     let max_slots = jobs.iter().filter(|j| j.flags & ALLOW_COMPACTION != 0).count() as u64;
-    let amd = kovak_shader::emit::host_is_amd();
+    let amd = bootleg_shader::emit::host_is_amd();
     let post = std::cell::OnceCell::new();
     let mut slots = 0u32;
     let mut recording = Recordings::default();
@@ -5234,7 +5234,7 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
             if first {
                 l.list.SetComputeRootUnorderedAccessView(
                     5,
-                    ready.counts_gpu + u64::from(kovak_shader::emit::sites::RT_COUNTS) * 4,
+                    ready.counts_gpu + u64::from(bootleg_shader::emit::sites::RT_COUNTS) * 4,
                 );
             }
             l.list.SetComputeRootUnorderedAccessView(6, array_gpu);
@@ -6560,7 +6560,7 @@ fn with<K, V, R>(m: &Mutex<Option<HashMap<K, V>>>, f: impl FnOnce(&mut HashMap<K
 /// instance found.
 #[cfg(feature = "diagnostics")]
 fn samples(counts: *mut u32, program: usize, hash: u64, n: usize, k: usize, label: &str) -> Vec<String> {
-    use kovak_shader::emit::sites::{SAMPLE_DWORDS, SAMPLE_SITES, SAMPLES_AT, SAMPLES_KEPT, SITE_SAMPLES};
+    use bootleg_shader::emit::sites::{SAMPLE_DWORDS, SAMPLE_SITES, SAMPLES_AT, SAMPLES_KEPT, SITE_SAMPLES};
     if n as u32 >= SAMPLE_SITES {
         return Vec::new();
     }
@@ -7087,7 +7087,7 @@ pub(crate) fn report(frames: f64) {
     }
     let delta: Vec<u32> = now.iter().zip(last.iter()).map(|(n, l)| n.wrapping_sub(*l)).collect();
     *last = now;
-    let misses = delta[kovak_shader::emit::sites::RT_COUNTS as usize];
+    let misses = delta[bootleg_shader::emit::sites::RT_COUNTS as usize];
     let leaves: Vec<u64> = LEAVES[0].iter().map(|v| v.swap(0, Ordering::Relaxed)).collect();
     let all: Vec<u64> = LEAVES[1].iter().map(|v| v.load(Ordering::Relaxed)).collect();
     let lp = |k: usize| format!("{:.1} ({})", leaves[k] as f64 / frames, all[k]);
@@ -7311,10 +7311,10 @@ pub(crate) fn report(frames: f64) {
     let mut programs = Vec::new();
     let mut examples: Vec<String> = Vec::new();
     for (k, n) in pc.iter().enumerate() {
-        let Some(hash) = kovak_shader::emit::sites::program_hash(k) else { break };
+        let Some(hash) = bootleg_shader::emit::sites::program_hash(k) else { break };
         let mut sites = Vec::new();
-        for s in 0..kovak_shader::emit::sites::sites_listed() {
-            let Some((h, site, of, entry)) = kovak_shader::emit::sites::counter_site(s) else { break };
+        for s in 0..bootleg_shader::emit::sites::sites_listed() {
+            let Some((h, site, of, entry)) = bootleg_shader::emit::sites::counter_site(s) else { break };
             if h != hash {
                 continue;
             }
@@ -7322,11 +7322,11 @@ pub(crate) fn report(frames: f64) {
             let label = format!("site {} of {of} (E {entry:#x})", site + 1);
             let cell = |i: usize| delta.get(4 * s + i).copied().unwrap_or(0);
             // (a site without a candidate body counts nothing)
-            if !kovak_shader::emit::sites::has_body(s) {
+            if !bootleg_shader::emit::sites::has_body(s) {
                 continue;
             }
             // The structure slot the site's view is bound at (`structure` keys by it).
-            let view = kovak_shader::emit::sites::view_slot(s as u32).unwrap_or(0) as usize;
+            let view = bootleg_shader::emit::sites::view_slot(s as u32).unwrap_or(0) as usize;
             // (lanes traced, candidates, commits, committed hits)
             let lanes = cell(0);
             if lanes == 0 {

@@ -11,7 +11,7 @@
 use std::collections::hash_map::Entry as HashEntry;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use kovak_shader::{ResourceType, RootType, UsedResource};
+use bootleg_shader::{ResourceType, RootType, UsedResource};
 
 use crate::askwhy::{Ask, Who};
 use crate::descriptor::{DecodedRecord, View};
@@ -430,7 +430,7 @@ pub(crate) struct State {
     /// ([`State::quad_class`]), until the title sets a mask or a pipeline.
     quad_classed: Option<(usize, Quad)>,
     /// The pixels of the quad the draw being bound enables, for its pixel
-    /// stage's dword (`kovak_shader::emit::USER_QUAD_MASK`).
+    /// stage's dword (`bootleg_shader::emit::USER_QUAD_MASK`).
     quad_bits: u32,
     /// Diagnostics: a quad sample mask not all enabled was set and no draw has
     /// used it yet.
@@ -2023,7 +2023,7 @@ fn program_of(pipeline: usize, t: &crate::pipeline::Translated) -> String {
         .map_or_else(|| "?".to_owned(), |s| s.shader.hash.to_string())
 }
 
-/// Cache-line-padded per-thread counter shards so concurrent `kovak-list-*`
+/// Cache-line-padded per-thread counter shards so concurrent `bootleg-list-*`
 /// worker threads never ping-pong a shared cache line on every draw/dispatch.
 const DRAW_COUNTER_SHARDS: usize = 16;
 
@@ -3798,7 +3798,7 @@ impl State {
     }
 
     /// A user-data dword the host computes for a translated shader
-    /// (`kovak_shader::emit::USER_MEMORY_BASE`, `USER_VIEW_ADDRESS`).
+    /// (`bootleg_shader::emit::USER_MEMORY_BASE`, `USER_VIEW_ADDRESS`).
     fn host_word(
         &self,
         compute: bool,
@@ -3807,7 +3807,7 @@ impl State {
         dword: u32,
         memory: Option<&crate::memory::Ready>,
     ) -> u32 {
-        use kovak_shader::emit::{
+        use bootleg_shader::emit::{
             USER_GROUP_BASE, USER_MEMORY_BASE, USER_QUAD_MASK, USER_VIEW_ADDRESS, USER_VIEW_BIAS,
             USER_ZERO,
         };
@@ -3833,7 +3833,7 @@ impl State {
                 crate::shadow::find(a, 1).map(|s| (s.offset(a) & 15) as u32)
             });
         }
-        if kind.wrapping_sub(kovak_shader::emit::sites::USER_RTAS) < u32::from(kovak_shader::emit::sites::RTAS_VIEWS) {
+        if kind.wrapping_sub(bootleg_shader::emit::sites::USER_RTAS) < u32::from(bootleg_shader::emit::sites::RTAS_VIEWS) {
             // The host structure view a ray query traces (`bind` binds it); the shader
             // does not read the dword.
             return 0;
@@ -4108,7 +4108,7 @@ impl State {
     /// False if the draw or dispatch must not run: a root SRV it reads
     /// could not be given a view.
     pub(crate) fn bind(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
-        let _zone = kovak_tracy::zone_fine!("draw: bind (pipeline, roots, tables)");
+        let _zone = bootleg_tracy::zone_fine!("draw: bind (pipeline, roots, tables)");
         // The pass that gave a depth plane what shaders wrote to its twin
         // (`HostList::twin_out`) left the list with state of its own.
         if list.pass_state_left() {
@@ -4254,7 +4254,7 @@ impl State {
             }
             // A program that reads title memory by address and traces no host structure walks
             // the console's structures, which nothing builds: the dispatch is dropped
-            // (`KOVAK_DROP_UNBUILT_RT=0` runs it).
+            // (`BOOTLEG_DROP_UNBUILT_RT=0` runs it).
             if plan.memory && !plan.structures && !crate::rt::walks_unbuilt(&stage.shader.hash) {
                 return false;
             }
@@ -4320,7 +4320,7 @@ impl State {
                     None => &mut stack_values[..dwords],
                 };
                 for u in &t.host.user_data {
-                    if u.root == RootType::Other(kovak_shader::emit::USER_VIEW_BIAS) {
+                    if u.root == RootType::Other(bootleg_shader::emit::USER_VIEW_BIAS) {
                         let roots = if compute { &self.compute } else { &self.graphics };
                         values[u.index as usize] = view_bias(roots, &self.upload_blocks, u.slot, |a| {
                             self.memo.find_ref(a, 1, Asker::ViewBias).map(|s| (s.offset(a) & 15) as u32)
@@ -4350,10 +4350,10 @@ impl State {
             }
             self.scratch.made = made;
             // The instance arrays of the top levels bound to the structure views (`crate::rt`).
-            let mut arrays = [None; kovak_shader::emit::sites::RTAS_VIEWS as usize];
+            let mut arrays = [None; bootleg_shader::emit::sites::RTAS_VIEWS as usize];
             for (views, srv) in [(&stage.root_cbvs, false), (&stage.root_srvs, true)] {
                 for &(slot, param) in views {
-                    if srv && slot == kovak_shader::emit::SLOT_MEMORY {
+                    if srv && slot == bootleg_shader::emit::SLOT_MEMORY {
                         // Ours: the directory of title memory by address.
                         if let Some(m) = &memory {
                             // SAFETY: an open list; the directory lives as
@@ -4362,10 +4362,10 @@ impl State {
                         }
                         continue;
                     }
-                    if srv && kovak_shader::emit::sites::is_rtas_slot(slot) {
+                    if srv && bootleg_shader::emit::sites::is_rtas_slot(slot) {
                         // Ours: the host top level of the structure view the shader's
                         // query traces (`crate::rt`).
-                        let k = u32::from(slot - kovak_shader::emit::sites::SLOT_RTAS);
+                        let k = u32::from(slot - bootleg_shader::emit::sites::SLOT_RTAS);
                         let title = plan.structure_user[k as usize]
                             .and_then(|(slot, dword)| self.structure_view_address(compute, slot, dword));
                         let Some((gpu, array)) = crate::rt::structure(list, title, &stage.shader.hash, k) else {
@@ -4377,7 +4377,7 @@ impl State {
                         unsafe { self.sent.set(list, compute, param, Arg::Srv, gpu) };
                         continue;
                     }
-                    if srv && slot == kovak_shader::emit::SLOT_TABLES {
+                    if srv && slot == bootleg_shader::emit::SLOT_TABLES {
                         // Ours: the stage's table lists, a one-view table of
                         // the scratch chunk that holds them.
                         if let Some(handle) = list_view {
@@ -4387,7 +4387,7 @@ impl State {
                         }
                         continue;
                     }
-                    if srv && slot == kovak_shader::emit::SLOT_STRIDES {
+                    if srv && slot == bootleg_shader::emit::SLOT_STRIDES {
                         // Ours, not the title's: the shader picks buffers
                         // from the view heap by an index it computes.
                         match self.heap_buffers(list) {
@@ -4398,7 +4398,7 @@ impl State {
                         }
                         continue;
                     }
-                    if srv && slot == kovak_shader::emit::SLOT_SHIFTS {
+                    if srv && slot == bootleg_shader::emit::SLOT_SHIFTS {
                         // Ours, not the title's: the bytes each raw buffer
                         // view of the bound view heap begins before the
                         // title's view, which the shader adds to its offsets.
@@ -4461,14 +4461,14 @@ impl State {
                     unsafe { self.sent.set(list, compute, param, Arg::Uav, gpu) };
                     continue;
                 }
-                if slot == kovak_shader::emit::sites::SLOT_RT_COUNTS {
+                if slot == bootleg_shader::emit::sites::SLOT_RT_COUNTS {
                     // Ours: comparison mode's counters (`crate::rt`).
                     let Some(gpu) = crate::rt::counters() else { return false };
                     // SAFETY: an open list; the buffer lives as long as the process.
                     unsafe { self.sent.set(list, compute, param, Arg::Uav, gpu) };
                     continue;
                 }
-                if slot == kovak_shader::emit::SLOT_FAULTS {
+                if slot == bootleg_shader::emit::SLOT_FAULTS {
                     // Ours: where shaders note the pages they found empty.
                     if let Some(m) = &memory {
                         // SAFETY: an open list; the buffer lives as long as
@@ -4552,7 +4552,7 @@ impl State {
                     let offset = s.offset(*a);
                     // Raw views start on 16 bytes: from the 16 bytes
                     // below, and the shader adds the rest to its offsets
-                    // (`kovak_shader::emit::USER_VIEW_BIAS`).
+                    // (`bootleg_shader::emit::USER_VIEW_BIAS`).
                     let bias = offset & 15;
                     let len = s.left(*a);
                     host.raw_uav_at(index, &s.buffer, offset - bias, len + bias);
@@ -4586,7 +4586,7 @@ impl State {
     /// no copy of title memory, nothing to bring up to date), or in the
     /// title buffer's host copy, brought up to date and held by the list
     /// ([`refresh_root_srv`]); from the 16 bytes below for a shader that
-    /// adds the rest (`kovak_shader::emit::USER_VIEW_BIAS`). None, for
+    /// adds the rest (`bootleg_shader::emit::USER_VIEW_BIAS`). None, for
     /// zeros: a null address, no host copy, or an address not on 16 bytes
     /// of a shader that adds nothing (its every read would be shifted).
     ///
@@ -4641,7 +4641,7 @@ impl State {
 
     /// For a shader that reads buffers through descriptors from tables or
     /// the view heap: the GPU address of the bound view heap's table of raw
-    /// view shifts by host slot (`kovak_shader::emit::SLOT_SHIFTS`), held
+    /// view shifts by host slot (`bootleg_shader::emit::SLOT_SHIFTS`), held
     /// by `list`.
     fn view_shifts(&mut self, list: &HostList) -> Option<u64> {
         let heap = self
@@ -4678,7 +4678,7 @@ impl State {
     /// copy. A list refreshes them where it first runs such a shader;
     /// title writes recorded later in the same list are not seen.
     fn heap_buffers(&mut self, list: &HostList) -> Option<u64> {
-        let _zone = kovak_tracy::zone_fine!("draw: heap buffer views pass");
+        let _zone = bootleg_tracy::zone_fine!("draw: heap buffer views pass");
         let heap = self
             .heaps
             .iter()
@@ -4709,7 +4709,7 @@ impl State {
         // of one frame is seen a frame late.
         // Publish the frame stamp only after all descriptor updates and refresh
         // requests are recorded so concurrent list recorders on the same frame
-        // never skip the pass before refreshes are queued (kovak #5504).
+        // never skip the pass before refreshes are queued (bootleg #5504).
         struct HeapPass<'a> {
             completed: &'a AtomicU64,
             stamp: u64,
@@ -5076,7 +5076,7 @@ impl State {
             let t = stage.translated();
             stores |= t.stores || t.stores_images;
             for &(slot, _) in &stage.root_uavs {
-                if slot >= kovak_shader::emit::sites::SLOT_RTAS {
+                if slot >= bootleg_shader::emit::sites::SLOT_RTAS {
                     continue;
                 }
                 if let Some(&Root::View(address, size)) = roots.get(usize::from(slot)) {
@@ -5281,7 +5281,7 @@ impl State {
         CELLS_READ.with(|c| c.set((std::ptr::from_ref(list) as usize, target, after)));
     }
 
-    /// With `KOVAK_DUMP_DRAW_BYTES`, in a frame whose targets are dumped,
+    /// With `BOOTLEG_DUMP_DRAW_BYTES`, in a frame whose targets are dumped,
     /// after the draw's line in the frame's operations and before the draw:
     /// for each stage whose hash the switch names, the views its program
     /// reads, with where the host holds each one's bytes, to
@@ -5333,10 +5333,10 @@ impl State {
         type Host = Result<(ID3D12Resource, u64, String, u64), String>;
         let t = stage.translated();
         let mut notes = Vec::new();
-        if t.host.root_srvs.contains(&kovak_shader::emit::SLOT_MEMORY) {
+        if t.host.root_srvs.contains(&bootleg_shader::emit::SLOT_MEMORY) {
             notes.push("reads title memory by address too: those reads are not listed".to_owned());
         }
-        if t.host.root_srvs.contains(&kovak_shader::emit::SLOT_STRIDES) {
+        if t.host.root_srvs.contains(&bootleg_shader::emit::SLOT_STRIDES) {
             notes.push("picks buffers from the view heap by index too: only those user data names are listed".to_owned());
         }
         // A host copy at a title address: its buffer and the address's
@@ -5361,7 +5361,7 @@ impl State {
         let mut base: Vec<(String, u64, Option<u64>, Host)> = Vec::new();
         for (views, what) in [(&stage.root_cbvs, "cbv"), (&stage.root_srvs, "srv"), (&stage.root_uavs, "uav")] {
             for &(slot, _) in views {
-                if slot >= kovak_shader::emit::sites::SLOT_RTAS {
+                if slot >= bootleg_shader::emit::sites::SLOT_RTAS {
                     continue;
                 }
                 let name = format!("root{slot} {what}");
@@ -5705,7 +5705,7 @@ impl State {
         text
     }
 
-    /// `KOVAK_WATCH_PICKS` (`crate::pickwatch`): for a stage of `p` that
+    /// `BOOTLEG_WATCH_PICKS` (`crate::pickwatch`): for a stage of `p` that
     /// is the watched program, the slots it picks by the indices in its
     /// table, each with what the host heap holds there now, and the four
     /// floats of its constants.
@@ -5761,7 +5761,7 @@ impl State {
     }
 
     /// The heap of the element stride table of the bound view heap
-    /// ([`kovak_shader::emit::SLOT_STRIDES`]; diagnostics).
+    /// ([`bootleg_shader::emit::SLOT_STRIDES`]; diagnostics).
     #[cfg(feature = "diagnostics")]
     fn strides_heap(&self) -> Option<String> {
         let heap = self
@@ -5818,10 +5818,10 @@ impl State {
         for stage in &p.stages {
             let t = stage.translated();
             let _ = write!(text, " | {}: stores {} stores-by-address {}", stage.shader.hash, t.stores, t.stores_by_address);
-            if t.host.root_srvs.contains(&kovak_shader::emit::SLOT_MEMORY) {
+            if t.host.root_srvs.contains(&bootleg_shader::emit::SLOT_MEMORY) {
                 let _ = write!(text, "; reads title memory by address: {}", crate::memory::where_text());
             }
-            if t.host.root_srvs.contains(&kovak_shader::emit::SLOT_STRIDES) {
+            if t.host.root_srvs.contains(&bootleg_shader::emit::SLOT_STRIDES) {
                 let _ = write!(
                     text,
                     "; picks buffers from the view heap by index (any buffer view of the heap; not listed), stride table {}",
@@ -5830,7 +5830,7 @@ impl State {
             }
             for (views, what) in [(&stage.root_cbvs, "cbv"), (&stage.root_srvs, "srv"), (&stage.root_uavs, "uav (written)")] {
                 for &(slot, _) in views {
-                    if slot >= kovak_shader::emit::sites::SLOT_RTAS {
+                    if slot >= bootleg_shader::emit::sites::SLOT_RTAS {
                         continue;
                     }
                     match self.roots_ref(compute).get(usize::from(slot)) {
@@ -5923,17 +5923,17 @@ impl State {
             // Our own buffers of a program that reads title memory by
             // address or picks buffers from the heap by index.
             let host = &stage.translated().host;
-            if host.root_srvs.contains(&kovak_shader::emit::SLOT_MEMORY) {
+            if host.root_srvs.contains(&bootleg_shader::emit::SLOT_MEMORY) {
                 match crate::memory::directory_in_pc() {
                     Some(true) => add("dir-pc"),
                     Some(false) => add("dir-card"),
                     None => {}
                 }
             }
-            if host.root_uavs.contains(&kovak_shader::emit::SLOT_FAULTS) {
+            if host.root_uavs.contains(&bootleg_shader::emit::SLOT_FAULTS) {
                 add("faults-pc");
             }
-            if host.root_srvs.contains(&kovak_shader::emit::SLOT_STRIDES)
+            if host.root_srvs.contains(&bootleg_shader::emit::SLOT_STRIDES)
                 && self.strides_heap().is_some_and(|h| h.contains("PC memory"))
             {
                 add("strides-pc");
@@ -6512,7 +6512,7 @@ impl State {
                             for &(dword, end, computed) in &table_plan.constant_reads {
                                 let k = (dword / 8) as usize;
                                 let word = if k < len { Some(built.words[k]) } else { None };
-                                if word.is_some_and(|w| w & kovak_shader::emit::CONSTANTS_IN_HEAP != 0)
+                                if word.is_some_and(|w| w & bootleg_shader::emit::CONSTANTS_IN_HEAP != 0)
                                     && let Some(View::Constant(address, size)) = crate::descriptor::view(table + k as u64 * 32)
                                 {
                                     let place = (std::ptr::from_ref(t) as usize, slot, dword);
@@ -6628,7 +6628,7 @@ impl State {
                         Source::Table(at) => self.built_ref(compute, at).words.get(k).copied(),
                         Source::Own(start) => words[start..start + placed.len].get(k).copied(),
                     };
-                    if !word.is_some_and(|w| w & kovak_shader::emit::CONSTANTS_IN_HEAP != 0) {
+                    if !word.is_some_and(|w| w & bootleg_shader::emit::CONSTANTS_IN_HEAP != 0) {
                         continue;
                     }
                     let view = if persistent {
@@ -6869,7 +6869,7 @@ impl State {
                 // place, the place of constants the card reads in place.
                 let carries = |old: u32| match Own::of(old) {
                     Own::None => true,
-                    Own::Place => was_bytes || built.words[k as usize] & kovak_shader::emit::CONSTANTS_IN_HEAP != 0,
+                    Own::Place => was_bytes || built.words[k as usize] & bootleg_shader::emit::CONSTANTS_IN_HEAP != 0,
                     Own::View | Own::Refused => false,
                 };
                 let kept = match before {
@@ -7476,7 +7476,7 @@ impl State {
                 constants(index)
             }
             // A constant view: where its constants lie, for the shader's
-            // raw loads (`kovak_shader::emit::SLOT_TABLES`).
+            // raw loads (`bootleg_shader::emit::SLOT_TABLES`).
             Some(View::Constant(address, size)) => match table_constants(list, host, &mut self.memo, &mut self.fed_held, address, size) {
                 Some(Constants::InHeap(units)) => {
                     count(constant_kind);
@@ -7489,7 +7489,7 @@ impl State {
                         list.heap_constants(address, size, self.pipeline);
                         drawstat::add(drawstat::CONSTANTS_OTHER_KIND, u64::from(kind != ResourceType::Cbv));
                     }
-                    constants(kovak_shader::emit::CONSTANTS_IN_HEAP | units)
+                    constants(bootleg_shader::emit::CONSTANTS_IN_HEAP | units)
                 }
                 Some(Constants::At(buffer, offset)) => {
                     let index = self.single(heap_key, host)?;
@@ -8148,7 +8148,7 @@ impl State {
                 crate::indirect::bound_guarded(list, (&args.buffer, offset), stride, max, count_arg)
                     .map(|(b, o)| {
                         static LOGGED: std::sync::Once = std::sync::Once::new();
-                        LOGGED.call_once(|| tracing::info!("RT lighting dispatch guard recorded (KOVAK_GUARD_RT_DISPATCH=1)"));
+                        LOGGED.call_once(|| tracing::info!("RT lighting dispatch guard recorded (BOOTLEG_GUARD_RT_DISPATCH=1)"));
                         (Some(b), o, kind, stride)
                     })
             } else {
@@ -8481,7 +8481,7 @@ fn entry_kind(entry: u32) -> ResourceType {
 
 /// The word of the table entry at `handle` if its record carries bytes of
 /// the fed heap (`crate::descriptor::stage::carried_bytes`): their place in
-/// the heap view (`kovak_shader::emit::BYTES_IN_HEAP`), and the list's
+/// the heap view (`bootleg_shader::emit::BYTES_IN_HEAP`), and the list's
 /// read of them noted, as for a table's constants ([`table_constants`]):
 /// they are complete before the list is closed, and its submission goes
 /// behind their copies. No view is made and nothing is held; the word
@@ -8505,7 +8505,7 @@ fn bytes_word_from_record(
     let units = host.heap_view(at, len)?;
     let copy = crate::heapfeed::copy_holding(at, u64::from(len))?;
     hold_fed_once(fed_held, list, copy, at, u64::from(len), Who::TableSrv);
-    Some(kovak_shader::emit::BYTES_IN_HEAP | units)
+    Some(bootleg_shader::emit::BYTES_IN_HEAP | units)
 }
 
 /// A list's entry (its index and class) with what a walk found: what its

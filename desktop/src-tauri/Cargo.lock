@@ -1824,7 +1824,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-launcher"
+name = "bootleg-launcher"
 version = "0.8.0"
 dependencies = [
  "anyhow",

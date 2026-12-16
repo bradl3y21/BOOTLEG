@@ -1995,10 +1995,10 @@ html[dir="rtl"] .link-btn[data-jump-settings="graphics"] > svg {
 .update-banner-track.indeterminate .update-banner-fill {
   position: absolute;
   width: 35%;
-  animation: kovak-update-slide 1.2s ease-in-out infinite;
+  animation: bootleg-update-slide 1.2s ease-in-out infinite;
 }
 
-@keyframes kovak-update-slide {
+@keyframes bootleg-update-slide {
   0% { inset-inline-start: -35%; }
   100% { inset-inline-start: 100%; }
 }

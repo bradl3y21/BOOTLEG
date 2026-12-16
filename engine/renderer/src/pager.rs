@@ -14,7 +14,7 @@
 //!
 //! **The arena.** A reservation of the window's size in the title's own
 //! window's address range, made by the runtime as the title's plain
-//! reservations are (`kovak_hle` xmem `XMemVirtualAlloc`, registered in
+//! reservations are (`bootleg_hle` xmem `XMemVirtualAlloc`, registered in
 //! `crate::regions`). Its pages are committed where the title's pager
 //! mapped pool pages. A block commits just the prefix covering its chunk,
 //! rounded to 64 KiB. Empty small pages and returned blocks can stay
@@ -138,7 +138,7 @@ fn warm_cap_for_headroom(headroom: Option<u64>) -> u64 {
 fn configured_warm_cap() -> u64 {
     static LIMIT: OnceLock<u64> = OnceLock::new();
     *LIMIT.get_or_init(|| {
-        std::env::var("KOVAK_ARENA_KEEP").ok()
+        std::env::var("BOOTLEG_ARENA_KEEP").ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .map_or(WARM_CAP_NORMAL, |mb| mb.saturating_mul(1 << 20))
     })
@@ -341,7 +341,7 @@ static TITLE: OnceLock<Title> = OnceLock::new();
 /// The category-scaling target in bytes. Zero uses the automatic target.
 static ASKED: AtomicU64 = AtomicU64::new(0);
 /// Whether a storage read the layer serves, not finished, writes `[at, at +
-/// len)` (`kovak_hle` dstorage `destination_in_flight`).
+/// len)` (`bootleg_hle` dstorage `destination_in_flight`).
 static IN_FLIGHT: OnceLock<fn(usize, usize) -> bool> = OnceLock::new();
 /// Writers hold ARENA_LIFECYCLE. Keep the odd interval to two stores so
 /// readers never spin on a lock, storage request or host memory operation.
@@ -470,7 +470,7 @@ fn lower_categories() {
     let physical = crate::host::host().map_or(0, |h| h.adapter_memory());
     let process = crate::cardmem::figures().map_or(0, |f| f.budget);
     // Apply PR #746 only to a discrete NVIDIA adapter under Wine.
-    let nvidia_wine = physical != 0 && crate::host::on_wine() && kovak_shader::emit::host_nvidia();
+    let nvidia_wine = physical != 0 && crate::host::on_wine() && bootleg_shader::emit::host_nvidia();
     let asked = auto_category_target(asked, process, physical, nvidia_wine);
     if asked == 0 {
         return;
@@ -1061,7 +1061,7 @@ impl State {
     /// Only called for uncommitted pages, including the tail of a growing block.
     fn commit(&self, page: u32, pages: u32) -> bool {
         use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_READWRITE, VirtualAlloc};
-        let _zone = kovak_tracy::zone_fine!("streamed: arena pages committed");
+        let _zone = bootleg_tracy::zone_fine!("streamed: arena pages committed");
         let started = std::time::Instant::now();
         let (at, len) = (self.address(page), pages as usize * PAGE);
         // SAFETY: inside the arena's reservation, which is ours.
@@ -1087,7 +1087,7 @@ impl State {
         if tests::FAIL_DECOMMIT.swap(false, Relaxed) {
             return false;
         }
-        let _zone = kovak_tracy::zone_fine!("streamed: arena pages decommitted");
+        let _zone = bootleg_tracy::zone_fine!("streamed: arena pages decommitted");
         let started = std::time::Instant::now();
         let (at, len) = (base + page as usize * PAGE, pages as usize * PAGE);
         // SAFETY: pages of the arena's reservation that nothing is handed

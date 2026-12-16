@@ -30,7 +30,7 @@ mod rayquery;
 /// Typed buffer accesses that move 16-bit halves, a child module likewise.
 #[path = "halves.rs"]
 mod halves;
-/// A mesh program's own counts (`KOVAK_MESH_EXACT`, [`super::meshexact`]), a child module likewise.
+/// A mesh program's own counts (`BOOTLEG_MESH_EXACT`, [`super::meshexact`]), a child module likewise.
 #[path = "meshcounts.rs"]
 mod meshcounts;
 use super::meshexact::MeshExact;
@@ -338,27 +338,27 @@ thread_local! {
 }
 
 /// Master kill switch for promoted direct root-signature bindings
-/// (`KOVAK_PROMOTE_BINDINGS`, default ON; `0`/`off`/`false` disables all
+/// (`BOOTLEG_PROMOTE_BINDINGS`, default ON; `0`/`off`/`false` disables all
 /// promoted CBVs, SRVs, table SRVs, samplers, table UAVs, and packed shifts).
 pub fn promote_bindings_enabled() -> bool {
     if PROMOTE_CBVS_DISABLED.with(|c| c.get()) {
         return false;
     }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    // Kovak's v0.7.0-era host renderer has no promoted-binding path: the
+    // BOOTLEG's v0.7.0-era host renderer has no promoted-binding path: the
     // promoted ABI (and packed shifts) is opt-in only, off by default.
-    *ON.get_or_init(|| match std::env::var("KOVAK_PROMOTE_BINDINGS") {
+    *ON.get_or_init(|| match std::env::var("BOOTLEG_PROMOTE_BINDINGS") {
         Ok(v) => matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"),
         Err(_) => false,
     })
 }
 
-/// `KOVAK_ROOT_BUDGET_GUARD` (default on; `0`/`off` disables): a stage whose
+/// `BOOTLEG_ROOT_BUDGET_GUARD` (default on; `0`/`off` disables): a stage whose
 /// root parameters come out past its cap with promoted bindings is lowered
 /// again with a smaller promotion budget, then with none.
 pub fn root_budget_guard() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| env_switch_on("KOVAK_ROOT_BUDGET_GUARD"))
+    *ON.get_or_init(|| env_switch_on("BOOTLEG_ROOT_BUDGET_GUARD"))
 }
 
 /// What a use in block `b` counts for: one, or with the blocks' loop
@@ -495,11 +495,11 @@ pub(crate) struct Lowered {
     pub samplers: Vec<[u32; 4]>,
     /// The wave size the shader requires of the host, if any.
     pub wave_size: Option<u32>,
-    /// A mesh program with `KOVAK_MESH_EXACT` active: `exact`, or why it keeps the maxima.
+    /// A mesh program with `BOOTLEG_MESH_EXACT` active: `exact`, or why it keeps the maxima.
     pub mesh_class: Option<&'static str>,
-    /// A mesh program with `KOVAK_MESH_EXACT=verify`: what verify compares between the forms.
+    /// A mesh program with `BOOTLEG_MESH_EXACT=verify`: what verify compares between the forms.
     pub mesh_shape: Option<super::meshexact::Shape>,
-    /// `KOVAK_F16_NATIVE` active: the 16-bit float narrowings, by producing operation.
+    /// `BOOTLEG_F16_NATIVE` active: the 16-bit float narrowings, by producing operation.
     pub f16_sites: super::f16native::Sites,
 }
 
@@ -989,7 +989,7 @@ impl UniformJoins {
 }
 
 pub(crate) fn lower(parts: &Parts) -> Result<Lowered, ShaderError> {
-    let _zone = kovak_tracy::zone!("shader: lower");
+    let _zone = bootleg_tracy::zone!("shader: lower");
     let shared = Shared::of(parts);
     let mut bad = HashMap::new();
     let (mut ask, mut together, mut wavewise) = (HashSet::new(), HashSet::new(), HashSet::new());
@@ -1491,7 +1491,7 @@ struct Lower<'a> {
     /// being loaded ([`Self::user_at`]).
     user_zero: Option<V>,
     user_zero_loading: bool,
-    /// `KOVAK_MESH_EXACT` for this lowering (off for every other stage).
+    /// `BOOTLEG_MESH_EXACT` for this lowering (off for every other stage).
     mesh_mode: MeshExact,
     linked_vertices: Vec<(u32, u8)>,
     /// Mesh: where the program's own counts are ([`super::meshexact::plan`]), while it holds.
@@ -1502,7 +1502,7 @@ struct Lower<'a> {
     mesh_shape: super::meshexact::Shape,
     mesh_call: Option<usize>,
     mesh_writes: Vec<usize>,
-    /// `KOVAK_F16_NATIVE` active: the 16-bit float narrowings emitted ([`Self::f16_bits`]).
+    /// `BOOTLEG_F16_NATIVE` active: the 16-bit float narrowings emitted ([`Self::f16_bits`]).
     f16_sites: super::f16native::Sites,
     /// Whether this shader explicitly classifies NaN/Inf (`v_cmp*_class_f32/f16`),
     /// requiring exact `0 * anything = 0` legacy multiplication semantics.
@@ -3067,7 +3067,7 @@ static HOST_RDNA2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 
 /// Tells the translator whether the host GPU is an RX 6000 card (RDNA 2,
 /// [`super::rdna2_device`]): the AMD-only forms not yet run there are off by default then
-/// (`KOVAK_KILLS_GO_ON`).
+/// (`BOOTLEG_KILLS_GO_ON`).
 pub fn set_host_rdna2(on: bool) {
     HOST_RDNA2.store(on, std::sync::atomic::Ordering::Relaxed);
 }
@@ -3086,33 +3086,33 @@ fn amd_switch(name: &str) -> bool {
     }
 }
 
-/// `KOVAK_PLAIN_INTS`: bit fields, 24-bit multiply-adds and high products as shifts, masks and
+/// `BOOTLEG_PLAIN_INTS`: bit fields, 24-bit multiply-adds and high products as shifts, masks and
 /// 64-bit multiplies (as larp writes them), not as `Ubfe`, `Ibfe`, `UMad`, `IMad`, `UMul`
 /// and `IMul`: with those, `amdxc64` crashed compiling the ray tracing resolve programs
 /// (`+0xe8f875`, a write to `0x2000000c`; RX 7900 XTX).
 pub fn plain_ints_enabled() -> bool {
-    amd_switch("KOVAK_PLAIN_INTS")
+    amd_switch("BOOTLEG_PLAIN_INTS")
 }
 
-/// `KOVAK_COHERENT_VIEWS` (larp #1119): the UAVs of a compute program that hands data between
+/// `BOOTLEG_COHERENT_VIEWS` (larp #1119): the UAVs of a compute program that hands data between
 /// its threads over group barriers are globally coherent. The console runs a group on one
 /// CU; an AMD host runs it on a WGP, two CUs with separate vector caches.
 pub fn coherent_views_enabled() -> bool {
-    amd_switch("KOVAK_COHERENT_VIEWS")
+    amd_switch("BOOTLEG_COHERENT_VIEWS")
 }
 
-/// `KOVAK_BVH_FENCES`: the structure builder's atomics come after a device memory fence (port
+/// `BOOTLEG_BVH_FENCES`: the structure builder's atomics come after a device memory fence (port
 /// of VIctory-Belobug-AMD `72e748ea` / Darner `builder_fences`).
 pub fn bvh_fences_enabled() -> bool {
-    amd_switch("KOVAK_BVH_FENCES")
+    amd_switch("BOOTLEG_BVH_FENCES")
 }
 
-/// `KOVAK_HEAP_FIRST_LANE`: a pixel shader's uniform descriptor index that is not a constant is
+/// `BOOTLEG_HEAP_FIRST_LANE`: a pixel shader's uniform descriptor index that is not a constant is
 /// read from the first lane before its clamp. On Windows `amdxc64.dll` (RDNA 2 to 4, larp
 /// #151, #636) can otherwise make an address outside the view heap of it and lose the device
 /// (`0x887A0006`). From iceboerg00/larp-amd `5d7f95f`.
 pub fn heap_first_lane_enabled() -> bool {
-    amd_switch("KOVAK_HEAP_FIRST_LANE")
+    amd_switch("BOOTLEG_HEAP_FIRST_LANE")
 }
 
 /// Tells the translator that the host GPU is NVIDIA (enables opt-in bit-exact NVIDIA
@@ -3164,7 +3164,7 @@ pub(crate) fn resolve_host_float_bits(raw_bits: u32, is_nvidia: bool) -> u32 {
 }
 
 /// Bitmask of enabled host float fast-paths (bit 0: FMax/FMin, bit 1: legacy_mul,
-/// bit 2: med3 clamp). Opt-in on NVIDIA via `KOVAK_HOST_FLOAT=1` (or bitmask `1..7`);
+/// bit 2: med3 clamp). Opt-in on NVIDIA via `BOOTLEG_HOST_FLOAT=1` (or bitmask `1..7`);
 /// defaults to `0` (off) so existing shader caches and default lowering stay unchanged.
 pub fn host_float_bits() -> u32 {
     #[cfg(test)]
@@ -3173,7 +3173,7 @@ pub fn host_float_bits() -> u32 {
     }
     static ASKED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     let bits = *ASKED.get_or_init(|| {
-        std::env::var("KOVAK_HOST_FLOAT")
+        std::env::var("BOOTLEG_HOST_FLOAT")
             .ok()
             .and_then(|v| {
                 let s = v.trim();
@@ -5063,7 +5063,7 @@ impl<'a> Lower<'a> {
         let cmp_samplers = self.s.cmp_samplers;
         let wave_size = self.s.wave_size;
         let dxil = {
-            let _zone = kovak_tracy::zone!("shader: write DXIL");
+            let _zone = bootleg_tracy::zone!("shader: write DXIL");
             if LINK_PIXEL.get() && self.s.pixel {
                 let mut next = 0;
                 let map: Vec<_> = self.s.inputs.iter_mut().map(|input| {
@@ -6293,7 +6293,7 @@ impl<'a> Lower<'a> {
     // set it differently join, or a write of a register), rounds to nearest even; the
     // title has neither.
     // `kind`: the producing operation; `exact`: its f32 result is always a half, an
-    // infinity or a NaN (`KOVAK_F16_NATIVE`, [`super::f16native`]).
+    // infinity or a NaN (`BOOTLEG_F16_NATIVE`, [`super::f16native`]).
     fn f16_narrow(&mut self, f: V, kind: &str, exact: bool) -> V {
         let rtz = self.mode16 == Some(3);
         self.f16_bits(f, rtz, kind, exact)
@@ -6301,8 +6301,8 @@ impl<'a> Lower<'a> {
 
     /// `f` as an f16 in the low bits, rounded toward zero (`rtz`) or to nearest even.
     /// Keeps VODKA's 1-op `FAST_FP` `legacyF32ToF16` fast path when `fast_fp()` is on;
-    /// otherwise uses [`Self::f16_short`] (19-24 ops, bit-exact) when `KOVAK_F16_NATIVE`
-    /// is live (default), or [`Self::f16_emulated`] (43 ops) when `KOVAK_F16_NATIVE=0`.
+    /// otherwise uses [`Self::f16_short`] (19-24 ops, bit-exact) when `BOOTLEG_F16_NATIVE`
+    /// is live (default), or [`Self::f16_emulated`] (43 ops) when `BOOTLEG_F16_NATIVE=0`.
     fn f16_bits(&mut self, f: V, rtz: bool, kind: &str, exact: bool) -> V {
         let c = self.cur;
         if self.fast_fp() {
@@ -7030,10 +7030,10 @@ impl<'a> Lower<'a> {
     }
 
     /// Whether Wave64-on-Wave32 2-bank ping-pong LDS exchanges are active
-    /// (default ON; disable with `KOVAK_PINGPONG_EXCHANGE=0`).
+    /// (default ON; disable with `BOOTLEG_PINGPONG_EXCHANGE=0`).
     fn ping_pong_exchange_enabled() -> bool {
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ENABLED.get_or_init(|| match std::env::var("KOVAK_PINGPONG_EXCHANGE") {
+        *ENABLED.get_or_init(|| match std::env::var("BOOTLEG_PINGPONG_EXCHANGE") {
             Ok(raw) => {
                 let s = raw.trim();
                 !(s == "0" || s.eq_ignore_ascii_case("off") || s.eq_ignore_ascii_case("false"))
@@ -8064,7 +8064,7 @@ impl<'a> Lower<'a> {
         static BOUNDS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let tight = self.mesh_mode == MeshExact::Off && threads != 0
             && self.s.threads == Some([threads, 1, 1])
-            && *BOUNDS.get_or_init(|| env_switch_on("KOVAK_MESH_THREAD_BOUNDS"));
+            && *BOUNDS.get_or_init(|| env_switch_on("BOOTLEG_MESH_THREAD_BOUNDS"));
         if tight || !fits(mesh) {
             mesh.max_vertices = mesh.max_vertices.min(threads);
             mesh.max_primitives = mesh.max_primitives.min(threads);
@@ -8083,7 +8083,7 @@ impl<'a> Lower<'a> {
             }
             self.s.mesh = Some(mesh);
         }
-        // `KOVAK_MESH_EXACT=1` with a plan: the call and the culls go at the
+        // `BOOTLEG_MESH_EXACT=1` with a plan: the call and the culls go at the
         // plan's block exit, with the program's own counts (`mesh_counts_at`).
         if self.mesh_exact_live() {
             return Ok(());
@@ -11442,7 +11442,7 @@ impl<'a> Lower<'a> {
     fn joined_entry<'t>(&self, src: &'t Source, sampler: bool) -> Option<&'t Source> {
         let (Source::Select { args, .. } | Source::Phi { args, .. }) = src else { return None };
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if !*ENABLED.get_or_init(|| env_switch_on("KOVAK_JOINED_TABLES")) {
+        if !*ENABLED.get_or_init(|| env_switch_on("BOOTLEG_JOINED_TABLES")) {
             return None;
         }
         let place = |arm: &Source| {
@@ -11648,13 +11648,13 @@ impl<'a> Lower<'a> {
             .collect()
     }
 
-    /// The unified resource-binding plan (`KOVAK_UNIFIED_ABI_PLANNER`,
+    /// The unified resource-binding plan (`BOOTLEG_UNIFIED_ABI_PLANNER`,
     /// [`super::abi`]): the stage's root CBVs, root SRVs, table SRVs (with
     /// their bundle), table UAVs and sampler tables, chosen together under
     /// one root-signature budget by weighted uses per DWORD. Each kind still
-    /// answers to its own switch (`KOVAK_PROMOTE_CBVS`, `KOVAK_PROMOTE_SRVS`,
-    /// `KOVAK_PROMOTE_TABLE_SRVS`, `KOVAK_BUNDLE_TABLE_SRVS`,
-    /// `KOVAK_PROMOTE_TABLE_UAVS`, `KOVAK_PROMOTE_SAMPLERS`).
+    /// answers to its own switch (`BOOTLEG_PROMOTE_CBVS`, `BOOTLEG_PROMOTE_SRVS`,
+    /// `BOOTLEG_PROMOTE_TABLE_SRVS`, `BOOTLEG_BUNDLE_TABLE_SRVS`,
+    /// `BOOTLEG_PROMOTE_TABLE_UAVS`, `BOOTLEG_PROMOTE_SAMPLERS`).
     fn plan_unified(&mut self) {
         use super::abi::{self, Candidate, Kind};
         if !promote_bindings_enabled() || PROMOTE_CBVS_DISABLED.with(|c| c.get()) {
@@ -11692,7 +11692,7 @@ impl<'a> Lower<'a> {
                 // Resource length varies per draw. Choose the bounded ABI
                 // at translation time, never change an existing root slot.
                 static LIMIT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-                let threshold = *LIMIT.get_or_init(|| std::env::var("KOVAK_BOUNDED_ROOT_BYTES")
+                let threshold = *LIMIT.get_or_init(|| std::env::var("BOOTLEG_BOUNDED_ROOT_BYTES")
                     .ok().and_then(|v| v.parse().ok()).unwrap_or(0));
                 let kind = if allow_raw && threshold > 0 && max_bytes >= threshold {
                     Kind::Raw
@@ -11748,7 +11748,7 @@ impl<'a> Lower<'a> {
             candidates.push(Candidate { place: (slot, first), kind: Kind::Samplers { count: count as u8 }, weight });
         }
         static WEIGHTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *WEIGHTS.get_or_init(|| env_switch_on("KOVAK_STAGE_WEIGHTS")) {
+        if *WEIGHTS.get_or_init(|| env_switch_on("BOOTLEG_STAGE_WEIGHTS")) {
             for candidate in &mut candidates {
                 candidate.weight = candidate.weight.saturating_mul(abi::stage_weight(stage, candidate.kind));
             }
@@ -11967,7 +11967,7 @@ impl<'a> Lower<'a> {
             + ABI_SHRINK.get()
     }
 
-    /// Whether `KOVAK_PROMOTE_TABLE_SRVS` promotes this stage's table SRVs
+    /// Whether `BOOTLEG_PROMOTE_TABLE_SRVS` promotes this stage's table SRVs
     /// to root descriptor tables, as (raw buffers, textures and typed
     /// buffers); default on; `0`/`off`, `raw`, `tex`, `cs`, `ps` or a list
     /// of hashes.
@@ -11983,7 +11983,7 @@ impl<'a> Lower<'a> {
         }
         static MODE: std::sync::OnceLock<Mode> = std::sync::OnceLock::new();
         let mode = MODE.get_or_init(|| {
-            let Ok(raw) = std::env::var("KOVAK_PROMOTE_TABLE_SRVS") else {
+            let Ok(raw) = std::env::var("BOOTLEG_PROMOTE_TABLE_SRVS") else {
                 return Mode::All;
             };
             let s = raw.trim();
@@ -12275,7 +12275,7 @@ impl<'a> Lower<'a> {
             .collect()
     }
 
-    /// Whether `KOVAK_PROMOTE_SRVS` promotes this stage's constant-offset
+    /// Whether `BOOTLEG_PROMOTE_SRVS` promotes this stage's constant-offset
     /// table buffers to root SRVs (default on; `0`/`off`, `cs`, `ps` or a
     /// list of hashes). Never under `bounded_scalar_reads`.
     fn srv_promotion_on(&self) -> bool {
@@ -12288,7 +12288,7 @@ impl<'a> Lower<'a> {
         }
         static MODE: std::sync::OnceLock<Mode> = std::sync::OnceLock::new();
         let mode = MODE.get_or_init(|| {
-            let Ok(raw) = std::env::var("KOVAK_PROMOTE_SRVS") else {
+            let Ok(raw) = std::env::var("BOOTLEG_PROMOTE_SRVS") else {
                 return Mode::All;
             };
             let s = raw.trim();
@@ -12456,15 +12456,15 @@ impl<'a> Lower<'a> {
         self.promoted_cbvs.get(&(slot, dword / 8)).copied()
     }
 
-    /// Whether `KOVAK_PACKED_SHIFTS` is active (default ON; disabled via `"0"`/`"off"`,
-    /// `KOVAK_PROMOTE_BINDINGS=0`, or inside [`with_promote_cbvs_disabled`] for hand-written HLSL replacements).
+    /// Whether `BOOTLEG_PACKED_SHIFTS` is active (default ON; disabled via `"0"`/`"off"`,
+    /// `BOOTLEG_PROMOTE_BINDINGS=0`, or inside [`with_promote_cbvs_disabled`] for hand-written HLSL replacements).
     fn packed_shifts_enabled() -> bool {
         if !promote_bindings_enabled() || PROMOTE_CBVS_DISABLED.with(|c| c.get()) {
             return false;
         }
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *ENABLED.get_or_init(|| {
-            match std::env::var("KOVAK_PACKED_SHIFTS") {
+            match std::env::var("BOOTLEG_PACKED_SHIFTS") {
                 Ok(raw) => {
                     let s = raw.trim();
                     !(s == "0" || s.eq_ignore_ascii_case("off") || s.eq_ignore_ascii_case("false"))
@@ -12475,8 +12475,8 @@ impl<'a> Lower<'a> {
     }
 
     /// Selects static, proven-CBV descriptor-table slots to promote to native
-    /// D3D12 root CBVs (`b128+` in `ROOT_CBV_SPACE`) under `KOVAK_PROMOTE_CBVS`
-    /// (default ON; disable with `KOVAK_PROMOTE_CBVS=0`).
+    /// D3D12 root CBVs (`b128+` in `ROOT_CBV_SPACE`) under `BOOTLEG_PROMOTE_CBVS`
+    /// (default ON; disable with `BOOTLEG_PROMOTE_CBVS=0`).
     fn plan_promoted_cbvs(&self) -> BTreeMap<(u8, u32), u8> {
         if !self.cbv_promotion_on() {
             return BTreeMap::new();
@@ -12528,7 +12528,7 @@ impl<'a> Lower<'a> {
             .collect()
     }
 
-    /// Whether `KOVAK_PROMOTE_CBVS` promotes this stage's table constant
+    /// Whether `BOOTLEG_PROMOTE_CBVS` promotes this stage's table constant
     /// buffers (default on; `0`/`off`, `cs`, `ps` or a list of hashes).
     fn cbv_promotion_on(&self) -> bool {
         enum Mode {
@@ -12540,7 +12540,7 @@ impl<'a> Lower<'a> {
         }
         static MODE: std::sync::OnceLock<Mode> = std::sync::OnceLock::new();
         let mode = MODE.get_or_init(|| {
-            let Ok(raw) = std::env::var("KOVAK_PROMOTE_CBVS") else {
+            let Ok(raw) = std::env::var("BOOTLEG_PROMOTE_CBVS") else {
                 return Mode::All;
             };
             let s = raw.trim();
@@ -14167,7 +14167,7 @@ impl<'a> Lower<'a> {
                     }
                     static LOCAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                     if self.all_lanes(self.cur_ir)
-                        && *LOCAL.get_or_init(|| env_switch_on("KOVAK_LOCAL_LANE_READS"))
+                        && *LOCAL.get_or_init(|| env_switch_on("BOOTLEG_LOCAL_LANE_READS"))
                     {
                         let console = self.console_lane();
                         let alike = v.dpp.is_none() && v.sdwa.is_none()
@@ -15827,7 +15827,7 @@ impl<'a> Lower<'a> {
                     if super::interphigh::interp_high_half() == super::interphigh::InterpHigh::Live
                         && let Fields::Valu(v) = &inst.fields
                     {
-                        // `KOVAK_INTERP_HIGH_HALF=1`: omod, then clamp, before the one rounding to
+                        // `BOOTLEG_INTERP_HIGH_HALF=1`: omod, then clamp, before the one rounding to
                         // 16 bits; op_sel[3] picks the destination half, the other kept.
                         let (omod, clamp) = (v.omod, v.clamp);
                         if omod != 0 {
@@ -17749,7 +17749,7 @@ impl<'a> Lower<'a> {
             } else {
                 guard
             };
-            // `KOVAK_MESH_EXACT=1`: a lane at or past the program's own count writes nothing
+            // `BOOTLEG_MESH_EXACT=1`: a lane at or past the program's own count writes nothing
             // (a write past the count is undefined on the host).
             let mesh_guard = match self.mesh_counts {
                 Some((v, p)) if self.mesh_mode == MeshExact::Live => {
@@ -17861,7 +17861,7 @@ impl<'a> Lower<'a> {
         } else {
             guard
         };
-        // `KOVAK_MESH_EXACT=1`: a lane at or past the program's own primitive count writes none.
+        // `BOOTLEG_MESH_EXACT=1`: a lane at or past the program's own primitive count writes none.
         let guard = match self.mesh_counts {
             Some((_, p)) if self.mesh_mode == MeshExact::Live => {
                 let inside = self.s.m.cmp(self.cur, pred::IULT, flat, p);
@@ -17895,7 +17895,7 @@ impl<'a> Lower<'a> {
             }
             *slot = i;
         }
-        // `KOVAK_MESH_EXACT`: a primitive naming a vertex at or past the program's own vertex
+        // `BOOTLEG_MESH_EXACT`: a primitive naming a vertex at or past the program's own vertex
         // count is culled (live), or counted (verify).
         let culled = self.mesh_check_primitive(flat, culled, indices);
         let c = self.cur;

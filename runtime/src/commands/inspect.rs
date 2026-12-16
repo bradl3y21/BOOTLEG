@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use kovak_pe::implib::ImportLibrary;
-use kovak_pe::{ImageInfo, layout};
+use bootleg_pe::implib::ImportLibrary;
+use bootleg_pe::{ImageInfo, layout};
 
 pub fn run(file: &Path, list_imports: bool, list_exports: bool) -> Result<()> {
     let data = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;

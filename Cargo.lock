@@ -218,21 +218,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
-name = "kovak"
+name = "bootleg"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
  "clap",
- "kovak-core",
- "kovak-game",
- "kovak-gpu",
- "kovak-hle",
- "kovak-loader",
- "kovak-pe",
- "kovak-shader",
- "kovak-tracy",
- "kovak-ultrawide",
+ "bootleg-core",
+ "bootleg-game",
+ "bootleg-gpu",
+ "bootleg-hle",
+ "bootleg-loader",
+ "bootleg-pe",
+ "bootleg-shader",
+ "bootleg-tracy",
+ "bootleg-ultrawide",
  "memchr",
  "mimalloc",
  "tracing",
@@ -240,7 +240,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-core"
+name = "bootleg-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -250,26 +250,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-deflate"
+name = "bootleg-deflate"
 version = "0.1.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
-name = "kovak-formats"
+name = "bootleg-formats"
 version = "0.1.0"
 dependencies = [
  "fast-bcpack",
 ]
 
 [[package]]
-name = "kovak-game"
+name = "bootleg-game"
 version = "0.1.0"
 dependencies = [
- "kovak-core",
- "kovak-formats",
- "kovak-loader",
+ "bootleg-core",
+ "bootleg-formats",
+ "bootleg-loader",
  "memchr",
  "thiserror",
  "tracing",
@@ -278,16 +278,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-gpu"
+name = "bootleg-gpu"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
  "cc",
- "kovak-formats",
- "kovak-pipeline",
- "kovak-shader",
- "kovak-tracy",
+ "bootleg-formats",
+ "bootleg-pipeline",
+ "bootleg-shader",
+ "bootleg-tracy",
  "smallvec",
  "tracing",
  "windows",
@@ -296,19 +296,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-hle"
+name = "bootleg-hle"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "kovak-core",
- "kovak-deflate",
- "kovak-formats",
- "kovak-game",
- "kovak-gpu",
- "kovak-loader",
- "kovak-opus",
- "kovak-pe",
- "kovak-tracy",
+ "bootleg-core",
+ "bootleg-deflate",
+ "bootleg-formats",
+ "bootleg-game",
+ "bootleg-gpu",
+ "bootleg-loader",
+ "bootleg-opus",
+ "bootleg-pe",
+ "bootleg-tracy",
  "opus-pure",
  "tracing",
  "windows",
@@ -317,29 +317,29 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-loader"
+name = "bootleg-loader"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
  "iced-x86",
- "kovak-core",
- "kovak-pe",
- "kovak-tracy",
+ "bootleg-core",
+ "bootleg-pe",
+ "bootleg-tracy",
  "thiserror",
  "tracing",
  "windows-sys",
 ]
 
 [[package]]
-name = "kovak-opus"
+name = "bootleg-opus"
 version = "0.1.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
-name = "kovak-pe"
+name = "bootleg-pe"
 version = "0.1.0"
 dependencies = [
  "object",
@@ -347,22 +347,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-pipeline"
+name = "bootleg-pipeline"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
- "kovak-core",
- "kovak-tracy",
+ "bootleg-core",
+ "bootleg-tracy",
  "tracing",
 ]
 
 [[package]]
-name = "kovak-shader"
+name = "bootleg-shader"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "kovak-tracy",
+ "bootleg-tracy",
  "thiserror",
  "windows",
  "windows-sys",
@@ -370,7 +370,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-tracy"
+name = "bootleg-tracy"
 version = "0.1.0"
 dependencies = [
  "tracy-client",
@@ -379,7 +379,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kovak-ultrawide"
+name = "bootleg-ultrawide"
 version = "0.1.0"
 dependencies = [
  "miniz_oxide",

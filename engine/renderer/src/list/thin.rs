@@ -1,4 +1,4 @@
-//! List calls that only write down their arguments (`KOVAK_DEFER_LISTS=1`);
+//! List calls that only write down their arguments (`BOOTLEG_DEFER_LISTS=1`);
 //! what they mean is worked out by threads of ours, beside the title's.
 //!
 //! Why: the title's render workers spend most of their time inside our
@@ -38,7 +38,7 @@
 //! list through `with_state` / `host_list`, which wait until the stream so
 //! far is translated and give it the list of ours ([`for_external`]).
 //!
-//! `KOVAK_DEFER_LISTS=auto`: lists are written down, and whether threads of
+//! `BOOTLEG_DEFER_LISTS=auto`: lists are written down, and whether threads of
 //! ours or the title's own translate them is tried and chosen while the
 //! title runs ([`adapt`]).
 //!
@@ -65,14 +65,14 @@ fn chunk() -> usize {
 /// more share the last.
 const MOST_THREADS: usize = 32;
 
-/// Whether list calls are only written down (`KOVAK_DEFER_LISTS=1`, with a
+/// Whether list calls are only written down (`BOOTLEG_DEFER_LISTS=1`, with a
 /// host device).
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let asked = std::env::var("KOVAK_DEFER_LISTS").ok().map(|v| v.trim().to_ascii_lowercase());
+        let asked = std::env::var("BOOTLEG_DEFER_LISTS").ok().map(|v| v.trim().to_ascii_lowercase());
         let auto = asked.as_deref() == Some("auto");
-        // Default ON in VODKA (benchmarked +6.8% city FPS, 100% GPU util); opt out via `KOVAK_DEFER_LISTS=0`/`off`.
+        // Default ON in VODKA (benchmarked +6.8% city FPS, 100% GPU util); opt out via `BOOTLEG_DEFER_LISTS=0`/`off`.
         let enabled = match asked.as_deref() {
             Some("0" | "off" | "false" | "no") => false,
             _ => true,
@@ -83,7 +83,7 @@ pub(crate) fn on() -> bool {
         // Asked for but no host device yet: said, so a tester does not take a run without it
         // for one with it (jfm1894 on #3863; every caller today comes after the device).
         if crate::host::host().is_none() {
-            tracing::warn!(asked = asked.as_deref(), "KOVAK_DEFER_LISTS asked for before the host device was made: off for this run");
+            tracing::warn!(asked = asked.as_deref(), "BOOTLEG_DEFER_LISTS asked for before the host device was made: off for this run");
             return false;
         }
         let _ = AUTO.set(auto);
@@ -96,10 +96,10 @@ mod adapt;
 mod trace;
 use trace::RecordingTrace;
 
-/// `KOVAK_DEFER_LISTS=auto` ([`adapt`]).
+/// `BOOTLEG_DEFER_LISTS=auto` ([`adapt`]).
 static AUTO: OnceLock<bool> = OnceLock::new();
 /// Whether threads of ours translate what is handed over now (always with
-/// `KOVAK_DEFER_LISTS=1`; as [`adapt`] decides with `auto`).
+/// `BOOTLEG_DEFER_LISTS=1`; as [`adapt`] decides with `auto`).
 static DEFERRING: AtomicBool = AtomicBool::new(true);
 static ADAPT: Mutex<Option<adapt::Adapt>> = Mutex::new(None);
 
@@ -108,7 +108,7 @@ fn deferring() -> bool {
 }
 
 /// A frame the title presented (`crate::host`'s meter): with
-/// `KOVAK_DEFER_LISTS=auto`, tells [`adapt`], which may switch who translates.
+/// `BOOTLEG_DEFER_LISTS=auto`, tells [`adapt`], which may switch who translates.
 pub(crate) fn frame(now: std::time::Instant) {
     if !AUTO.get().copied().unwrap_or(false) {
         return;
@@ -559,7 +559,7 @@ fn stream() -> Arc<StreamPressure> {
 // severe hitches from the rest of the #1896 fixes.
 fn stream_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| opt_in_flag(std::env::var("KOVAK_THIN_STREAM_YIELD").ok().as_deref()))
+    *ENABLED.get_or_init(|| opt_in_flag(std::env::var("BOOTLEG_THIN_STREAM_YIELD").ok().as_deref()))
 }
 
 fn stream_ms(at: std::time::Instant) -> u64 {
@@ -687,7 +687,7 @@ impl Drop for DetileQueued {
 fn early_priority() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        default_on_flag(std::env::var("KOVAK_THIN_EARLY_PRIORITY").ok().as_deref())
+        default_on_flag(std::env::var("BOOTLEG_THIN_EARLY_PRIORITY").ok().as_deref())
     })
 }
 
@@ -742,7 +742,7 @@ fn handoff(
     Some(next)
 }
 
-/// Translator priority policy (`KOVAK_THIN_PRIORITY`):
+/// Translator priority policy (`BOOTLEG_THIN_PRIORITY`):
 /// - `Demand` (default / `demand` / `auto`): steady-state `NORMAL` (0) so idle or
 ///   background list translation never preempts title job/recording threads on busy
 ///   6C/8C CPUs (#2091), with instant priority inheritance to `ABOVE_NORMAL` (+1)
@@ -787,7 +787,7 @@ impl PriorityMode {
 
 fn priority_mode() -> PriorityMode {
     static MODE: OnceLock<PriorityMode> = OnceLock::new();
-    *MODE.get_or_init(|| PriorityMode::parse(std::env::var("KOVAK_THIN_PRIORITY").ok().as_deref()))
+    *MODE.get_or_init(|| PriorityMode::parse(std::env::var("BOOTLEG_THIN_PRIORITY").ok().as_deref()))
 }
 
 #[inline]
@@ -1136,7 +1136,7 @@ fn wake_workers(wake_count: usize) {
 fn trace_us() -> u64 {
     static US: OnceLock<u64> = OnceLock::new();
     *US.get_or_init(|| {
-        std::env::var("KOVAK_THIN_TRACE_MS")
+        std::env::var("BOOTLEG_THIN_TRACE_MS")
             .ok()
             .and_then(|raw| raw.trim().parse::<u64>().ok())
             .unwrap_or(0)
@@ -1614,7 +1614,7 @@ fn fast_cores_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
         matches!(
-            std::env::var("KOVAK_THIN_CORES").ok().as_deref().map(str::trim),
+            std::env::var("BOOTLEG_THIN_CORES").ok().as_deref().map(str::trim),
             Some("1" | "fast" | "pcores" | "FAST" | "PCORES")
         )
     })
@@ -1642,7 +1642,7 @@ fn threads_for(logical: usize, physical: usize, explicit: Option<usize>) -> usiz
 fn threads() -> usize {
     static COUNT: OnceLock<usize> = OnceLock::new();
     *COUNT.get_or_init(|| {
-        let explicit = std::env::var("KOVAK_THIN_THREADS").ok().and_then(|s| s.trim().parse().ok());
+        let explicit = std::env::var("BOOTLEG_THIN_THREADS").ok().and_then(|s| s.trim().parse().ok());
         threads_for(crate::host::effective_frame_threads(), TOPOLOGY.get().map_or(0, |t| t.0), explicit)
     })
 }
@@ -1733,7 +1733,7 @@ fn start() {
         largest_first = by_size,
         priority = prio_mode.label(),
         cores = if fast_cores { "fast" } else { "all" },
-        "deferred lists: list calls are written down and translated by threads of ours (KOVAK_DEFER_LISTS=1, or auto: as tried)"
+        "deferred lists: list calls are written down and translated by threads of ours (BOOTLEG_DEFER_LISTS=1, or auto: as tried)"
     );
 }
 
@@ -1787,7 +1787,7 @@ pub(crate) fn submitted_as(this: This) -> This {
 fn largest_first() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        default_on_flag(std::env::var("KOVAK_THIN_LARGEST_FIRST").ok().as_deref())
+        default_on_flag(std::env::var("BOOTLEG_THIN_LARGEST_FIRST").ok().as_deref())
     })
 }
 
@@ -2979,7 +2979,7 @@ mod scheduler_tests {
         for asked in ["1", "on", "ON", "true", "TRUE", "yes", " YES "] {
             assert!(opt_in_flag(Some(asked)));
         }
-        let enabled = opt_in_flag(std::env::var("KOVAK_THIN_STREAM_YIELD").ok().as_deref());
+        let enabled = opt_in_flag(std::env::var("BOOTLEG_THIN_STREAM_YIELD").ok().as_deref());
         assert_eq!(update_dstorage_pressure(16, Some(std::time::Instant::now()), true), enabled);
         let bus = stream();
         assert_eq!(bus.reads.load(Acquire) != 0, enabled);

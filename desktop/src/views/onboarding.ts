@@ -8,7 +8,7 @@ const tx = (value: string) => esc(t(value))
 
 export function renderOnboarding(paths: Paths, pathStates: Record<keyof Paths, PathCheckState>): string {
   const step1Done = pathStates.gameDir.state === 'ok'
-  const step2Done = pathStates.kovakExe.state === 'ok'
+  const step2Done = pathStates.bootlegExe.state === 'ok'
   const extraIssue =
     pathStates.dataDir.detail === 'Checking…' ? ''
     : pathStates.dataDir.state !== 'ok'
@@ -35,12 +35,12 @@ export function renderOnboarding(paths: Paths, pathStates: Record<keyof Paths, P
         <li class="setup-step ${step2Done ? 'done' : step1Done ? 'now' : ''}">
           <span class="step-num">${step2Done ? icons.check : '2'}</span>
           <div class="step-copy">
-            <strong>${tx('Locate kovak.exe')}</strong>
-            <small class="${pathStates.kovakExe.state === 'error' ? 'bad' : ''}">${esc(
-              step2Done ? paths.kovakExe : pathStates.kovakExe.state === 'error' ? backendText(pathStates.kovakExe.detail) : t('Found automatically when placed beside the launcher'),
+            <strong>${tx('Locate bootleg.exe')}</strong>
+            <small class="${pathStates.bootlegExe.state === 'error' ? 'bad' : ''}">${esc(
+              step2Done ? paths.bootlegExe : pathStates.bootlegExe.state === 'error' ? backendText(pathStates.bootlegExe.detail) : t('Found automatically when placed beside the launcher'),
             )}</small>
           </div>
-          <button type="button" id="choose-core" class="btn ${step2Done ? 'sm' : step1Done ? 'primary sm' : 'sm'}" data-pick="kovakExe">
+          <button type="button" id="choose-core" class="btn ${step2Done ? 'sm' : step1Done ? 'primary sm' : 'sm'}" data-pick="bootlegExe">
             ${icons.folder}<span>${step2Done ? t('Change') : t('Browse')}</span>
           </button>
         </li>

@@ -1,6 +1,6 @@
 //! GPU detiling of addressable, non-XOR streamed block-compressed mips.
 
-use kovak_formats::texture::{Dimension, Layout, Swizzle};
+use bootleg_formats::texture::{Dimension, Layout, Swizzle};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
@@ -270,13 +270,13 @@ fn make_pass_for(device: &ID3D12Device) -> windows::core::Result<Pass> {
     }
 }
 
-/// Whether GPU detiling is on: `KOVAK_GPU_DETILE=0` (or `off`) is the
+/// Whether GPU detiling is on: `BOOTLEG_GPU_DETILE=0` (or `off`) is the
 /// kill-switch and keeps every mip on the CPU detile path. Read once; the
 /// switch is runtime-only and never enters a shader-cache key (the shader
 /// here is an internal FXC `cs_5_1` helper, not a title pipeline).
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::enabled_by_default("KOVAK_GPU_DETILE"))
+    *ON.get_or_init(|| crate::enabled_by_default("BOOTLEG_GPU_DETILE"))
 }
 
 /// The source upload and scratch output must live until the mip send finishes.
@@ -377,11 +377,11 @@ fn parameters(layout: &Layout, mip: u32, row_pitch: u32) -> Option<[u32; 24]> {
 }
 
 // Runtime recording only. Keep this opt-in until matched performance and
-// visual checks are complete, outside the manifest's KOVAK_ inputs.
+// visual checks are complete, outside the manifest's BOOTLEG_ inputs.
 #[allow(dead_code)]
 fn batch_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("KOVAK_BATCH_DETILE").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("BOOTLEG_BATCH_DETILE").is_some_and(|v| v == "1"))
 }
 
 #[allow(dead_code)]
@@ -577,7 +577,7 @@ pub(crate) fn supports(layout: &Layout, mip: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kovak_formats::texture::Desc;
+    use bootleg_formats::texture::Desc;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Op {

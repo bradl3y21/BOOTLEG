@@ -145,7 +145,7 @@ fn workers() -> &'static [Mutex<Sender<Job>>] {
             .map(|i| {
                 let (tx, rx) = channel::<Job>();
                 std::thread::Builder::new()
-                    .name(format!("kovak-dsp-{i}"))
+                    .name(format!("bootleg-dsp-{i}"))
                     .spawn(move || {
                         crate::modules::placement::console_float_mode();
                         use windows_sys::Win32::System::Threading::{
@@ -611,7 +611,7 @@ pub extern "system" fn XDspDeactivate(stream: *mut Stream) -> HRESULT {
 }
 
 /// Submits one block: mono 1024-frame convolution runs asynchronously on
-/// high-priority DSP workers (`KOVAK_AUDIO_ASYNC`, default on) off the title's
+/// high-priority DSP workers (`BOOTLEG_AUDIO_ASYNC`, default on) off the title's
 /// mixer thread; other modes write silence and complete at once.
 pub extern "system" fn XDspSubmitCommand(
     stream: *mut Stream,

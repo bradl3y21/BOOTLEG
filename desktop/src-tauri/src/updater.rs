@@ -21,8 +21,8 @@ mod install;
 pub use history::previous_releases;
 
 // Update commands remain disabled until a release source is configured.
-const UNCONFIGURED_RELEASE_URL: &str = "https://example.invalid/project-kovak/releases";
-const UNCONFIGURED_MIRROR_URL: &str = "https://example.invalid/project-kovak-mirror/releases";
+const UNCONFIGURED_RELEASE_URL: &str = "https://example.invalid/bootleg/releases";
+const UNCONFIGURED_MIRROR_URL: &str = "https://example.invalid/bootleg-mirror/releases";
 
 /// Retained for the updater implementation when a release source is configured.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +50,7 @@ impl Source {
         self.api().to_owned()
     }
 }
-pub const ASSET_NAME: &str = "kovak-win64.zip";
+pub const ASSET_NAME: &str = "bootleg-win64.zip";
 pub const CHECKSUMS_NAME: &str = "SHA256SUMS.txt";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -251,7 +251,7 @@ fn http_client(timeout: Duration) -> Result<Client> {
     Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
-        .user_agent(format!("KOVAK-Launcher/{CURRENT_VERSION}"))
+        .user_agent(format!("BOOTLEG-Launcher/{CURRENT_VERSION}"))
         .build()
         .context("Creating HTTP client for updater")
 }
@@ -316,7 +316,7 @@ fn download_verified_zip(
     let asset_url = info
         .asset_url
         .as_deref()
-        .context("Release is missing kovak-win64.zip")?;
+        .context("Release is missing bootleg-win64.zip")?;
     ensure!(
         allowed_update_url(asset_url),
         "Refusing download from an unknown host"
@@ -354,14 +354,14 @@ fn download_verified_zip(
     emit_progress(
         app,
         "downloading",
-        format!("Downloading Project Kovak v{}…", info.latest_version),
+        format!("Downloading BOOTLEG v{}…", info.latest_version),
         0,
         info.asset_size,
     );
     let mut response = client
         .get(asset_url)
         .send()
-        .context("Downloading kovak-win64.zip")?;
+        .context("Downloading bootleg-win64.zip")?;
     ensure!(
         response.status().is_success(),
         "Update download returned HTTP {}",
@@ -399,7 +399,7 @@ fn download_verified_zip(
             emit_progress(
                 app,
                 "downloading",
-                format!("Downloading Project Kovak v{}…", info.latest_version),
+                format!("Downloading BOOTLEG v{}…", info.latest_version),
                 downloaded,
                 total,
             );
@@ -428,7 +428,7 @@ fn download_verified_zip(
     Ok(temp)
 }
 
-/// Relative path allowed to be extracted from a Project Kovak release archive.
+/// Relative path allowed to be extracted from a BOOTLEG release archive.
 /// Never touches `data/`, `cache/`, runtime DLL folders, `launcher-config.json`, or game files.
 fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
     let normalized = raw.replace('\\', "/");
@@ -449,7 +449,7 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
     let second = iter.next();
     match (first, second) {
         (
-            "kovak.exe" | "kovak-launcher.exe" | "LICENSE" | "README.md"
+            "bootleg.exe" | "bootleg-launcher.exe" | "LICENSE" | "README.md"
             | "CHANGELOG.md" | "CREDITS.md",
             None,
         ) => Some(clean),
@@ -506,7 +506,7 @@ impl CloseGate {
 
     fn begin_install(&self) -> Result<std::sync::MutexGuard<'_, bool>> {
         let closing = self.0.try_lock().map_err(|_| anyhow!("Another update is in progress"))?;
-        ensure!(!*closing, "Project Kovak is closing");
+        ensure!(!*closing, "BOOTLEG is closing");
         Ok(closing)
     }
 }
@@ -524,7 +524,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
         None => check()?,
     };
     if version.is_none() && !info.update_available {
-        bail!("Project Kovak v{} is already up to date", info.current_version);
+        bail!("BOOTLEG v{} is already up to date", info.current_version);
     }
 
     let current_exe = std::env::current_exe().context("Locating current launcher executable")?;
@@ -535,12 +535,12 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
             .parent()
             .map(Path::to_owned)
             .or_else(|| current_exe.parent().map(Path::to_owned))
-            .context("Could not determine Project Kovak install directory")?
+            .context("Could not determine BOOTLEG install directory")?
     } else {
         current_exe
             .parent()
             .map(Path::to_owned)
-            .context("Could not determine Project Kovak install directory")?
+            .context("Could not determine BOOTLEG install directory")?
     };
 
     let client = http_client(Duration::from_secs(300))?;
@@ -574,7 +574,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
     emit_progress(
         app,
         "installing",
-        format!("Installing Project Kovak v{}…", info.latest_version),
+        format!("Installing BOOTLEG v{}…", info.latest_version),
         0,
         None,
     );
@@ -582,11 +582,11 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
         // The configured folder might have changed during a long download.
         install::rollback_root(base, &current_exe, core_exe)?;
     }
-    let (_, installed_kovak_exe) = install::apply(package, &install_dir, Some(&current_exe), |target| {
+    let (_, installed_bootleg_exe) = install::apply(package, &install_dir, Some(&current_exe), |target| {
         emit_progress(
             app,
             "restarting",
-            format!("Installed v{} - restarting Project Kovak...", info.latest_version),
+            format!("Installed v{} - restarting BOOTLEG...", info.latest_version),
             0,
             None,
         );
@@ -599,7 +599,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
         Ok(())
     })?;
     // Only a successful forward update may migrate a legacy runner.
-    if version.is_none() && installed_kovak_exe {
+    if version.is_none() && installed_bootleg_exe {
         if let Ok(mut cfg) = Config::load(base)
             && crate::config::migrate_core_exe(&mut cfg.paths, Some(&install_dir))
         {
@@ -616,8 +616,8 @@ mod tests {
     #[test]
     fn cleanup_leaves_unrelated_backups_and_runners_untouched() {
         let folder = tempfile::tempdir().unwrap();
-        let old = folder.path().join("kovak-launcher.exe.old");
-        let runner = b"MZ...KOVAK-BUILD-ID:123456789abc-20261212000000;";
+        let old = folder.path().join("bootleg-launcher.exe.old");
+        let runner = b"MZ...BOOTLEG-BUILD-ID:123456789abc-20261212000000;";
         for data in [b"manual backup".as_slice(), runner.as_slice()] {
             fs::write(&old, data).unwrap();
             cleanup_backup(&old);
@@ -662,15 +662,15 @@ mod tests {
     #[test]
     fn release_allowlist_excludes_win32_aliases() {
         for path in [
-            "kovak.exe.",
-            "kovak-launcher.exe ",
+            "bootleg.exe.",
+            "bootleg-launcher.exe ",
             "scripts/get-runtimes.ps1:stream",
             "scripts./get-runtimes.ps1",
             "scripts/get-runtimes.ps1.",
             "scripts/NUL",
             "licenses/CONOUT$",
             "scripts/COM1.txt",
-            "scripts/.. /kovak.exe",
+            "scripts/.. /bootleg.exe",
             "shader-replace/0123456789abcdef.pixel.dxil ",
             "shader-replace/LPT9.dxil",
             "shader-replace/0123456789abcdef.pixel.dxil::$DATA",
@@ -749,11 +749,11 @@ mod tests {
     #[test]
     fn parses_sha256sums_lines() {
         let hash = "6d8e088e9e26c112fccf49f4655b974637f537947412da59fe8942ec71a720ae";
-        let text = format!("# release sums\n{hash}  kovak-win64.zip\n");
+        let text = format!("# release sums\n{hash}  bootleg-win64.zip\n");
         assert_eq!(parse_checksum(&text, ASSET_NAME).as_deref(), Some(hash));
-        let star = format!("{} *dist/kovak-win64.zip\n", hash.to_uppercase());
+        let star = format!("{} *dist/bootleg-win64.zip\n", hash.to_uppercase());
         assert_eq!(parse_checksum(&star, ASSET_NAME).as_deref(), Some(hash));
-        assert_eq!(parse_checksum("badhash  kovak-win64.zip", ASSET_NAME), None);
+        assert_eq!(parse_checksum("badhash  bootleg-win64.zip", ASSET_NAME), None);
     }
 
     #[test]
@@ -765,7 +765,7 @@ mod tests {
             (Some("new"), None),
         ] {
             let dir = tempfile::tempdir().unwrap();
-            let exe = dir.path().join("kovak.exe");
+            let exe = dir.path().join("bootleg.exe");
             let readme = dir.path().join("README.md");
             fs::write(&exe, b"installed").unwrap();
             fs::write(&readme, b"original").unwrap();
@@ -775,11 +775,11 @@ mod tests {
             writer.start_file("README.md", options).unwrap();
             writer.write_all(b"update").unwrap();
             if let Some(bytes) = launcher {
-                writer.start_file("kovak-launcher.exe", options).unwrap();
+                writer.start_file("bootleg-launcher.exe", options).unwrap();
                 writer.write_all(bytes.as_bytes()).unwrap();
             }
             if let Some(bytes) = core {
-                writer.start_file("kovak.exe", options).unwrap();
+                writer.start_file("bootleg.exe", options).unwrap();
                 writer.write_all(bytes.as_bytes()).unwrap();
             }
             assert!(apply_archive(writer.finish().unwrap(), dir.path()).is_err());
@@ -791,14 +791,14 @@ mod tests {
     #[test]
     fn corrupt_late_zip_member_leaves_the_installed_release_untouched() {
         let dir = tempfile::tempdir().unwrap();
-        let core = dir.path().join("kovak.exe");
+        let core = dir.path().join("bootleg.exe");
         fs::write(&core, b"installed").unwrap();
         let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
         let options =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         for name in [
-            "kovak.exe",
-            "kovak-launcher.exe",
+            "bootleg.exe",
+            "bootleg-launcher.exe",
             "scripts/get-runtimes.ps1",
         ] {
             writer.start_file(name, options).unwrap();
@@ -835,9 +835,9 @@ mod tests {
             let f = File::create(&zip_path).unwrap();
             let mut zw = zip::ZipWriter::new(f);
             let opts = SimpleFileOptions::default();
-            zw.start_file("kovak.exe", opts).unwrap();
-            zw.write_all(b"NEW-KOVAK-CORE").unwrap();
-            zw.start_file("kovak-launcher.exe", opts).unwrap();
+            zw.start_file("bootleg.exe", opts).unwrap();
+            zw.write_all(b"NEW-BOOTLEG-CORE").unwrap();
+            zw.start_file("bootleg-launcher.exe", opts).unwrap();
             zw.write_all(b"NEW-LAUNCHER").unwrap();
             zw.start_file("shader-replace/0123456789abcdef.pixel.dxil", opts)
                 .unwrap();
@@ -850,11 +850,11 @@ mod tests {
             zw.finish().unwrap();
         }
 
-        let (launcher, installed_kovak) =
+        let (launcher, installed_bootleg) =
             apply_archive(File::open(&zip_path).unwrap(), dir.path()).unwrap();
-        assert!(installed_kovak);
+        assert!(installed_bootleg);
         assert_eq!(launcher.as_deref(), Some(b"NEW-LAUNCHER".as_slice()));
-        assert_eq!(fs::read(dir.path().join("kovak.exe")).unwrap(), b"NEW-KOVAK-CORE");
+        assert_eq!(fs::read(dir.path().join("bootleg.exe")).unwrap(), b"NEW-BOOTLEG-CORE");
         assert_eq!(
             fs::read(dir.path().join("shader-replace/0123456789abcdef.pixel.dxil")).unwrap(),
             b"SHADER"
@@ -873,16 +873,16 @@ mod tests {
     #[test]
     fn allowed_github_hosts_rejects_untrusted_urls() {
         assert!(allowed_update_url(
-            "https://github.com/project-kovak/releases/download/v0.2.0/kovak-win64.zip"
+            "https://github.com/bootleg/releases/download/v0.2.0/bootleg-win64.zip"
         ));
         assert!(allowed_update_url(
-            "https://objects.githubusercontent.com/abc/kovak-win64.zip"
+            "https://objects.githubusercontent.com/abc/bootleg-win64.zip"
         ));
-        assert!(!allowed_update_url("http://github.com/project-kovak/releases"));
+        assert!(!allowed_update_url("http://github.com/bootleg/releases"));
         assert!(!allowed_update_url(UNCONFIGURED_RELEASE_URL));
         assert!(!allowed_update_url(UNCONFIGURED_MIRROR_URL));
         assert!(!allowed_update_url("https://github.com.evil.example/x.zip"));
-        assert!(!allowed_update_url("https://evil.example.com/kovak-win64.zip"));
+        assert!(!allowed_update_url("https://evil.example.com/bootleg-win64.zip"));
     }
 
 }

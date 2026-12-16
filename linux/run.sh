@@ -13,12 +13,12 @@ while (($#)); do
             mode=${1#--} ;;
         --print-env) print_env=1 ;;
         -h|--help)
-            echo 'Usage: bash linux/run.sh [--print-env] [--dry-run] GAME_EXE_OR_DIR [-- kovak run options...]'
+            echo 'Usage: bash linux/run.sh [--print-env] [--dry-run] GAME_EXE_OR_DIR [-- bootleg run options...]'
             echo '       bash linux/run.sh [--print-env] --config'
             echo 'Only --print-env skips Wine/Proton. --dry-run loads the title and stops after import binding.'
             exit 0 ;;
         --) shift; break ;;
-        -*) die "Unknown option $1. Put kovak run options after --." ;;
+        -*) die "Unknown option $1. Put bootleg run options after --." ;;
         *) [[ -z $game ]] || die 'Pass one game path.'; game=$1 ;;
     esac
     shift
@@ -34,8 +34,8 @@ else
         [[ $arg != -- ]] || break
         [[ $arg != --execute && $arg != --execute=* ]] || die 'Do not forward --execute. Omit --dry-run to play.'
     done
-    game=${game:-${KOVAK_GAME_EXE:-}}
-    [[ -n $game ]] || die 'Pass the game executable or folder, or set KOVAK_GAME_EXE.'
+    game=${game:-${BOOTLEG_GAME_EXE:-}}
+    [[ -n $game ]] || die 'Pass the game executable or folder, or set BOOTLEG_GAME_EXE.'
     if [[ -d $game ]]; then
         [[ -f $game/game_scarlett_master.exe ]] || game=$game/game
         game=$game/game_scarlett_master.exe
@@ -48,18 +48,18 @@ else
 fi
 
 preflight
-export KOVAK_DATA_DIR KOVAK_CACHE_DIR KOVAK_SHADER_REPLACE
-KOVAK_DATA_DIR=$(wine_path "$data")
-KOVAK_CACHE_DIR=$(wine_path "$cache")
-KOVAK_SHADER_REPLACE=$(wine_path "$shaders")
+export BOOTLEG_DATA_DIR BOOTLEG_CACHE_DIR BOOTLEG_SHADER_REPLACE
+BOOTLEG_DATA_DIR=$(wine_path "$data")
+BOOTLEG_CACHE_DIR=$(wine_path "$cache")
+BOOTLEG_SHADER_REPLACE=$(wine_path "$shaders")
 # Explicit optional runtime folders and key bindings use Windows paths
 # inside the CLI. Keep already translated Windows overrides intact.
 extra_paths=()
-for key in KOVAK_FSR_PATH KOVAK_DLSS_PATH KOVAK_STREAMLINE_DIR KOVAK_XESS_PATH KOVAK_SDL_PATH KOVAK_MODS_DIR KOVAK_MNK_BINDINGS; do
+for key in BOOTLEG_FSR_PATH BOOTLEG_DLSS_PATH BOOTLEG_STREAMLINE_DIR BOOTLEG_XESS_PATH BOOTLEG_SDL_PATH BOOTLEG_MODS_DIR BOOTLEG_MNK_BINDINGS; do
     value=${!key:-}
     [[ $value == /* ]] || continue
     path=$(linux_path "$value")
-    if [[ $key == KOVAK_MNK_BINDINGS ]]; then
+    if [[ $key == BOOTLEG_MNK_BINDINGS ]]; then
         extra_paths+=("$(dirname -- "$path")")
     else
         extra_paths+=("$path")
@@ -78,12 +78,12 @@ fi
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}d3dcompiler_47=n"
 # Pass a Windows path to avoid GE-Proton routing the CLI via a GUI shim
 # which loses stdout and the process exit status.
-cmd=("$command_path" "$(wine_path "$bin/kovak.exe")" "${args[@]}")
+cmd=("$command_path" "$(wine_path "$bin/bootleg.exe")" "${args[@]}")
 if ((print_env)); then
-    printf 'Runner=%s\nWINEPREFIX=%s\nKOVAK_DATA_DIR=%s\nKOVAK_CACHE_DIR=%s\nKOVAK_SHADER_REPLACE=%s\n' \
-        "$runner" "$WINEPREFIX" "$KOVAK_DATA_DIR" "$KOVAK_CACHE_DIR" "$KOVAK_SHADER_REPLACE"
+    printf 'Runner=%s\nWINEPREFIX=%s\nBOOTLEG_DATA_DIR=%s\nBOOTLEG_CACHE_DIR=%s\nBOOTLEG_SHADER_REPLACE=%s\n' \
+        "$runner" "$WINEPREFIX" "$BOOTLEG_DATA_DIR" "$BOOTLEG_CACHE_DIR" "$BOOTLEG_SHADER_REPLACE"
     if [[ $runner == proton ]]; then printf 'PROTONPATH=%s\n' "$PROTONPATH"; fi
-    if [[ -n ${KOVAK_FSR_PATH:-} ]]; then printf 'KOVAK_FSR_PATH=%s\n' "$KOVAK_FSR_PATH"; fi
+    if [[ -n ${BOOTLEG_FSR_PATH:-} ]]; then printf 'BOOTLEG_FSR_PATH=%s\n' "$BOOTLEG_FSR_PATH"; fi
     printf '%q ' "${cmd[@]}"
     printf '\n'
     exit 0

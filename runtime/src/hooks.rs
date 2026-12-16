@@ -1,5 +1,5 @@
 //! Hooks in the title's own code, placed before it runs: the table for
-//! the build is `kovak_game::hooks`, the detours are the loader's, and
+//! the build is `bootleg_game::hooks`, the detours are the loader's, and
 //! what a hook learns goes to the graphics side.
 
 use std::ffi::c_void;
@@ -15,19 +15,19 @@ static TIMEOUT_HITS: AtomicU64 = AtomicU64::new(0);
 static TIMEOUTS: AtomicU64 = AtomicU64::new(0);
 
 fn opt_fence_wait_enabled() -> bool {
-    match std::env::var("KOVAK_OPT_FENCE_WAIT").ok().as_deref().map(str::trim) {
+    match std::env::var("BOOTLEG_OPT_FENCE_WAIT").ok().as_deref().map(str::trim) {
         Some("0" | "off" | "false" | "no" | "OFF" | "FALSE" | "NO") => false,
         _ => true,
     }
 }
 
 /// Installs the native WaitOnAddress fence wait on the supported retail build
-/// unless disabled via `KOVAK_OPT_FENCE_WAIT=0` (`upstream project#4477`).
+/// unless disabled via `BOOTLEG_OPT_FENCE_WAIT=0` (`upstream project#4477`).
 pub fn fence_wait(blake3_hex: &str, base: usize) {
     if !opt_fence_wait_enabled() {
         return;
     }
-    let Some(hook) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.fence_wait) else {
+    let Some(hook) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.fence_wait) else {
         tracing::debug!("hook: fence wait is unavailable for this build");
         return;
     };
@@ -36,7 +36,7 @@ pub fn fence_wait(blake3_hex: &str, base: usize) {
     // SAFETY: this build's entry and signature are known, and the title
     // has not started yet.
     match unsafe {
-        kovak_loader::detour(
+        bootleg_loader::detour(
             base + f.rva,
             f.entry,
             f.rip_relative,
@@ -50,17 +50,17 @@ pub fn fence_wait(blake3_hex: &str, base: usize) {
 }
 
 /// Detours the title's spatial audio endpoint initializer
-/// (`kovak_game::hooks::SpatialAudioInit`) to diagnose COM failures on the
+/// (`bootleg_game::hooks::SpatialAudioInit`) to diagnose COM failures on the
 /// default endpoint and fall back to a working spatial render endpoint.
 /// Call before the title runs. Ported from upstream project v1.3.0 (#3179).
 pub fn spatial_audio_init(blake3_hex: &str, base: usize) {
-    let Some(spec) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.spatial_audio_init.as_ref()) else {
+    let Some(spec) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.spatial_audio_init.as_ref()) else {
         tracing::debug!("hook: none for this build (spatial audio fallback)");
         return;
     };
     // SAFETY: `spec` is looked up by this image's BLAKE3 hash and no title
     // thread runs yet.
-    match unsafe { kovak_hle::spatial_fallback::install(base, spec) } {
+    match unsafe { bootleg_hle::spatial_fallback::install(base, spec) } {
         Ok(()) => tracing::info!(
             "hook: spatial audio initializer at title+{:#x} hooked for COM diagnostics and endpoint fallback",
             spec.init.rva
@@ -78,13 +78,13 @@ pub fn spatial_audio_init(blake3_hex: &str, base: usize) {
 /// # Safety
 /// `base` must map the image identified by `blake3_hex` before the title runs.
 pub unsafe fn audio_mix_unlock(blake3_hex: &str, base: usize) {
-    let Some(p) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.audio_mix_unlock) else {
+    let Some(p) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.audio_mix_unlock) else {
         tracing::debug!("hook: none for this build (audio mix unlock)");
         return;
     };
     // SAFETY: the caller supplies the idle image for this table. The loader
     // checks the original branch bytes before changing its displacement.
-    match unsafe { kovak_loader::patch(base + p.rva, p.old, p.new) } {
+    match unsafe { bootleg_loader::patch(base + p.rva, p.old, p.new) } {
         Ok(()) => tracing::info!("hook: audio mix unlocks when it has no output (title+{:#x})", p.rva),
         Err(e) => tracing::warn!("hook: audio mix unlock at title+{:#x} not patched: {e}", p.rva),
     }
@@ -155,7 +155,7 @@ extern "system" fn fence_wait_detour(obj: *const c_void, expected: u64, desc: *c
     loop {
         // SAFETY: `addr` is an aligned live fence qword and `observed` is a local u64.
         let woken = unsafe {
-            kovak_hle::wait_on_address(addr as *const c_void, (&raw const observed).cast(), 8, FENCE_WAIT_TIMEOUT_MS)
+            bootleg_hle::wait_on_address(addr as *const c_void, (&raw const observed).cast(), 8, FENCE_WAIT_TIMEOUT_MS)
         };
         observed = value.load(Ordering::Acquire);
         if observed == u64::MAX {
@@ -185,14 +185,14 @@ extern "system" fn fence_wait_detour(obj: *const c_void, expected: u64, desc: *c
 
 /// Patches the title's constant buffer uploads in the image at `base` to
 /// allocate on 256 bytes of the transient pool, if it is a build we have
-/// them for (`kovak_game::hooks::Hooks::constant_alignments`): a table's
+/// them for (`bootleg_game::hooks::Hooks::constant_alignments`): a table's
 /// constant view in the fed graphics heap is then on 256 bytes of its card
 /// buffer, and bound where it is with no copy where no heap view reads it
-/// (`kovak_gpu`'s `draw::table_constants`). Without them such a view is
+/// (`bootleg_gpu`'s `draw::table_constants`). Without them such a view is
 /// copied into the list's scratch memory there, as any view off 256 bytes
 /// is. Call before the title runs.
 pub fn constant_uploads(blake3_hex: &str, base: usize) {
-    let Some(hooks) = kovak_game::hooks::hooks(blake3_hex).filter(|h| !h.constant_alignments.is_empty()) else {
+    let Some(hooks) = bootleg_game::hooks::hooks(blake3_hex).filter(|h| !h.constant_alignments.is_empty()) else {
         tracing::warn!("hook: none for this build (constant buffer uploads): tables' constant views are copied");
         return;
     };
@@ -203,7 +203,7 @@ pub fn constant_uploads(blake3_hex: &str, base: usize) {
         // `base`, and no title code runs yet; `mov r8d, 10h` becomes
         // `mov r8d, 100h`.
         .filter(|&&rva| match unsafe {
-            kovak_loader::patch(base + rva, &[0x41, 0xB8, 0x10, 0, 0, 0], &[0x41, 0xB8, 0, 1, 0, 0])
+            bootleg_loader::patch(base + rva, &[0x41, 0xB8, 0x10, 0, 0, 0], &[0x41, 0xB8, 0, 1, 0, 0])
         } {
             Ok(()) => true,
             Err(e) => {
@@ -232,20 +232,20 @@ static WC_HEAP_FREE: AtomicUsize = AtomicUsize::new(0);
 
 /// In place of `xmem_extheap_alloc_vfn(allocator, size, align)`: the
 /// function as it was, then the pages of what it handed out are committed
-/// if the allocator is the write-combined heap's (`kovak_gpu::wcdemand`).
+/// if the allocator is the write-combined heap's (`bootleg_gpu::wcdemand`).
 extern "system" fn wc_heap_alloc(allocator: u64, size: u64, align: u64) -> u64 {
     // SAFETY: the function as it was, with its arguments.
     let original: extern "system" fn(u64, u64, u64) -> u64 =
         unsafe { std::mem::transmute(WC_HEAP_ALLOC.load(Ordering::Acquire)) };
     let at = original(allocator, size, align);
-    kovak_hle::wcdemand::allocated(allocator as usize, at as usize, size as usize);
+    bootleg_hle::wcdemand::allocated(allocator as usize, at as usize, size as usize);
     at
 }
 
 /// In place of `xmem_extheap_free_vfn(allocator, address)`: the pages only
 /// this allocation holds are given back, then the function as it was.
 extern "system" fn wc_heap_free(allocator: u64, at: u64) -> u64 {
-    kovak_hle::wcdemand::freeing(allocator as usize, at as usize);
+    bootleg_hle::wcdemand::freeing(allocator as usize, at as usize);
     // SAFETY: the function as it was, with its arguments; its `rax` is passed back.
     let original: extern "system" fn(u64, u64) -> u64 =
         unsafe { std::mem::transmute(WC_HEAP_FREE.load(Ordering::Acquire)) };
@@ -253,33 +253,33 @@ extern "system" fn wc_heap_free(allocator: u64, at: u64) -> u64 {
 }
 
 /// Gives the title's write-combined heap and its alias pool room past the
-/// console's (`kovak_game::hooks::Capacities`), in the image at `base`,
+/// console's (`bootleg_game::hooks::Capacities`), in the image at `base`,
 /// if it is a build we have them for. Both are sized for the console's
 /// memory, by the model the title sees, and the title stops at a break
 /// when its render targets do not fit: at the render sizes and quality
 /// options this host is given they do not (the pool's placer wanted 811
 /// and 1293 MiB of its 710; the heap had no range for a target of the
 /// output's size). Here neither size is memory: the heap is a reservation
-/// committed as the title allocates from it (`kovak_gpu::wcdemand`), and
+/// committed as the title allocates from it (`bootleg_gpu::wcdemand`), and
 /// the pool's pages are a section never committed, its targets and buffers
-/// on the card only (`kovak_gpu::regions`).
+/// on the card only (`bootleg_gpu::regions`).
 ///
 /// The pool's page numbers lie in a table in the image with room for 1 GiB
 /// of pages, so the table moves to memory of ours near the image and the
 /// four instructions that address it are aimed there; without that the
 /// pool keeps the console's size. Call before the title runs.
 pub fn capacities(blake3_hex: &str, base: usize) {
-    let Some(c) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.capacities.as_ref()) else {
+    let Some(c) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.capacities.as_ref()) else {
         tracing::warn!("hook: none for this build (capacities): the write-combined heap and the alias pool are the console's");
         return;
     };
-    kovak_hle::title_wc_heap(base + c.wc_heap_allocator);
+    bootleg_hle::title_wc_heap(base + c.wc_heap_allocator);
     install_wc_demand(c, base);
     let target = crate::mods::ultrawide_target();
     // Native and oversized ini runs can write these same capacity sites.
     // Settle those before touching any site. A rejected patch falls back
     // to the ordinary title path, a successful one owns all three pools.
-    if target.is_some_and(|t| !t.hosted) && kovak_ultrawide::settle() {
+    if target.is_some_and(|t| !t.hosted) && bootleg_ultrawide::settle() {
         tracing::info!("hook: VI-Ultrawide owns the render pools and back-buffer budget");
         return;
     }
@@ -287,7 +287,7 @@ pub fn capacities(blake3_hex: &str, base: usize) {
     backbuffer_budget(c, base, enlarged, target.filter(|t| t.hosted));
 }
 
-fn install_wc_demand(c: &kovak_game::hooks::Capacities, base: usize) {
+fn install_wc_demand(c: &bootleg_game::hooks::Capacities, base: usize) {
     // The heap committed as it is used: both entries hooked, or the heap
     // stays the title's own commit (at the size patched below).
     let entries = [
@@ -305,7 +305,7 @@ fn install_wc_demand(c: &kovak_game::hooks::Capacities, base: usize) {
             // entries compared above, and no title code runs yet. The alloc's detour goes
             // first: alone it commits pages that are committed already.
             let placed = entries.iter().all(|&(name, f, hook, original)| {
-                match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+                match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
                     Ok(()) => true,
                     Err(e) => {
                         tracing::warn!("hook: {name} at title+{:#x} not placed: {e}", f.rva);
@@ -314,7 +314,7 @@ fn install_wc_demand(c: &kovak_game::hooks::Capacities, base: usize) {
                 }
             });
             if placed {
-                kovak_hle::wcdemand::arm(base + c.wc_heap_allocator);
+                bootleg_hle::wcdemand::arm(base + c.wc_heap_allocator);
                 tracing::debug!("hook: write-combined heap reserved, committed as the title allocates from it");
             }
         }
@@ -323,7 +323,7 @@ fn install_wc_demand(c: &kovak_game::hooks::Capacities, base: usize) {
 
 /// Only a complete set of checked patches qualifies for Series S DLAA.
 /// Back buffers still need their own budget if any of these steps fail.
-fn enlarge_render_pools(c: &kovak_game::hooks::Capacities, base: usize) -> bool {
+fn enlarge_render_pools(c: &bootleg_game::hooks::Capacities, base: usize) -> bool {
     // SAFETY (every patch below): the table is for this exact image (its
     // hash), mapped at `base`; each patch replaces bytes it compares
     // first with as many, and no title code runs yet.
@@ -331,7 +331,7 @@ fn enlarge_render_pools(c: &kovak_game::hooks::Capacities, base: usize) -> bool 
         .wc_heap
         .iter()
         .filter(|&&(rva, size)| match unsafe {
-            kovak_loader::patch(base + rva, &size.to_le_bytes(), &WC_HEAP.to_le_bytes())
+            bootleg_loader::patch(base + rva, &size.to_le_bytes(), &WC_HEAP.to_le_bytes())
         } {
             Ok(()) => true,
             Err(e) => {
@@ -345,7 +345,7 @@ fn enlarge_render_pools(c: &kovak_game::hooks::Capacities, base: usize) -> bool 
         c.wc_heap.len()
     );
 
-    let table = match kovak_loader::near_data(base + c.alias_page_table, ALIAS_PAGES as usize * 8) {
+    let table = match bootleg_loader::near_data(base + c.alias_page_table, ALIAS_PAGES as usize * 8) {
         Ok(table) => table,
         Err(e) => {
             tracing::warn!("hook: alias pool not enlarged: {e}");
@@ -364,7 +364,7 @@ fn enlarge_render_pools(c: &kovak_game::hooks::Capacities, base: usize) -> bool 
     let mut moved = 0;
     for &(rva, head) in &c.alias_page_table_uses {
         let done = match (lea(rva, head, image), lea(rva, head, table)) {
-            (Some(old), Some(new)) => unsafe { kovak_loader::patch(base + rva, &old, &new) }.map_err(|e| e.to_string()),
+            (Some(old), Some(new)) => unsafe { bootleg_loader::patch(base + rva, &old, &new) }.map_err(|e| e.to_string()),
             _ => Err("the table of ours is out of reach".to_owned()),
         };
         if let Err(e) = done {
@@ -378,7 +378,7 @@ fn enlarge_render_pools(c: &kovak_game::hooks::Capacities, base: usize) -> bool 
         for &(rva, head) in &c.alias_page_table_uses[..moved] {
             if let (Some(old), Some(new)) = (lea(rva, head, image), lea(rva, head, table)) {
                 // SAFETY: as above; the bytes written a moment ago.
-                let _ = unsafe { kovak_loader::patch(base + rva, &new, &old) };
+                let _ = unsafe { bootleg_loader::patch(base + rva, &new, &old) };
             }
         }
         return false;
@@ -392,7 +392,7 @@ fn enlarge_render_pools(c: &kovak_game::hooks::Capacities, base: usize) -> bool 
                 code[1..].copy_from_slice(&n.to_le_bytes());
                 code
             };
-            match unsafe { kovak_loader::patch(base + rva, &code(count), &code(ALIAS_PAGES)) } {
+            match unsafe { bootleg_loader::patch(base + rva, &code(count), &code(ALIAS_PAGES)) } {
                 Ok(()) => true,
                 Err(e) => {
                     tracing::warn!("hook: alias pool page count at title+{rva:#x} not patched: {e}");
@@ -402,7 +402,7 @@ fn enlarge_render_pools(c: &kovak_game::hooks::Capacities, base: usize) -> bool 
         })
         .count();
     if pages > 0 {
-        kovak_hle::alias_pool_pages(ALIAS_PAGES as usize);
+        bootleg_hle::alias_pool_pages(ALIAS_PAGES as usize);
     }
     tracing::debug!(
         "hook: alias pool of {ALIAS_PAGES:#x} pages ({} MiB) in {pages} of {} console models' counts, its page table moved to {table:#x}",
@@ -428,31 +428,31 @@ fn enlarge_render_pools(c: &kovak_game::hooks::Capacities, base: usize) -> bool 
 /// uses a 4K UI plane below 4K and none at 4K. With VI-Ultrawide applied
 /// the UI can have its own scale, and the leftover check is disabled.
 fn backbuffer_budget(
-    c: &kovak_game::hooks::Capacities,
+    c: &bootleg_game::hooks::Capacities,
     base: usize,
     enlarged: bool,
     target: Option<crate::mods::UltrawideTarget>,
 ) {
     let sites = c.backbuffer_budget;
-    let early = budget_now(kovak_hle::settings::output_size(), target.is_some())
+    let early = budget_now(bootleg_hle::settings::output_size(), target.is_some())
         .map(|(w, h)| ((w, h), patch_backbuffer_budget(&sites, base, w, h, None)));
     // The first settings apply settles any pending resolution. Patch each
     // site once and only certify the actual output for Series S DLAA.
-    kovak_hle::settings::on_output(move |w, h| {
-        let ((w, h), ui) = backbuffer_target((w, h), target, kovak_ultrawide::settle);
+    bootleg_hle::settings::on_output(move |w, h| {
+        let ((w, h), ui) = backbuffer_target((w, h), target, bootleg_ultrawide::settle);
         let ready = match early {
             Some((size, patched)) => patched && size == (w, h),
             None => patch_backbuffer_budget(&sites, base, w, h, ui),
         };
         if enlarged && ready {
-            kovak_hle::dlss::render_pools_ready(w, h);
+            bootleg_hle::dlss::render_pools_ready(w, h);
         }
     });
 }
 
 /// Even a listed mode can be superseded by the Ultrawide toggle.
 fn budget_now(output: Option<(u32, u32)>, pending: bool) -> Option<(u32, u32)> {
-    output.filter(|&(w, h)| !pending && kovak_game::settings::title_lists(w, h))
+    output.filter(|&(w, h)| !pending && bootleg_game::settings::title_lists(w, h))
 }
 
 fn backbuffer_target(
@@ -474,7 +474,7 @@ fn backbuffer_budget_for(w: u32, h: u32, ui: Option<(u32, u32)>) -> Option<u32> 
     let ui_plane = if ui.is_none() && (w, h) == (3840, 2160) {
         0
     } else {
-        let (ui_w, ui_h) = ui.unwrap_or_else(|| kovak_game::settings::ui_plane(w, h));
+        let (ui_w, ui_h) = ui.unwrap_or_else(|| bootleg_game::settings::ui_plane(w, h));
         2 * surface(ui_w, ui_h)
     };
     u32::try_from((ui_plane + 2 * surface(w, h)).next_multiple_of(0x20_0000)).ok()
@@ -499,7 +499,7 @@ fn patch_backbuffer_budget(
         // SAFETY: the table is for this exact image, mapped at `base`; the
         // stock bytes are compared before the write; the back buffers'
         // creation, the only code that runs these, has not run yet.
-        match unsafe { kovak_loader::patch(base + rva, &code(stock), &code(size)) } {
+        match unsafe { bootleg_loader::patch(base + rva, &code(stock), &code(size)) } {
             Ok(()) => patched += 1,
             Err(e) => tracing::warn!("hook: back-buffer budget at title+{rva:#x} not patched: {e}"),
         }
@@ -576,13 +576,13 @@ unsafe extern "system" fn slot_ensure_locked(this: usize, size: u32, slot: usize
 
 /// Serialize slot changes and reject the -1 link in the free-node test (#344).
 /// Ported from upstream project#709 by deebsy, based on lobomfz/VIctory-xmem#466
-/// by vMohammad24 (GPL-3.0-or-later). Project Kovak ports by Kal0s-design and rinsrevenge.
+/// by vMohammad24 (GPL-3.0-or-later). BOOTLEG ports by Kal0s-design and rinsrevenge.
 ///
 /// # Safety
 /// `base` must map the image identified by `blake3_hex` for the lifetime
 /// of the title. Install before any thread can execute the patched code.
 pub unsafe fn range_allocator(blake3_hex: &str, base: usize) {
-    let Some(r) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.range_allocator) else {
+    let Some(r) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.range_allocator) else {
         tracing::debug!("hook: range allocator unavailable for this build");
         return;
     };
@@ -628,7 +628,7 @@ pub unsafe fn range_allocator(blake3_hex: &str, base: usize) {
     // SAFETY: whole instructions with no relative operands or branch targets.
     // No title thread runs until after the detour and patch are installed.
     if let Err(error) = unsafe {
-        kovak_loader::detour(
+        bootleg_loader::detour(
             base + f.rva,
             f.entry,
             f.rip_relative,
@@ -640,7 +640,7 @@ pub unsafe fn range_allocator(blake3_hex: &str, base: usize) {
         return;
     }
     // SAFETY: same mapped image, same-length compare and conditional branch.
-    match unsafe { kovak_loader::patch(base + p.rva, p.old, p.new) } {
+    match unsafe { bootleg_loader::patch(base + p.rva, p.old, p.new) } {
         Ok(()) => tracing::info!("hook: range allocator slot lock and free-node guard installed"),
         Err(error) => tracing::warn!(%error, "hook: range allocator slot lock installed, free-node guard failed"),
     }
@@ -654,11 +654,11 @@ static VERTEX_FILLS: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 static WINDOW_GLOBALS: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 
 /// The pager's windows as the title's globals hold them now.
-fn pager_windows() -> kovak_hle::streamed::Windows {
+fn pager_windows() -> bootleg_hle::streamed::Windows {
     // SAFETY: the title's globals, eight bytes each, in its mapped image
     // (their addresses were stored before any detour could run).
     let read = |i: usize| unsafe { (WINDOW_GLOBALS[i].load(Ordering::Relaxed) as *const usize).read_volatile() };
-    kovak_hle::streamed::Windows { cpu: read(0), size: read(1), gpu: read(2) }
+    bootleg_hle::streamed::Windows { cpu: read(0), size: read(1), gpu: read(2) }
 }
 
 /// The physical chunks of a resource map as the title lays it out: counts
@@ -683,7 +683,7 @@ unsafe fn physical_chunks(map: *const u8) -> Vec<(usize, usize)> {
 }
 
 /// In place of `xmem_pager_writeback_ranges_if_unaliased_q(map)`, with the
-/// layer's allocator in the pager's place (`kovak_gpu::pager`): the map's
+/// layer's allocator in the pager's place (`bootleg_gpu::pager`): the map's
 /// physical chunks are final. The title's function does nothing else on a
 /// console with a GPU, and with the pager's windows one it writes the
 /// chunks' cache lines back, which is the console's concern and not the
@@ -692,7 +692,7 @@ unsafe fn physical_chunks(map: *const u8) -> Vec<(usize, usize)> {
 extern "system" fn chunks_placed(map: *const u8) {
     // SAFETY: the map the title passed, alive for this call.
     let chunks = unsafe { physical_chunks(map) };
-    kovak_hle::streamed::placed(pager_windows(), &chunks);
+    bootleg_hle::streamed::placed(pager_windows(), &chunks);
 }
 
 /// In place of `xmem_stream_free_single_chunk_q(address, size,
@@ -704,11 +704,11 @@ extern "system" fn chunk_released(address: u64, size: u64, is_physical: u64) -> 
         unsafe { std::mem::transmute(RELEASE.load(Ordering::Acquire)) };
     // A byte, in the low byte of its register.
     if is_physical & 0xff != 0 {
-        kovak_hle::streamed::released(
+        bootleg_hle::streamed::released(
             pager_windows(),
             address as usize,
             size as usize,
-            kovak_hle::streamed::Release::Chunk,
+            bootleg_hle::streamed::Release::Chunk,
         );
     }
     original(address, size, is_physical)
@@ -728,7 +728,7 @@ extern "system" fn map_released(manager: usize, map: *const u8) -> u64 {
     let windows = pager_windows();
     for (address, size) in chunks {
         if address != 0 && (whole || size < 0x801) {
-            kovak_hle::streamed::released(windows, address, size, kovak_hle::streamed::Release::InMap);
+            bootleg_hle::streamed::released(windows, address, size, bootleg_hle::streamed::Release::InMap);
         }
     }
     original(manager, map)
@@ -737,7 +737,7 @@ extern "system" fn map_released(manager: usize, map: *const u8) -> u64 {
 /// In place of one of the three functions that write the vertices of a
 /// vertex-buffer editor copy (`fn(owner, ...)`): the function itself, then
 /// the bytes of the vertex buffer of the copy the owner now shows are final
-/// (`kovak_gpu::streamed::filled`). The buffer has no resource of the API
+/// (`bootleg_gpu::streamed::filled`). The buffer has no resource of the API
 /// (bind 9: `gbuf_wants_d3d_resource` is false), so its range is read from
 /// the title's buffer object.
 fn vertex_copy_filled<const N: usize>(owner: u64, b: u64, c: u64, d: u64) -> u64 {
@@ -759,7 +759,7 @@ fn vertex_copy_filled<const N: usize>(owner: u64, b: u64, c: u64, d: u64) -> u64
             (buffer.memory, buffer.len)
         }
     };
-    kovak_hle::streamed::filled(pager_windows(), memory, len);
+    bootleg_hle::streamed::filled(pager_windows(), memory, len);
     result
 }
 
@@ -777,10 +777,10 @@ extern "system" fn vertex_copy_filled_2(owner: u64, b: u64, c: u64, d: u64) -> u
 
 /// Detours the streaming pager's placement and releases of chunks in the
 /// image at `base`, if it is a build we have them for: what they say makes
-/// physical chunks final for the host copies (`kovak_gpu::streamed`).
+/// physical chunks final for the host copies (`bootleg_gpu::streamed`).
 /// Call before the title runs.
 pub fn streamed_final(blake3_hex: &str, base: usize) {
-    let Some(chunks) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.streamed) else {
+    let Some(chunks) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.streamed) else {
         tracing::warn!("hook: none for this build (streamed chunks): no streamed chunk is final");
         return;
     };
@@ -788,7 +788,7 @@ pub fn streamed_final(blake3_hex: &str, base: usize) {
         slot.store(base + rva, Ordering::Relaxed);
     }
     // The vertex copies' fills: without them a vertex copy's piece keeps
-    // the bytes it had when it was made (`kovak_gpu::pieces::filled`).
+    // the bytes it had when it was made (`bootleg_gpu::pieces::filled`).
     let fills = [
         ("gbuf_vertex_copy_fill_q", vertex_copy_filled_0 as *const () as usize),
         ("gbuf_vertex_copy_fill_from_editor_q", vertex_copy_filled_1 as *const () as usize),
@@ -797,7 +797,7 @@ pub fn streamed_final(blake3_hex: &str, base: usize) {
     for (((name, hook), f), original) in fills.into_iter().zip(&chunks.vertex_copy_fills).zip(&VERTEX_FILLS) {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (streamed chunks)", f.rva),
             Err(e) => tracing::warn!(
                 "hook: {name} at title+{:#x} not placed: {e}; vertex copies it fills keep the bytes \
@@ -815,7 +815,7 @@ pub fn streamed_final(blake3_hex: &str, base: usize) {
     for (name, f, hook, original) in detours {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (streamed chunks)", f.rva),
             Err(e) => {
                 tracing::warn!(
@@ -830,7 +830,7 @@ pub fn streamed_final(blake3_hex: &str, base: usize) {
     let f = &chunks.place;
     // SAFETY: as above; the function is replaced for good (its entry is
     // compared first).
-    match unsafe { kovak_loader::replace(base + f.rva, f.entry, chunks_placed as *const () as usize) } {
+    match unsafe { bootleg_loader::replace(base + f.rva, f.entry, chunks_placed as *const () as usize) } {
         Ok(()) => tracing::debug!(
             "hook: xmem_pager_writeback_ranges_if_unaliased_q at title+{:#x} replaced (streamed chunks)",
             f.rva
@@ -858,7 +858,7 @@ struct PagerGlobals {
     window_b: usize,
     prereserved: usize,
     prereserved_size: usize,
-    readback: kovak_game::hooks::ReadbackCalls,
+    readback: bootleg_game::hooks::ReadbackCalls,
     base: usize,
 }
 
@@ -871,7 +871,7 @@ fn pager_globals() -> &'static PagerGlobals {
 /// overrides the argument as in the title's code), in the title's window's
 /// address range (XMem flags 0x21: from 4 GiB to 2^40), published as both
 /// windows; no pool, no pool view, no queue. Beside it, by the same call,
-/// the range of the pieces' addresses (`kovak_gpu::pieces`), of the
+/// the range of the pieces' addresses (`bootleg_gpu::pieces`), of the
 /// same size: reserved, never backed. 0 if the windows are set already, or
 /// the arena cannot be reserved (said).
 extern "system" fn pager_init(window_size: u64, _pool_size: u64) -> u64 {
@@ -886,18 +886,18 @@ extern "system" fn pager_init(window_size: u64, _pool_size: u64) -> u64 {
     const MEM_RESERVE: u32 = 0x2000;
     const PAGE_READWRITE: u32 = 4;
     let arena =
-        kovak_hle::modules::xmem::XMemVirtualAlloc(std::ptr::null_mut(), size, MEM_RESERVE, 0x21, PAGE_READWRITE);
+        bootleg_hle::modules::xmem::XMemVirtualAlloc(std::ptr::null_mut(), size, MEM_RESERVE, 0x21, PAGE_READWRITE);
     if arena.is_null() {
-        kovak_hle::pager::not_reserved(size);
+        bootleg_hle::pager::not_reserved(size);
         return 0;
     }
-    kovak_hle::pager::open(arena as usize, size);
+    bootleg_hle::pager::open(arena as usize, size);
     let pieces =
-        kovak_hle::modules::xmem::XMemVirtualAlloc(std::ptr::null_mut(), size, MEM_RESERVE, 0x21, PAGE_READWRITE);
+        bootleg_hle::modules::xmem::XMemVirtualAlloc(std::ptr::null_mut(), size, MEM_RESERVE, 0x21, PAGE_READWRITE);
     if pieces.is_null() {
-        kovak_hle::pieces::not_reserved(size);
+        bootleg_hle::pieces::not_reserved(size);
     } else {
-        kovak_hle::pieces::open(pieces as usize, size);
+        bootleg_hle::pieces::open(pieces as usize, size);
     }
     // SAFETY: the title's globals, as above; no title thread reads them
     // before the init returns.
@@ -912,13 +912,13 @@ extern "system" fn pager_init(window_size: u64, _pool_size: u64) -> u64 {
 /// In place of `xmem_pager_alloc_resource_map(cmds, map)`.
 extern "system" fn pager_alloc_map(_cmds: usize, map: *mut u8) -> u64 {
     // SAFETY: the title's resource map, alive for the call.
-    u64::from(unsafe { kovak_hle::pager::alloc_map(map) })
+    u64::from(unsafe { bootleg_hle::pager::alloc_map(map) })
 }
 
 /// In place of `xmem_pager_free_resource_map(cmds, map)`.
 extern "system" fn pager_free_map(_cmds: usize, map: *mut u8) {
     // SAFETY: as above.
-    unsafe { kovak_hle::pager::free_map(map) }
+    unsafe { bootleg_hle::pager::free_map(map) }
 }
 
 /// In place of `xmem_pager_span_encode(address, size)`: no span of pool
@@ -1045,16 +1045,16 @@ extern "system" fn readback_dest(item: *mut u8) -> u64 {
 }
 
 /// Replaces the streaming pager's entry points in the image at `base` with
-/// the layer's allocator (`kovak_gpu::pager`). All or none: every entry
+/// the layer's allocator (`bootleg_gpu::pager`). All or none: every entry
 /// is compared before the first is written. The layer serves streamed
 /// memory only through the allocator, so a build with no table, or an
 /// image whose entries are not the code the table names, is an error that
 /// stops the run. Call before the title runs, and before
 /// [`streamed_final`], which follows it.
 /// `budget`: the category-scaling target the launch asked for, in bytes
-/// (`kovak_gpu::pager`). The native total pool is preserved for required loads.
+/// (`bootleg_gpu::pager`). The native total pool is preserved for required loads.
 pub fn stream_pager(blake3_hex: &str, base: usize, budget: Option<u64>) -> Result<(), String> {
-    let Some(p) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.stream_pager) else {
+    let Some(p) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.stream_pager) else {
         return Err("no table of the streaming pager's entry points for this build (stream pager): the layer serves \
                     streamed memory only through its allocator in the pager's place"
             .into());
@@ -1086,8 +1086,8 @@ pub fn stream_pager(blake3_hex: &str, base: usize, budget: Option<u64>) -> Resul
         readback: p.readback_calls,
         base,
     });
-    kovak_hle::pager::install(
-        kovak_hle::pager::Title {
+    bootleg_hle::pager::install(
+        bootleg_hle::pager::Title {
             lock: base + p.lock,
             lock_fn: base + p.lock_fn,
             unlock_fn: base + p.unlock_fn,
@@ -1097,13 +1097,13 @@ pub fn stream_pager(blake3_hex: &str, base: usize, budget: Option<u64>) -> Resul
             peak: base + p.peak,
             categories: base + p.categories,
         },
-        kovak_hle::modules::dstorage::destination_in_flight,
+        bootleg_hle::modules::dstorage::destination_in_flight,
         budget,
     );
     for (name, f, hook) in replacements {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, its entries compared above, and no title code runs yet.
-        match unsafe { kovak_loader::replace(base + f.rva, f.entry, hook) } {
+        match unsafe { bootleg_loader::replace(base + f.rva, f.entry, hook) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} replaced (stream pager)", f.rva),
             // With some replaced and not all, hand-outs and releases would
             // go to two allocators.
@@ -1123,21 +1123,21 @@ static PHASE_NAMES: std::sync::OnceLock<Vec<(&'static str, &'static str)>> = std
 
 /// In place of the title's call of a render phase: the same call, with the
 /// phase named to the layer for as long as it records
-/// (`kovak_hle::cardzones::title_records`), and a zone on this thread.
+/// (`bootleg_hle::cardzones::title_records`), and a zone on this thread.
 extern "system" fn phase_invoke(phase: usize) -> u64 {
     // SAFETY: the address the detour stored, of the function's moved start.
     let original: extern "system" fn(usize) -> u64 = unsafe { std::mem::transmute(PHASE_INVOKE.load(Ordering::Acquire)) };
-    let record = || kovak_hle::modules::placement::with_recording_priority(|| original(phase));
-    if !kovak_tracy::ON {
+    let record = || bootleg_hle::modules::placement::with_recording_priority(|| original(phase));
+    if !bootleg_tracy::ON {
         return record();
     }
     // SAFETY: the title's record of the phase, which it is about to read.
     let id = unsafe { ((phase + PHASE_ID.load(Ordering::Relaxed)) as *const u32).read_unaligned() };
     let names = PHASE_NAMES.get().and_then(|names| names.get(id as usize)).copied();
-    let _zone = kovak_tracy::Zone::named(names.map_or("title records a phase", |n| n.1));
-    let before = kovak_hle::cardzones::title_records(names.map(|n| n.0));
+    let _zone = bootleg_tracy::Zone::named(names.map_or("title records a phase", |n| n.1));
+    let before = bootleg_hle::cardzones::title_records(names.map(|n| n.0));
     let result = record();
-    kovak_hle::cardzones::title_records(before);
+    bootleg_hle::cardzones::title_records(before);
     result
 }
 
@@ -1146,16 +1146,16 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
 /// so the zones of the card's time are grouped by the phase whose work
 /// they are. Call before the title runs.
 pub fn render_phases(blake3_hex: &str, base: usize) {
-    let priority = kovak_hle::modules::placement::recording_priority_enabled();
-    if !kovak_tracy::ON && !priority {
+    let priority = bootleg_hle::modules::placement::recording_priority_enabled();
+    if !bootleg_tracy::ON && !priority {
         return;
     }
     const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases";
-    let Some(phases) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.render_phases) else {
+    let Some(phases) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.render_phases) else {
         tracing::warn!(priority, "hook: none for this build (render phases): {WITHOUT}");
         return;
     };
-    if kovak_tracy::ON {
+    if bootleg_tracy::ON {
         PHASE_ID.store(phases.id, Ordering::Relaxed);
         let _ = PHASE_NAMES.set(
             (0..256u32)
@@ -1173,7 +1173,7 @@ pub fn render_phases(blake3_hex: &str, base: usize) {
     let f = phases.invoke;
     // SAFETY: the table is for this exact image (its hash), mapped at
     // `base`, and no title code runs yet.
-    match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, phase_invoke as *const () as usize, &PHASE_INVOKE) } {
+    match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, phase_invoke as *const () as usize, &PHASE_INVOKE) } {
         Ok(()) => tracing::info!(priority, "hook: frame_render_phase_invoke at title+{:#x} (render phases)", f.rva),
         Err(e) => tracing::warn!(priority, "hook: frame_render_phase_invoke at title+{:#x} not placed: {e}; {WITHOUT} (render phases)", f.rva),
     }
@@ -1185,12 +1185,12 @@ static PHASES_CREATE: AtomicUsize = AtomicUsize::new(0);
 /// In place of `frame_render_phases_create()`: the function, which ends
 /// with the title's own wait for all its pipeline jobs, then the layer's
 /// wait for the host pipelines of what it created
-/// (`kovak_gpu::pipeline`, `make::wait_until_all_made`).
+/// (`bootleg_gpu::pipeline`, `make::wait_until_all_made`).
 extern "system" fn phases_created() -> u64 {
     // SAFETY: the function as it was; it takes no argument.
     let original: extern "system" fn() -> u64 = unsafe { std::mem::transmute(PHASES_CREATE.load(Ordering::Acquire)) };
     let result = original();
-    kovak_hle::modules::d3d12x::wait_until_all_made();
+    bootleg_hle::modules::d3d12x::wait_until_all_made();
     result
 }
 
@@ -1200,16 +1200,16 @@ extern "system" fn phases_created() -> u64 {
 /// are made. Call before the title runs.
 pub fn render_phases_create(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "a first run's world starts while its pipelines are still being made";
-    let Some(f) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.render_phases_create) else {
+    let Some(f) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.render_phases_create) else {
         tracing::warn!("hook: none for this build (frame_render_phases_create): {WITHOUT}");
         return;
     };
     // SAFETY: the table is for this exact image (its hash), mapped at
     // `base`, and no title code runs yet.
-    match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, phases_created as *const () as usize, &PHASES_CREATE) } {
+    match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, phases_created as *const () as usize, &PHASES_CREATE) } {
         Ok(()) => {
             // Only a successfully installed loading barrier can replace the menu input hold.
-            kovak_gpu::pipeline::render_phase_wait_installed();
+            bootleg_gpu::pipeline::render_phase_wait_installed();
             tracing::info!("pipelines: menu input enabled during startup, waiting at render phases");
         }
         Err(e) => tracing::warn!("hook: frame_render_phases_create at title+{:#x} not placed: {e}; {WITHOUT}", f.rva),
@@ -1221,13 +1221,13 @@ static INGAME_TICK: AtomicUsize = AtomicUsize::new(0);
 
 /// In place of `frame_game_state_ingame_tick_q(state)`: the function,
 /// between the driver's sleep with the start of a frame's simulation and
-/// that simulation's end (`kovak_gpu::reflex`).
+/// that simulation's end (`bootleg_gpu::reflex`).
 extern "system" fn ingame_ticking(state: usize) -> usize {
     // SAFETY: the function as it was; its caller passes the state alone.
     let original: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(INGAME_TICK.load(Ordering::Acquire)) };
-    kovak_hle::reflex::tick_begin();
+    bootleg_hle::reflex::tick_begin();
     let result = original(state);
-    kovak_hle::reflex::tick_end();
+    bootleg_hle::reflex::tick_end();
     result
 }
 
@@ -1236,14 +1236,14 @@ static POST_FRAME_TOKEN: AtomicUsize = AtomicUsize::new(0);
 
 /// In place of `frame_post_frame_token(token)`, which the render thread
 /// calls as it begins a frame: the frame takes its number
-/// (`kovak_gpu::reflex`), a change of upscaler not yet taken asks for the
-/// title's frame reset (`kovak_gpu::dlss` `render_frame_begins`), then
+/// (`bootleg_gpu::reflex`), a change of upscaler not yet taken asks for the
+/// title's frame reset (`bootleg_gpu::dlss` `render_frame_begins`), then
 /// the function, which posts the item the submit thread runs.
 extern "system" fn frame_token_posting(token: u64) -> u64 {
     // SAFETY: the function as it was.
     let original: extern "system" fn(u64) -> u64 = unsafe { std::mem::transmute(POST_FRAME_TOKEN.load(Ordering::Acquire)) };
-    kovak_hle::reflex::frame_posted(token);
-    kovak_hle::dlss::render_frame_begins();
+    bootleg_hle::reflex::frame_posted(token);
+    bootleg_hle::dlss::render_frame_begins();
     original(token)
 }
 
@@ -1255,7 +1255,7 @@ extern "system" fn frame_token_posting(token: u64) -> u64 {
 /// (the third place, the frame heaps' flip, is a heap event's hook). Call
 /// before the title runs.
 pub fn reflex(blake3_hex: &str, base: usize) {
-    let hooks = kovak_game::hooks::hooks(blake3_hex);
+    let hooks = bootleg_game::hooks::hooks(blake3_hex);
     const NO_TICK: &str = "Reflex's markers have no simulation and its sleep is not called";
     const NO_POST: &str = "no present carries its tick's frame number, and a change of upscaler waits for the next start";
     let places = [
@@ -1269,11 +1269,11 @@ pub fn reflex(blake3_hex: &str, base: usize) {
         };
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, replacement, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, replacement, original) } {
             Ok(()) => {
                 tracing::debug!("hook: {name} at title+{:#x} (Reflex)", f.rva);
                 if std::ptr::eq(original, &POST_FRAME_TOKEN) {
-                    kovak_hle::dlss::render_thread_hooked();
+                    bootleg_hle::dlss::render_thread_hooked();
                 }
             }
             Err(e) => tracing::warn!("hook: {name} at title+{:#x} not placed: {e}; {without}", f.rva),
@@ -1302,7 +1302,7 @@ thread_local! {
 /// written this frame. The first thread rewrites the table and sets the
 /// byte; the others wait, find the byte set and bind the address alone, so
 /// no thread rewrites a table that another already records draws from
-/// (`kovak_game::hooks::GlobalTables`). A bind that finds the byte set
+/// (`bootleg_game::hooks::GlobalTables`). A bind that finds the byte set
 /// takes no lock: the byte is set after the last entry is written.
 ///
 /// The title takes no lock here: two threads that find the byte clear both
@@ -1310,7 +1310,7 @@ thread_local! {
 /// slot's state as the null view and then puts a view of a fresh copy
 /// there. The console's card reads the entries when the lists run, after
 /// every rewrite; the layer reads them as each draw is recorded
-/// (`kovak_gpu` `table_lists`), where a draw on one thread met another
+/// (`bootleg_gpu` `table_lists`), where a draw on one thread met another
 /// thread's rewrite and read that entry as null for one frame.
 fn global_table_bound<const N: usize>(context: u64, block: u64) -> u64 {
     // SAFETY: the function as it was, two integer arguments.
@@ -1339,10 +1339,10 @@ fn global_table_bound<const N: usize>(context: u64, block: u64) -> u64 {
         }
     };
     GLOBAL_TABLE_COUNTS[0].fetch_add(1, Ordering::Relaxed);
-    // Lists written down (`KOVAK_DEFER_LISTS`): the tables the rewrite writes
+    // Lists written down (`BOOTLEG_DEFER_LISTS`): the tables the rewrite writes
     // are kept from the draws being translated until it ends. Under the lock
     // above: one rewrite at a time takes the tables' locks.
-    let drained = kovak_hle::thin_drain();
+    let drained = bootleg_hle::thin_drain();
     GLOBAL_TABLE_INSIDE.set(true);
     let result = original(context, block);
     GLOBAL_TABLE_INSIDE.set(false);
@@ -1365,7 +1365,7 @@ extern "system" fn global_table_bound_compute(context: u64, block: u64) -> u64 {
 /// from it meanwhile. Call before the title runs.
 pub fn global_tables(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "threads that record may rewrite a shared table of views while another reads it";
-    let Some(tables) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.global_tables) else {
+    let Some(tables) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.global_tables) else {
         tracing::warn!("hook: none for this build (global tables): {WITHOUT}");
         return;
     };
@@ -1378,7 +1378,7 @@ pub fn global_tables(blake3_hex: &str, base: usize) {
     for (((name, hook), f), original) in binds.into_iter().zip(&tables.binds).zip(&GLOBAL_TABLE_BINDS) {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (global tables)", f.rva),
             Err(e) => tracing::warn!("hook: {name} at title+{:#x} not placed: {e}; {WITHOUT} (global tables)", f.rva),
         }
@@ -1391,14 +1391,14 @@ static TABLE_FILLS: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 /// In place of a descriptor table fill `fn(binding block, layout, table)`:
 /// the function fills the table, then the layer is told the table and its
 /// layout, for the bind that follows on this thread
-/// (`kovak_gpu::tablefill`).
+/// (`bootleg_gpu::tablefill`).
 fn table_filled<const N: usize>(block: u64, layout: u64, table: u64) -> u64 {
     // SAFETY: the function as it was, three integer arguments; it returns
     // nothing, and `rax` is passed back as it comes.
     let original: extern "system" fn(u64, u64, u64) -> u64 =
         unsafe { std::mem::transmute(TABLE_FILLS[N].load(Ordering::Acquire)) };
     let result = original(block, layout, table);
-    kovak_hle::tablefill::filled(table, layout);
+    bootleg_hle::tablefill::filled(table, layout);
     result
 }
 
@@ -1418,11 +1418,11 @@ extern "system" fn table_filled_compute(block: u64, layout: u64, table: u64) -> 
 /// other way to a table's contents. Call before the title runs.
 pub fn descriptor_tables(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "every draw or dispatch that reads a transient descriptor table is dropped";
-    let Some(tables) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.descriptor_tables) else {
+    let Some(tables) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.descriptor_tables) else {
         tracing::error!("hook: none for this build (descriptor table fills): {WITHOUT}");
         return;
     };
-    kovak_hle::tablefill::persistent_tables(
+    bootleg_hle::tablefill::persistent_tables(
         base + tables.objects,
         tables.count,
         base + tables.made,
@@ -1436,7 +1436,7 @@ pub fn descriptor_tables(blake3_hex: &str, base: usize) {
     for (((name, hook), f), original) in fills.into_iter().zip(&tables.fills).zip(&TABLE_FILLS) {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (descriptor tables)", f.rva),
             Err(e) => tracing::error!("hook: {name} at title+{:#x} not placed: {e}; {WITHOUT}", f.rva),
         }
@@ -1462,18 +1462,18 @@ static OBJECT_RINGS: [AtomicUsize; 1] = [const { AtomicUsize::new(0) }; 1];
 static WATCHED_RINGS: [(AtomicUsize, AtomicUsize); 2] = [const { (AtomicUsize::new(0), AtomicUsize::new(0)) }; 2];
 
 /// A title buffer's fields the write-combined heap's events need, as
-/// `kovak_game::hooks::WcHeapWrites` lays them out, and its bind flags
+/// `bootleg_game::hooks::WcHeapWrites` lays them out, and its bind flags
 /// (+0xE, two bytes) for the diagnostics.
 ///
 /// # Safety
 /// `resource` is a resource object the title passed to one of its
 /// functions, alive for the call.
-pub(crate) unsafe fn resource_at(resource: *const u8) -> kovak_hle::wcheap::Resource {
+pub(crate) unsafe fn resource_at(resource: *const u8) -> bootleg_hle::wcheap::Resource {
     // SAFETY: by the contract, the object's header.
     unsafe {
         let count = resource.add(8).cast::<u32>().read_unaligned() as usize;
         let stride = (resource.add(0xC).cast::<u16>().read_unaligned() & 0xFFF) as usize;
-        kovak_hle::wcheap::Resource {
+        bootleg_hle::wcheap::Resource {
             mem_flags: resource.add(0x10).cast::<u16>().read_unaligned(),
             bind: resource.add(0xE).cast::<u16>().read_unaligned(),
             memory: resource.add(0x18).cast::<u64>().read_unaligned() as usize,
@@ -1487,11 +1487,11 @@ pub(crate) unsafe fn resource_at(resource: *const u8) -> kovak_hle::wcheap::Reso
 /// # Safety
 /// `lock` is a lock the title passed to one of its functions, alive for
 /// the call; its resource, if not null, is alive too.
-pub(crate) unsafe fn lock_at(lock: *const u8) -> kovak_hle::wcheap::Lock {
+pub(crate) unsafe fn lock_at(lock: *const u8) -> bootleg_hle::wcheap::Lock {
     // SAFETY: by the contract, the lock's 64 bytes and its resource.
     unsafe {
         let resource = lock.add(0x30).cast::<u64>().read_unaligned() as *const u8;
-        kovak_hle::wcheap::Lock {
+        bootleg_hle::wcheap::Lock {
             ptr: lock.cast::<u64>().read_unaligned() as usize,
             size: lock.add(0x18).cast::<u32>().read_unaligned() as usize,
             mode: lock.add(0x3C).read(),
@@ -1545,7 +1545,7 @@ fn watched_ring_locked(ring: usize, lock: *const u8) {
                 }
             }
             let counter = ring_at.add(0x20).cast::<u64>().read_unaligned();
-            kovak_hle::wcheap::watched_ring_locked(name.load(Ordering::Relaxed), ring, member, members, count, counter);
+            bootleg_hle::wcheap::watched_ring_locked(name.load(Ordering::Relaxed), ring, member, members, count, counter);
         }
         return;
     }
@@ -1561,17 +1561,17 @@ extern "system" fn tex_unlocking(lock: *mut u8) -> u64 {
         unsafe { std::mem::transmute(TEX_UNLOCK.load(Ordering::Acquire)) };
     // SAFETY: the lock the title passed, alive for this call.
     let l = unsafe { lock_at(lock) };
-    kovak_hle::wcheap::unlocking(l);
-    kovak_hle::texevents::unlocking(Some(l.mode));
+    bootleg_hle::wcheap::unlocking(l);
+    bootleg_hle::texevents::unlocking(Some(l.mode));
     let result = original(lock);
-    kovak_hle::texevents::unlocking(None);
+    bootleg_hle::texevents::unlocking(None);
     result
 }
 
 /// In place of `gbuf_release(buffer)`: a buffer on borrowed memory is told
 /// released (one that owns its memory is told by `gbuf_release_parts`,
 /// which this calls) and a buffer over streamed memory ended, its piece
-/// with it (`kovak_gpu::pieces`: this is where the title ends a buffer
+/// with it (`bootleg_gpu::pieces`: this is where the title ends a buffer
 /// object's resource, from every class's destructor and for an object it
 /// makes again); then the function runs.
 extern "system" fn buffer_released(buffer: *const u8) -> u64 {
@@ -1580,8 +1580,8 @@ extern "system" fn buffer_released(buffer: *const u8) -> u64 {
         unsafe { std::mem::transmute(BUFFER_RELEASE.load(Ordering::Acquire)) };
     // SAFETY: the buffer the title passed, alive for this call.
     let resource = unsafe { resource_at(buffer) };
-    kovak_hle::pieces::ended(buffer as usize, resource.memory);
-    kovak_hle::wcheap::buffer_releasing(resource);
+    bootleg_hle::pieces::ended(buffer as usize, resource.memory);
+    bootleg_hle::wcheap::buffer_releasing(resource);
     original(buffer)
 }
 
@@ -1591,9 +1591,9 @@ extern "system" fn ring_filled(ring: *mut u8, flags: u32, factory: *const u8) ->
     // SAFETY: as above, three arguments; `rax` passed back.
     let original: extern "system" fn(*mut u8, u32, *const u8) -> u64 =
         unsafe { std::mem::transmute(RING_FILL.load(Ordering::Acquire)) };
-    kovak_hle::wcheap::ring_filling(true);
+    bootleg_hle::wcheap::ring_filling(true);
     let result = original(ring, flags, factory);
-    kovak_hle::wcheap::ring_filling(false);
+    bootleg_hle::wcheap::ring_filling(false);
     result
 }
 
@@ -1605,9 +1605,9 @@ extern "system" fn taken_rings_made<const N: usize>(a: u64, b: u64, c: u64, d: u
     // SAFETY: the function as it was; `rax` passed back.
     let original: extern "system" fn(u64, u64, u64, u64) -> u64 =
         unsafe { std::mem::transmute(TAKEN_RINGS[N].load(Ordering::Acquire)) };
-    kovak_hle::wcheap::taken_rings_making(true);
+    bootleg_hle::wcheap::taken_rings_making(true);
     let result = original(a, b, c, d);
-    kovak_hle::wcheap::taken_rings_making(false);
+    bootleg_hle::wcheap::taken_rings_making(false);
     result
 }
 
@@ -1619,9 +1619,9 @@ extern "system" fn object_rings_made<const N: usize>(a: u64, b: u64, c: u64, d: 
     // SAFETY: the function as it was; `rax` passed back.
     let original: extern "system" fn(u64, u64, u64, u64) -> u64 =
         unsafe { std::mem::transmute(OBJECT_RINGS[N].load(Ordering::Acquire)) };
-    kovak_hle::wcheap::object_rings_making(true);
+    bootleg_hle::wcheap::object_rings_making(true);
     let result = original(a, b, c, d);
-    kovak_hle::wcheap::object_rings_making(false);
+    bootleg_hle::wcheap::object_rings_making(false);
     result
 }
 
@@ -1634,7 +1634,7 @@ extern "system" fn buffer_parts_released(parts: *const u8) -> u64 {
     // SAFETY: the parts record the title passed, alive for this call.
     let (memory, cpu_kind) =
         unsafe { (parts.add(0x18).cast::<u64>().read_unaligned() as usize, parts.add(0x10).read()) };
-    kovak_hle::wcheap::released(memory, cpu_kind);
+    bootleg_hle::wcheap::released(memory, cpu_kind);
     original(parts)
 }
 
@@ -1643,9 +1643,9 @@ extern "system" fn buffer_parts_released(parts: *const u8) -> u64 {
 /// a build we have them for, and has the replacements of `tex_lock` and
 /// `gbuf_create_resource` tell their events (`crate::pieces`): what they
 /// say makes buffers there final for the host copies
-/// (`kovak_gpu::wcheap`). Call before the title runs.
+/// (`bootleg_gpu::wcheap`). Call before the title runs.
 pub fn wcheap_final(blake3_hex: &str, base: usize) {
-    let Some(writes) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.wcheap) else {
+    let Some(writes) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.wcheap) else {
         tracing::warn!("hook: none for this build (write-combined heap): nothing in the write-combined heap is final");
         return;
     };
@@ -1664,7 +1664,7 @@ pub fn wcheap_final(blake3_hex: &str, base: usize) {
     for (i, (name, f, hook, original)) in detours.into_iter().enumerate() {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (write-combined heap)", f.rva),
             Err(e) => {
                 tracing::warn!(
@@ -1690,7 +1690,7 @@ pub fn wcheap_final(blake3_hex: &str, base: usize) {
     ];
     for ((f, hook), original) in writes.taken_rings.iter().zip(hooks).zip(&TAKEN_RINGS) {
         // SAFETY: as above.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: a creation of taken rings at title+{:#x} (write-combined heap)", f.rva),
             Err(e) => tracing::warn!(
                 "hook: a creation of taken rings at title+{:#x} not placed: {e}; its rings' members are \
@@ -1705,7 +1705,7 @@ pub fn wcheap_final(blake3_hex: &str, base: usize) {
     let hooks = [object_rings_made::<0> as *const () as usize];
     for ((f, hook), original) in writes.object_rings.iter().zip(hooks).zip(&OBJECT_RINGS) {
         // SAFETY: as above.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: a creation of object rings at title+{:#x} (write-combined heap)", f.rva),
             Err(e) => tracing::warn!(
                 "hook: a creation of object rings at title+{:#x} not placed: {e}; its rings' members are \
@@ -1722,8 +1722,8 @@ pub fn wcheap_final(blake3_hex: &str, base: usize) {
             global.store(base + rva, Ordering::Relaxed);
             name.store(rva, Ordering::Relaxed);
         }
-        kovak_hle::wcheap::watch_rings(kovak_hle::wcheap::RingWatch {
-            tls_index: kovak_loader::title_tls_index(),
+        bootleg_hle::wcheap::watch_rings(bootleg_hle::wcheap::RingWatch {
+            tls_index: bootleg_loader::title_tls_index(),
             flags_at: watched.thread_flags,
             flags_mask: watched.thread_mask,
             live_counter: base + watched.live_counter,
@@ -1732,7 +1732,7 @@ pub fn wcheap_final(blake3_hex: &str, base: usize) {
         let f = &writes.ring_lock;
         let hook = ring_locked as *const () as usize;
         // SAFETY: as above.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &RING_LOCK) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &RING_LOCK) } {
             Ok(()) => tracing::debug!("hook: gbuf_ring_lock_write at title+{:#x} (write-combined heap, diagnostics)", f.rva),
             Err(e) => tracing::debug!(
                 "hook: gbuf_ring_lock_write at title+{:#x} not placed: {e}; the watched rings' line is empty \
@@ -1742,16 +1742,16 @@ pub fn wcheap_final(blake3_hex: &str, base: usize) {
         }
     }
     // The release of a buffer on borrowed memory: without it no such
-    // buffer is registered (`kovak_gpu::wcheap::created_borrowed`), and
+    // buffer is registered (`bootleg_gpu::wcheap::created_borrowed`), and
     // a piece ends only when its object is made again or the allocator
     // takes its memory back (so too where a failure above left this
     // unplaced).
     let f = &writes.buffer_release;
     let hook = buffer_released as *const () as usize;
     // SAFETY: as above.
-    match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &BUFFER_RELEASE) } {
+    match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &BUFFER_RELEASE) } {
         Ok(()) => {
-            kovak_hle::wcheap::borrowed_releases_seen();
+            bootleg_hle::wcheap::borrowed_releases_seen();
             tracing::debug!("hook: gbuf_release at title+{:#x} (write-combined heap; a piece's end)", f.rva);
         }
         Err(e) => tracing::warn!(
@@ -1771,7 +1771,7 @@ static UPSCALER_CAPS: AtomicUsize = AtomicUsize::new(0);
 /// not a Series S, FidelityFX (7) under the same condition on the caps as
 /// its Series S branch (0x40), read after the call (it fills them on first
 /// use), while the settings have DLSS or FSR as the title last took them
-/// (`kovak_gpu::dlss` `answers`). FidelityFX is then answered by that.
+/// (`bootleg_gpu::dlss` `answers`). FidelityFX is then answered by that.
 /// Conversely, when the title picks 7 (Series S's `FFX_FSR4`) while neither
 /// DLSS nor FSR is answering, fall back to 6 (native TAAU) so unsupported
 /// Xbox FSR4 ACO shaders do not fail or stall pipeline compilation.
@@ -1782,25 +1782,25 @@ extern "system" fn upscaler_mode_picked() -> u32 {
     let picked = original();
     // SAFETY: the title's global, a byte in its mapped image.
     let caps = unsafe { (UPSCALER_CAPS.load(Ordering::Relaxed) as *const u8).read_volatile() };
-    let answered = if picked == 6 && caps & 0x40 != 0 && kovak_hle::dlss::answers() {
+    let answered = if picked == 6 && caps & 0x40 != 0 && bootleg_hle::dlss::answers() {
         7
-    } else if picked == 7 && !kovak_hle::dlss::answers() {
+    } else if picked == 7 && !bootleg_hle::dlss::answers() {
         6
     } else {
         picked
     };
-    kovak_hle::dlss::mode_picked(picked, answered);
+    bootleg_hle::dlss::mode_picked(picked, answered);
     answered
 }
 
 /// The title's viewport records, as addresses ([`camera_source`]).
-static VIEWPORTS: std::sync::OnceLock<(kovak_game::hooks::Viewports, usize, u32)> = std::sync::OnceLock::new();
+static VIEWPORTS: std::sync::OnceLock<(bootleg_game::hooks::Viewports, usize, u32)> = std::sync::OnceLock::new();
 
 /// The calling thread's block of the title's static thread-local data.
 /// The title's code reads it as slot 0 of the thread's TLS array (it was
 /// built as the process's executable); the loader maps the title as a
 /// library with a TLS index of its own and redirects those loads
-/// (`kovak_loader::title_tls_index`), so code of ours that does what a
+/// (`bootleg_loader::title_tls_index`), so code of ours that does what a
 /// title function does takes the block from that index. Slot 0 is another
 /// module's block: a write at a title offset there lands past its end, in
 /// whatever the heap put behind it.
@@ -1808,7 +1808,7 @@ pub(crate) fn title_tls_block() -> usize {
     let array: usize;
     // SAFETY: reads the TEB's pointer to the calling thread's TLS array.
     unsafe { std::arch::asm!("mov {}, gs:[0x58]", out(reg) array, options(nostack, readonly, preserves_flags)) };
-    let index = kovak_loader::title_tls_index().unwrap_or(0) as usize;
+    let index = bootleg_loader::title_tls_index().unwrap_or(0) as usize;
     // SAFETY: the array has a slot for every TLS index of the process.
     unsafe { ((array + index * 8) as *const usize).read() }
 }
@@ -1816,9 +1816,9 @@ pub(crate) fn title_tls_block() -> usize {
 /// The camera of the frame the calling thread draws, from the title's
 /// viewport record: the one `pass_postfx_chain_q` takes its upscaler's
 /// planes and field of view from, picked as it picks it (by the thread's
-/// flags). For frame generation (`kovak_gpu::dlssfg`), which checks it
+/// flags). For frame generation (`bootleg_gpu::dlssfg`), which checks it
 /// against the dispatch.
-fn camera() -> Option<kovak_hle::dlssfg::Camera> {
+fn camera() -> Option<bootleg_hle::dlssfg::Camera> {
     let (v, base, tls_index) = VIEWPORTS.get()?;
     let array: usize;
     // SAFETY: reads the TEB's pointer to the calling thread's TLS array.
@@ -1843,21 +1843,21 @@ fn camera() -> Option<kovak_hle::dlssfg::Camera> {
         let record = base + v.table + index as usize * v.record;
         let matrix = ((record + v.camera) as *const [[f32; 4]; 4]).read_volatile();
         let [near, far, fov_degrees, aspect] = ((record + v.perspective) as *const [f32; 4]).read_volatile();
-        Some(kovak_hle::dlssfg::Camera { matrix, near, far, fov_degrees, aspect })
+        Some(bootleg_hle::dlssfg::Camera { matrix, near, far, fov_degrees, aspect })
     }
 }
 
 /// Gives frame generation the title's camera, if this build's viewport
 /// records are known; false if not. Call before the title runs.
 pub fn camera_source(blake3_hex: &str, base: usize) -> bool {
-    let Some(viewports) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.viewports) else {
+    let Some(viewports) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.viewports) else {
         return false;
     };
-    let Some(tls_index) = kovak_loader::title_tls_index() else {
+    let Some(tls_index) = bootleg_loader::title_tls_index() else {
         return false;
     };
     let _ = VIEWPORTS.set((viewports, base, tls_index));
-    kovak_hle::dlssfg::set_camera_source(camera);
+    bootleg_hle::dlssfg::set_camera_source(camera);
     true
 }
 
@@ -1868,11 +1868,11 @@ static FSR_RENDER_SIZE: AtomicUsize = AtomicUsize::new(0);
 static RESET_SIZES: AtomicUsize = AtomicUsize::new(0);
 
 /// In place of `frame_reset_cb_output_render_size()`: what the settings ask
-/// of the upscaler is taken (`kovak_gpu::dlss` `resetting`), then the function
+/// of the upscaler is taken (`bootleg_gpu::dlss` `resetting`), then the function
 /// itself, which asks the upscaler's pick and render size, as does every
 /// callback of the reset after it.
 extern "system" fn reset_sizes() {
-    kovak_hle::dlss::resetting();
+    bootleg_hle::dlss::resetting();
     // SAFETY: what the detour stored before this could be reached: the
     // function as it was, which takes nothing and returns nothing.
     let original: extern "system" fn() = unsafe { std::mem::transmute(RESET_SIZES.load(Ordering::Acquire)) };
@@ -1885,7 +1885,7 @@ extern "system" fn reset_sizes() {
 /// title's own renders at (its own upscaler renders at 0.6667 of the output
 /// on both consoles, its Series S branch here too).
 /// Scaled sizes use whole 16-pixel tiles. Native DLAA uses the exact
-/// output size (see `kovak_gpu::dlss::render_size`).
+/// output size (see `bootleg_gpu::dlss::render_size`).
 /// Series S DLAA is gated on the confirmed render pools and output above.
 /// A break at +0x2219650 can also happen at lower scales (issue #485).
 extern "system" fn fsr_render_size(fsr: usize, width: *mut i32, height: *mut i32, out_width: i32, out_height: i32) -> i32 {
@@ -1894,7 +1894,7 @@ extern "system" fn fsr_render_size(fsr: usize, width: *mut i32, height: *mut i32
     // function as it was.
     let original: Original = unsafe { std::mem::transmute(FSR_RENDER_SIZE.load(Ordering::Acquire)) };
     original(fsr, width, height, out_width, out_height);
-    let (w, h) = kovak_hle::dlss::render_size(out_width, out_height);
+    let (w, h) = bootleg_hle::dlss::render_size(out_width, out_height);
     // SAFETY: the two results the title's function has just written.
     unsafe {
         width.write(w);
@@ -1904,24 +1904,24 @@ extern "system" fn fsr_render_size(fsr: usize, width: *mut i32, height: *mut i32
 }
 
 /// Detours the title's upscaler pick in the image at `base` so that the
-/// FidelityFX path is taken (`KOVAK_UPSCALER`), and that path's render size;
+/// FidelityFX path is taken (`BOOTLEG_UPSCALER`), and that path's render size;
 /// false if not placed, which leaves the pick as it was. Call before the
 /// title runs.
-pub fn upscaler_mode(base: usize, mode: &kovak_game::hooks::UpscalerMode) -> bool {
+pub fn upscaler_mode(base: usize, mode: &bootleg_game::hooks::UpscalerMode) -> bool {
     UPSCALER_CAPS.store(base + mode.caps, Ordering::Relaxed);
     // The render size first: the path is not taken without it.
     let f = &mode.render_size;
     let entry = fsr_render_size as *const () as usize;
     // SAFETY: the table is for this exact image (its hash), mapped at
     // `base`, and no title code runs yet.
-    match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, entry, &FSR_RENDER_SIZE) } {
+    match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, entry, &FSR_RENDER_SIZE) } {
         Ok(()) => tracing::debug!(
-            "hook: frame_upscaler_fsr_render_size at title+{:#x} (KOVAK_UPSCALER): the settings' part of the output size",
+            "hook: frame_upscaler_fsr_render_size at title+{:#x} (BOOTLEG_UPSCALER): the settings' part of the output size",
             f.rva
         ),
         Err(e) => {
             println!("dlss           not used: frame_upscaler_fsr_render_size at title+{:#x} not placed: {e}", f.rva);
-            kovak_hle::dlss::not_used("a hook of the title's upscaler was not placed");
+            bootleg_hle::dlss::not_used("a hook of the title's upscaler was not placed");
             return false;
         }
     }
@@ -1929,10 +1929,10 @@ pub fn upscaler_mode(base: usize, mode: &kovak_game::hooks::UpscalerMode) -> boo
     let entry = upscaler_mode_picked as *const () as usize;
     // SAFETY: the table is for this exact image (its hash), mapped at
     // `base`, and no title code runs yet.
-    match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, entry, &PICK_MODE) } {
+    match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, entry, &PICK_MODE) } {
         Ok(()) => {
             tracing::debug!(
-                "hook: frame_upscaler_pick_mode at title+{:#x} (KOVAK_UPSCALER): the FidelityFX path, answered by DLSS or FSR",
+                "hook: frame_upscaler_pick_mode at title+{:#x} (BOOTLEG_UPSCALER): the FidelityFX path, answered by DLSS or FSR",
                 f.rva
             );
             // The frame reset last: a change of the settings while the
@@ -1940,11 +1940,11 @@ pub fn upscaler_mode(base: usize, mode: &kovak_game::hooks::UpscalerMode) -> boo
             let f = &mode.reset_sizes;
             let entry = reset_sizes as *const () as usize;
             // SAFETY: as above.
-            match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, entry, &RESET_SIZES) } {
+            match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, entry, &RESET_SIZES) } {
                 Ok(()) => {
-                    kovak_hle::dlss::reset_hooked(base + mode.reset_request);
+                    bootleg_hle::dlss::reset_hooked(base + mode.reset_request);
                     tracing::debug!(
-                        "hook: frame_reset_cb_output_render_size at title+{:#x} (KOVAK_UPSCALER): the settings' \
+                        "hook: frame_reset_cb_output_render_size at title+{:#x} (BOOTLEG_UPSCALER): the settings' \
                          upscaler and render size taken at the title's frame reset",
                         f.rva
                     );
@@ -1959,7 +1959,7 @@ pub fn upscaler_mode(base: usize, mode: &kovak_game::hooks::UpscalerMode) -> boo
         }
         Err(e) => {
             println!("dlss           not used: frame_upscaler_pick_mode at title+{:#x} not placed: {e}", f.rva);
-            kovak_hle::dlss::not_used("a hook of the title's upscaler was not placed");
+            bootleg_hle::dlss::not_used("a hook of the title's upscaler was not placed");
             false
         }
     }
@@ -1968,13 +1968,13 @@ pub fn upscaler_mode(base: usize, mode: &kovak_game::hooks::UpscalerMode) -> boo
 /// Detours `frame_upscaler_pick_mode` alone when neither DLSS nor FSR is
 /// active, so Series S (`FFX_FSR4`) falls back cleanly to the title's native
 /// TAAU (6).
-pub fn upscaler_fallback(base: usize, mode: &kovak_game::hooks::UpscalerMode) {
+pub fn upscaler_fallback(base: usize, mode: &bootleg_game::hooks::UpscalerMode) {
     UPSCALER_CAPS.store(base + mode.caps, Ordering::Relaxed);
     let f = &mode.pick;
     let entry = upscaler_mode_picked as *const () as usize;
     // SAFETY: the table is for this exact image (its hash), mapped at
     // `base`, and no title code runs yet.
-    match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, entry, &PICK_MODE) } {
+    match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, entry, &PICK_MODE) } {
         Ok(()) => tracing::debug!(
             "hook: frame_upscaler_pick_mode at title+{:#x} (Series S TAAU fallback)",
             f.rva
@@ -1991,10 +1991,10 @@ static BVH_ALLOC: AtomicUsize = AtomicUsize::new(0);
 static BVH_FREE: AtomicUsize = AtomicUsize::new(0);
 
 /// In place of `xmem_alloc_wc_256_or_break(size)`: a host buffer's card address
-/// (`kovak_gpu::bvh::structure_block`), or what the function as it was makes, a block of the
+/// (`bootleg_gpu::bvh::structure_block`), or what the function as it was makes, a block of the
 /// write-combined heap.
 extern "system" fn bvh_alloc(size: u64) -> u64 {
-    kovak_hle::bvh::structure_block(size, |size| {
+    bootleg_hle::bvh::structure_block(size, |size| {
         // SAFETY: the function as it was, which takes the size and returns the address.
         let original: extern "system" fn(u64) -> u64 =
             unsafe { std::mem::transmute(BVH_ALLOC.load(Ordering::Acquire)) };
@@ -2003,12 +2003,12 @@ extern "system" fn bvh_alloc(size: u64) -> u64 {
 }
 
 /// In place of `xmem_free_bvh(memory)`: the layer ends what it holds at the address
-/// (`kovak_gpu::bvh::structure_freed`), then the function as it was gives the memory back
+/// (`bootleg_gpu::bvh::structure_freed`), then the function as it was gives the memory back
 /// unless it was a buffer of the layer's. The function returns nothing (it ends in jumps to
 /// the two frees, or returns what a test left in `rax`; the callers read in the database call
 /// it for nothing back), so 0 stands for it when it does not run.
 extern "system" fn bvh_freed(memory: u64) -> u64 {
-    if !kovak_hle::bvh::structure_freed(memory) {
+    if !bootleg_hle::bvh::structure_freed(memory) {
         return 0;
     }
     // SAFETY: the function as it was, which takes the address; its `rax` is passed back.
@@ -2017,13 +2017,13 @@ extern "system" fn bvh_freed(memory: u64) -> u64 {
 }
 
 /// Detours `xmem_alloc_wc_256_or_break` and `xmem_free_bvh` in the image at `base`, both or
-/// neither (both entries compared first), and gives `kovak_gpu::bvh` the structure arena's
+/// neither (both entries compared first), and gives `bootleg_gpu::bvh` the structure arena's
 /// global and the allocation-failure counts. True when both are in place: only then may the
 /// builder's imports be hooked (`run.rs` `bvh_builder`), so that the title's structure memory
 /// is the layer's buffers exactly when the layer builds the title's structures. Until the
 /// imports are hooked the detours run the functions as they were. Call before the title runs.
 pub fn bvh_memory(blake3_hex: &str, base: usize) -> bool {
-    let hooks = kovak_game::hooks::hooks(blake3_hex);
+    let hooks = bootleg_game::hooks::hooks(blake3_hex);
     let (Some(alloc), Some(free), Some(arena)) =
         (hooks.and_then(|h| h.bvh_alloc), hooks.and_then(|h| h.bvh_free), hooks.and_then(|h| h.bvh_arena))
     else {
@@ -2038,7 +2038,7 @@ pub fn bvh_memory(blake3_hex: &str, base: usize) -> bool {
         tracing::warn!("hook: {name} at title+{:#x} is not the code the table names", f.rva);
         return false;
     }
-    kovak_hle::bvh::arena_at(base + arena, hooks.and_then(|h| h.bvh_alloc_fail).map(|rva| base + rva));
+    bootleg_hle::bvh::arena_at(base + arena, hooks.and_then(|h| h.bvh_alloc_fail).map(|rva| base + rva));
     let placed = [
         ("xmem_alloc_wc_256_or_break", alloc, bvh_alloc as *const () as usize, &BVH_ALLOC),
         ("xmem_free_bvh", free, bvh_freed as *const () as usize, &BVH_FREE),
@@ -2047,7 +2047,7 @@ pub fn bvh_memory(blake3_hex: &str, base: usize) -> bool {
         // SAFETY: the table is for this exact image (its hash), mapped at `base`, its entry
         // compared above, and no title code runs yet. A detour placed before the other fails
         // runs the function as it was until the imports are hooked, which they then are not.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (host ray tracing)", f.rva),
             Err(e) => {
                 tracing::warn!("hook: {name} at title+{:#x} not placed: {e}", f.rva);
@@ -2065,16 +2065,16 @@ static VIEW_POOL_FREE: AtomicUsize = AtomicUsize::new(0);
 /// slot is no texture's any more; the slot's record is made to read as no
 /// view and the slot is held back from the title's pool until no list in
 /// flight can name it, when the function as it was pushes it
-/// (`kovak_gpu::slotfree`); then the layer is told that the slot holds no
-/// view (`kovak_gpu::descriptor`). The function's `rax` was its
+/// (`bootleg_gpu::slotfree`); then the layer is told that the slot holds no
+/// view (`bootleg_gpu::descriptor`). The function's `rax` was its
 /// compare-and-exchange's leftover, which no caller reads:
 /// `desc_view_free_slot` and `gbuf_release_parts` return nothing, and
 /// `desc_view_free_slot_nocheck` leaves `rax` as it came when the view has
 /// no slot.
 extern "system" fn view_pool_freed(slot: u64) -> u64 {
-    kovak_hle::view_slot_freeing(slot);
-    kovak_hle::slotfree::defer(slot);
-    kovak_hle::view_slot_freed(slot);
+    bootleg_hle::view_slot_freeing(slot);
+    bootleg_hle::slotfree::defer(slot);
+    bootleg_hle::view_slot_freed(slot);
     0
 }
 
@@ -2083,15 +2083,15 @@ extern "system" fn view_pool_freed(slot: u64) -> u64 {
 /// no device call does. Call before the title runs.
 pub fn view_pool_free(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "a freed view slot is found by the sweep of the buffer views picked by index";
-    let Some(f) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.view_pool_free) else {
+    let Some(f) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.view_pool_free) else {
         tracing::warn!("hook: none for this build (desc_view_pool_free): {WITHOUT}");
         return;
     };
     // SAFETY: the table is for this exact image (its hash), mapped at `base`, and no title
     // code runs yet.
-    match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, view_pool_freed as *const () as usize, &VIEW_POOL_FREE) } {
+    match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, view_pool_freed as *const () as usize, &VIEW_POOL_FREE) } {
         Ok(()) => {
-            kovak_hle::slotfree::placed(VIEW_POOL_FREE.load(Ordering::Acquire));
+            bootleg_hle::slotfree::placed(VIEW_POOL_FREE.load(Ordering::Acquire));
             tracing::debug!("hook: desc_view_pool_free at title+{:#x} (freed view slots, held back from the pool)", f.rva);
         }
         Err(e) => tracing::warn!("hook: desc_view_pool_free at title+{:#x} not placed: {e}; {WITHOUT}", f.rva),
@@ -2099,9 +2099,9 @@ pub fn view_pool_free(blake3_hex: &str, base: usize) {
 }
 
 /// In place of `tex_stream_band_from_thresholds(d2, thresholds, n, scale)`:
-/// the title's band (`kovak_game::hooks` `Hooks::stream_band` has its
+/// the title's band (`bootleg_game::hooks` `Hooks::stream_band` has its
 /// rule), less the levels the texture detail or the streaming pressure asks
-/// for (`kovak_hle::cardmem::band_drop`), at least 0.
+/// for (`bootleg_hle::cardmem::band_drop`), at least 0.
 ///
 /// The title asks for a texture's levels by band, one mip level a band, 3
 /// the finest, from its distance against thresholds four times apart (two
@@ -2127,8 +2127,8 @@ extern "system" fn stream_band(d2: f32, thresholds: *const f32, n: u32, scale: f
     };
     let band = 3u32.saturating_sub(i as u32);
     // The player's texture detail, or the streaming pressure's thinning by
-    // distance where that asks for more (`kovak_hle::cardmem::band_drop`).
-    band.saturating_sub(kovak_hle::cardmem::band_drop(band))
+    // distance where that asks for more (`bootleg_hle::cardmem::band_drop`).
+    band.saturating_sub(bootleg_hle::cardmem::band_drop(band))
 }
 
 /// Replaces the title's band choice of streamed textures in the image at
@@ -2136,15 +2136,15 @@ extern "system" fn stream_band(d2: f32, thresholds: *const f32, n: u32, scale: f
 /// detail of the menu then takes effect. Call before the title runs.
 pub fn stream_band_choice(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "the texture detail option does nothing";
-    let Some(f) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.stream_band) else {
+    let Some(f) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.stream_band) else {
         tracing::warn!("hook: none for this build (tex_stream_band_from_thresholds): {WITHOUT}");
         return;
     };
     // SAFETY: the table is for this exact image (its hash), mapped at `base`, its entry compared by
     // the call; the replacement has the function's signature and no title code runs yet.
-    match unsafe { kovak_loader::replace(base + f.rva, f.entry, stream_band as *const () as usize) } {
+    match unsafe { bootleg_loader::replace(base + f.rva, f.entry, stream_band as *const () as usize) } {
         Ok(()) => {
-            kovak_hle::cardmem::texture_drop_placed();
+            bootleg_hle::cardmem::texture_drop_placed();
             tracing::debug!("hook: tex_stream_band_from_thresholds at title+{:#x} replaced (texture detail)", f.rva);
         }
         Err(e) => tracing::warn!("hook: tex_stream_band_from_thresholds at title+{:#x} not replaced: {e}; {WITHOUT}", f.rva),
@@ -2159,13 +2159,13 @@ static SETTINGS_UPDATE: AtomicUsize = AtomicUsize::new(0);
 static SETTINGS_ASK: AtomicUsize = AtomicUsize::new(0);
 
 /// In place of `frame_settings_mgr_apply(manager, settings, flag)`: the
-/// layer's settings go into the block (`kovak_hle::settings`), then the
+/// layer's settings go into the block (`bootleg_hle::settings`), then the
 /// function applies it. Every reader of the settings reads them from the
 /// block this makes current.
 extern "system" fn settings_applied(manager: usize, settings: usize, flag: u32) -> u64 {
     // SAFETY: the title's settings block, 0x6F8 bytes, which it is about to
     // read whole on this thread.
-    unsafe { kovak_hle::settings::applying(settings as *mut u8) };
+    unsafe { bootleg_hle::settings::applying(settings as *mut u8) };
     // SAFETY: the function as it was, with its own arguments.
     let original: extern "system" fn(usize, usize, u32) -> u64 =
         unsafe { std::mem::transmute(SETTINGS_APPLY.load(Ordering::Acquire)) };
@@ -2173,12 +2173,12 @@ extern "system" fn settings_applied(manager: usize, settings: usize, flag: u32) 
 }
 
 /// In place of `frame_settings_mgr_update(manager)`, in a diagnostics
-/// build: counted (`kovak_hle::settings`). The function takes its one
+/// build: counted (`bootleg_hle::settings`). The function takes its one
 /// argument in rcx and returns in al.
 #[cfg(feature = "diagnostics")]
 extern "system" fn settings_updated(manager: usize) -> u64 {
     // SAFETY: the title's settings manager.
-    unsafe { kovak_hle::settings::updating(manager) };
+    unsafe { bootleg_hle::settings::updating(manager) };
     // SAFETY: the function as it was, with its argument.
     let original: extern "system" fn(usize) -> u64 = unsafe { std::mem::transmute(SETTINGS_UPDATE.load(Ordering::Acquire)) };
     original(manager)
@@ -2187,12 +2187,12 @@ extern "system" fn settings_updated(manager: usize) -> u64 {
 /// In place of `frame_settings_mgr_needs_update(manager)`, the condition
 /// of the update's node: a change of the layer's settings that takes
 /// effect in this run goes to the manager's set first
-/// (`kovak_hle::settings::asking`), then the condition answers with what
+/// (`bootleg_hle::settings::asking`), then the condition answers with what
 /// the set left pending. One argument in rcx; `al` returned.
 extern "system" fn settings_asked(manager: usize) -> u64 {
     // SAFETY: the title's settings manager, at the entry of its update's
     // condition.
-    unsafe { kovak_hle::settings::asking(manager) };
+    unsafe { bootleg_hle::settings::asking(manager) };
     // SAFETY: the function as it was, with its argument.
     let original: extern "system" fn(usize) -> u64 = unsafe { std::mem::transmute(SETTINGS_ASK.load(Ordering::Acquire)) };
     original(manager)
@@ -2203,31 +2203,31 @@ static RAIN_PREPARE: AtomicUsize = AtomicUsize::new(0);
 
 /// In place of `pass_rain_collision_render_prepare_q(phase)`: the function
 /// copies the phase's view for its depth draws, then the layer copies the
-/// height range that goes with that view (`kovak_hle::rainrange`).
+/// height range that goes with that view (`bootleg_hle::rainrange`).
 extern "system" fn rain_collision_prepared(phase: usize) -> u64 {
     // SAFETY: the function as it was, with its own argument.
     let original: extern "system" fn(usize) -> u64 = unsafe { std::mem::transmute(RAIN_PREPARE.load(Ordering::Acquire)) };
     let result = original(phase);
     // SAFETY: the rain collision phase object, whose prepare this is.
-    unsafe { kovak_hle::rainrange::prepared(phase) };
+    unsafe { bootleg_hle::rainrange::prepared(phase) };
     result
 }
 
 /// In place of `pass_rain_collision_phase_get()` at the height map build's
 /// two calls: the load after each reads the copy's top or bottom.
 extern "system" fn rain_height_range_read() -> usize {
-    kovak_hle::rainrange::read()
+    bootleg_hle::rainrange::read()
 }
 
 /// Detours the rain collision phase's prepare and retargets the height
 /// map build's two reads of the phase's height range in the image at
 /// `base`, if it is a build we have them for: the build then turns a
 /// frame's depth into heights with the range that depth was drawn with,
-/// not with what the next tick has made of it (`kovak_hle::rainrange`).
+/// not with what the next tick has made of it (`bootleg_hle::rainrange`).
 /// Call before the title runs.
 pub fn rain_height_range(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "the height map's build reads the range as the tick leaves it (heights off for a frame when it changes)";
-    let Some(r) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.rain_height_range.as_ref()) else {
+    let Some(r) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.rain_height_range.as_ref()) else {
         tracing::warn!("hook: none for this build (rain height range): {WITHOUT}");
         return;
     };
@@ -2238,12 +2238,12 @@ pub fn rain_height_range(blake3_hex: &str, base: usize) {
             return;
         }
     }
-    kovak_hle::rainrange::hooked(r);
+    bootleg_hle::rainrange::hooked(r);
     let f = &r.prepare;
     // SAFETY: the table is for this exact image (its hash), mapped at `base`, and no title
     // code runs yet.
     match unsafe {
-        kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, rain_collision_prepared as *const () as usize, &RAIN_PREPARE)
+        bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, rain_collision_prepared as *const () as usize, &RAIN_PREPARE)
     } {
         Ok(()) => tracing::debug!("hook: pass_rain_collision_render_prepare_q at title+{:#x} (the height range copied with the view)", f.rva),
         Err(e) => {
@@ -2254,7 +2254,7 @@ pub fn rain_height_range(blake3_hex: &str, base: usize) {
     for site in &r.reads {
         // SAFETY: a direct call of this exact image, compared above; the hook has the called
         // function's signature; no title code runs yet.
-        match unsafe { kovak_loader::call_site(base + site.rva, &site.bytes, rain_height_range_read as *const () as usize) } {
+        match unsafe { bootleg_loader::call_site(base + site.rva, &site.bytes, rain_height_range_read as *const () as usize) } {
             Ok(()) => tracing::debug!("hook: the height map build's call at title+{:#x} reads the copied height range", site.rva),
             Err(e) => panic!(
                 "the height map build's call at title+{:#x} not changed after it was compared: {e}; its two reads would \
@@ -2267,12 +2267,12 @@ pub fn rain_height_range(blake3_hex: &str, base: usize) {
 
 /// Detours the title's settings apply and its settings manager's update
 /// in the image at `base`, if it is a build we have them for: the layer's
-/// settings (the settings file and the menu, `kovak_hle::settings`,
-/// among them the frame-rate cap of `KOVAK_FRAME_RATE`) reach the title
+/// settings (the settings file and the menu, `bootleg_hle::settings`,
+/// among them the frame-rate cap of `BOOTLEG_FRAME_RATE`) reach the title
 /// at its own points. Call before the title runs, after the settings are
 /// loaded.
 pub fn settings(blake3_hex: &str, base: usize) {
-    let Some(m) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.settings.as_ref()) else {
+    let Some(m) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.settings.as_ref()) else {
         tracing::warn!("hook: none for this build (frame_settings_mgr_apply): the title's settings are not changed");
         return;
     };
@@ -2280,7 +2280,7 @@ pub fn settings(blake3_hex: &str, base: usize) {
     // SAFETY: the table is for this exact image (its hash), mapped at `base`, and no title
     // code runs yet.
     match unsafe {
-        kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, settings_applied as *const () as usize, &SETTINGS_APPLY)
+        bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, settings_applied as *const () as usize, &SETTINGS_APPLY)
     } {
         Ok(()) => tracing::debug!("hook: frame_settings_mgr_apply at title+{:#x} (settings)", f.rva),
         Err(e) => {
@@ -2291,7 +2291,7 @@ pub fn settings(blake3_hex: &str, base: usize) {
     let f = &m.needs_update;
     // SAFETY: as above.
     let live = match unsafe {
-        kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, settings_asked as *const () as usize, &SETTINGS_ASK)
+        bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, settings_asked as *const () as usize, &SETTINGS_ASK)
     } {
         Ok(()) => {
             tracing::debug!("hook: frame_settings_mgr_needs_update at title+{:#x} (settings changed while the title runs)", f.rva);
@@ -2307,13 +2307,13 @@ pub fn settings(blake3_hex: &str, base: usize) {
         let f = &m.update;
         // SAFETY: as above.
         match unsafe {
-            kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, settings_updated as *const () as usize, &SETTINGS_UPDATE)
+            bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, settings_updated as *const () as usize, &SETTINGS_UPDATE)
         } {
             Ok(()) => tracing::debug!("hook: frame_settings_mgr_update at title+{:#x} (counted)", f.rva),
             Err(e) => tracing::debug!("settings: frame_settings_mgr_update at title+{:#x} not placed: {e}; its calls are not counted", f.rva),
         }
     }
-    kovak_hle::settings::hooked(m, live);
+    bootleg_hle::settings::hooked(m, live);
 }
 
 /// Holds the title's world LOD scale at the value the layer's `lod_scale`
@@ -2322,19 +2322,19 @@ pub fn settings(blake3_hex: &str, base: usize) {
 /// divides by it. Call before the title runs.
 pub fn lod_scale(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "the title's LOD start-up wins after it runs";
-    let Some(r) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.lod_scale.as_ref()) else {
+    let Some(r) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.lod_scale.as_ref()) else {
         tracing::warn!("hook: none for this build (lod scale hold): {WITHOUT}");
         return;
     };
-    kovak_hle::settings::lod_scale_at(base + r.scale);
-    if kovak_hle::settings::live() {
+    bootleg_hle::settings::lod_scale_at(base + r.scale);
+    if bootleg_hle::settings::live() {
         tracing::info!("settings: object detail distance held each frame (larpcity/larp#1937)");
         return;
     }
     tracing::info!("settings: the update's condition is not watched: object detail distance held by a thread");
-    let started = std::thread::Builder::new().name("kovak-lod".to_owned()).spawn(|| {
+    let started = std::thread::Builder::new().name("bootleg-lod".to_owned()).spawn(|| {
         loop {
-            kovak_hle::settings::lod_scale_once();
+            bootleg_hle::settings::lod_scale_once();
             std::thread::sleep(std::time::Duration::from_millis(500));
         }
     });
@@ -2344,18 +2344,18 @@ pub fn lod_scale(blake3_hex: &str, base: usize) {
 }
 
 /// Leaves out the darker vignette when aiming or moving fast in the image at `base` when the
-/// `aim_vignette` option asks (`kovak_game::hooks::AimVignette`), if it is a build we have it
+/// `aim_vignette` option asks (`bootleg_game::hooks::AimVignette`), if it is a build we have it
 /// for: the `jne rel8` ahead of each of the exposure spot meter's two blocks becomes a
 /// `jmp rel8`. Both guards are compared before either is written. Call before the title runs.
 ///
 /// From Darner's vi_patch (crates/darner-loader/src/vi_patch.rs, GPL-3.0, TrustNo1,
 /// git.gtahub.st/trustno1/Darner, release v2026.12.04.01), one of ZiZc3's VI-Patch effects.
 pub fn aim_vignette(blake3_hex: &str, base: usize) {
-    use kovak_game::settings::ScreenEffect;
-    if kovak_hle::settings::screen_effect_kept(ScreenEffect::AimVignette) {
+    use bootleg_game::settings::ScreenEffect;
+    if bootleg_hle::settings::screen_effect_kept(ScreenEffect::AimVignette) {
         return;
     }
-    let Some(p) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.aim_vignette.as_ref()) else {
+    let Some(p) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.aim_vignette.as_ref()) else {
         tracing::warn!("hook: none for this build (aim and speed vignette): the aim_vignette option does nothing");
         return;
     };
@@ -2378,9 +2378,9 @@ pub fn aim_vignette(blake3_hex: &str, base: usize) {
     // compared above, and no title code runs yet; each write is a whole `jne rel8` made a
     // `jmp rel8` with the same displacement, and the second's failure puts the first back.
     let done = unsafe {
-        kovak_loader::patch(base + aim, &jne(a), &jmp(a)).and_then(|()| {
-            kovak_loader::patch(base + fast, &jne(f), &jmp(f)).inspect_err(|_| {
-                let _ = kovak_loader::patch(base + aim, &jmp(a), &jne(a));
+        bootleg_loader::patch(base + aim, &jne(a), &jmp(a)).and_then(|()| {
+            bootleg_loader::patch(base + fast, &jne(f), &jmp(f)).inspect_err(|_| {
+                let _ = bootleg_loader::patch(base + aim, &jmp(a), &jne(a));
             })
         })
     };
@@ -2399,34 +2399,34 @@ pub fn aim_vignette(blake3_hex: &str, base: usize) {
 /// the first-person field of view is placed (`crate::first_person_fov`). Call
 /// before the title runs.
 pub fn first_person(blake3_hex: &str, base: usize) {
-    let Some(p) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.first_person.as_ref()) else {
+    let Some(p) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.first_person.as_ref()) else {
         tracing::warn!("hook: none for this build (first-person view): the first-person option does nothing");
         return;
     };
     // SAFETY: the table is for this exact image (its hash), mapped at `base`, and no title
     // threads run yet.
-    if unsafe { kovak_hle::firstperson::install_view_state(base, p) } {
+    if unsafe { bootleg_hle::firstperson::install_view_state(base, p) } {
         // SAFETY: same idle, hash-identified image as the hooks above.
         unsafe { crate::first_person_fov::install(blake3_hex, base) };
     }
 }
 
-/// From SAS CNF KOVAK LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via upstream project #3362):
+/// From SAS CNF BOOTLEG LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via upstream project #3362):
 /// removes the title's limit on the camera's turn between two frames, which
-/// made the motion vectors of fast turns far too short (`KOVAK_TURN_LIMIT=1`
+/// made the motion vectors of fast turns far too short (`BOOTLEG_TURN_LIMIT=1`
 /// leaves the clamp in place). Call before the title runs.
 pub fn turn_limit(blake3_hex: &str, base: usize) {
-    let Some(l) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.turn_limit) else {
+    let Some(l) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.turn_limit) else {
         tracing::warn!("hook: none for this build (turn limit): the motion vectors of fast turns stay short");
         return;
     };
-    if kovak_core::switch::on("KOVAK_TURN_LIMIT") {
-        tracing::info!("hook: the title's limit on the camera's turn between frames is left (KOVAK_TURN_LIMIT)");
+    if bootleg_core::switch::on("BOOTLEG_TURN_LIMIT") {
+        tracing::info!("hook: the title's limit on the camera's turn between frames is left (BOOTLEG_TURN_LIMIT)");
         return;
     }
     // SAFETY: the table is for this exact image (its hash), mapped at `base`, and no title
     // code runs yet; the bytes are checked before they are changed.
-    match unsafe { kovak_loader::patch(base + l.rva, l.old, l.new) } {
+    match unsafe { bootleg_loader::patch(base + l.rva, l.old, l.new) } {
         Ok(()) => tracing::info!("hook: motion vectors follow the camera through fast turns (title+{:#x})", l.rva),
         Err(e) => tracing::warn!(
             "hook: the turn limit at title+{:#x} not patched: {e}; the motion vectors of fast turns stay short",
@@ -2436,7 +2436,7 @@ pub fn turn_limit(blake3_hex: &str, base: usize) {
 }
 
 /// Mip streaming's decisions as they were, for the diagnostics counts
-/// (`kovak_gpu::texevents::mips`): add entry, eligible, lower caps,
+/// (`bootleg_gpu::texevents::mips`): add entry, eligible, lower caps,
 /// records' expiry, handle release, record init, owner band (the swap-in's
 /// count is taken by its replacement, `crate::mips`).
 #[cfg(feature = "diagnostics")]
@@ -2456,7 +2456,7 @@ unsafe fn mip_original<F: Copy>(i: usize) -> F {
 /// (0 added, 1 the job's pages, 2 its ring) passed back.
 #[cfg(feature = "diagnostics")]
 extern "system" fn mip_add_entry(job: u64, texinfo: u64, target: u64, prio: u64) -> u64 {
-    use kovak_hle::texevents::mips;
+    use bootleg_hle::texevents::mips;
     // SAFETY: the function as it was (`mip_counts`).
     let original: extern "system" fn(u64, u64, u64, u64) -> u64 = unsafe { mip_original(0) };
     let queued = mips::queued(texinfo as usize);
@@ -2473,7 +2473,7 @@ extern "system" fn mip_eligible(class: u64, slot: u64, job: u64, target: u64, fo
     // SAFETY: the function as it was (`mip_counts`).
     let original: extern "system" fn(u64, u64, u64, u64, u64) -> u64 = unsafe { mip_original(1) };
     let result = original(class, slot, job, target, force);
-    kovak_hle::texevents::mips::eligible(
+    bootleg_hle::texevents::mips::eligible(
         class as u32,
         slot as u16,
         job as usize,
@@ -2498,7 +2498,7 @@ extern "system" fn mip_lower_caps(saved: u64, shortfall: u64, lo: u64, hi: u64) 
     };
     let before = read();
     let result = original(saved, shortfall, lo, hi);
-    kovak_hle::texevents::mips::lowered(shortfall as i64, read().wrapping_sub(before));
+    bootleg_hle::texevents::mips::lowered(shortfall as i64, read().wrapping_sub(before));
     result
 }
 
@@ -2508,9 +2508,9 @@ extern "system" fn mip_lower_caps(saved: u64, shortfall: u64, lo: u64, hi: u64) 
 extern "system" fn mip_expire(map: u64) -> u64 {
     // SAFETY: the function as it was (`mip_counts`).
     let original: extern "system" fn(u64) -> u64 = unsafe { mip_original(3) };
-    kovak_hle::texevents::mips::expiring(true);
+    bootleg_hle::texevents::mips::expiring(true);
     let result = original(map);
-    kovak_hle::texevents::mips::expiring(false);
+    bootleg_hle::texevents::mips::expiring(false);
     result
 }
 
@@ -2522,7 +2522,7 @@ extern "system" fn mip_release(handle: u64) -> u64 {
     let original: extern "system" fn(u64) -> u64 = unsafe { mip_original(4) };
     // SAFETY: the title's handle dword, alive through its own call.
     if handle != 0 && unsafe { (handle as *const u32).read_unaligned() } & 0x1FFF_FFFF != 0 {
-        kovak_hle::texevents::mips::released();
+        bootleg_hle::texevents::mips::released();
     }
     original(handle)
 }
@@ -2533,7 +2533,7 @@ extern "system" fn mip_release(handle: u64) -> u64 {
 extern "system" fn mip_record_init(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) -> u64 {
     // SAFETY: the function as it was (`mip_counts`).
     let original: extern "system" fn(u64, u64, u64, u64, u64, u64, u64) -> u64 = unsafe { mip_original(5) };
-    kovak_hle::texevents::mips::record_made();
+    bootleg_hle::texevents::mips::record_made();
     original(a, b, c, d, e, f, g)
 }
 
@@ -2545,21 +2545,21 @@ extern "system" fn mip_set_band(owner: u64, band: u64) -> u64 {
     let original: extern "system" fn(u64, u64) -> u64 = unsafe { mip_original(6) };
     // SAFETY: the title's owner, alive through its own call.
     let old = if owner != 0 { (unsafe { (owner as *const u8).add(13).read() } >> 4) & 7 } else { 4 };
-    kovak_hle::texevents::mips::band_set(old, band as u8);
+    bootleg_hle::texevents::mips::band_set(old, band as u8);
     original(owner, band)
 }
 
 /// Diagnostics builds: detours mip streaming's decisions and the stream
 /// records' life in the image at `base`, if it is a build we have them
 /// for, for the counts that follow each mip slot and the stream memory's
-/// state (`kovak_gpu::texevents::mips`). Call before the title runs.
+/// state (`bootleg_gpu::texevents::mips`). Call before the title runs.
 #[cfg(feature = "diagnostics")]
 pub fn mip_counts(blake3_hex: &str, base: usize) {
-    let Some(m) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.mip_counts) else {
+    let Some(m) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.mip_counts) else {
         tracing::debug!("hook: none for this build (mip counts): mip slots are not followed");
         return;
     };
-    kovak_hle::texevents::mips::hooked(kovak_hle::texevents::mips::Globals {
+    bootleg_hle::texevents::mips::hooked(bootleg_hle::texevents::mips::Globals {
         slots: base + m.slots,
         classes: base + m.classes,
         limits: base + m.limits,
@@ -2574,7 +2574,7 @@ pub fn mip_counts(blake3_hex: &str, base: usize) {
         mip_bias: base + m.mip_bias,
         motion: base + m.motion,
     });
-    let detours: [(&str, &kovak_game::hooks::Function, usize); 7] = [
+    let detours: [(&str, &bootleg_game::hooks::Function, usize); 7] = [
         ("tex_mip_job_add_entry_q", &m.add_entry, mip_add_entry as *const () as usize),
         ("tex_mip_request_eligible_q", &m.eligible, mip_eligible as *const () as usize),
         ("tex_stream_budget_lower_caps", &m.lower_caps, mip_lower_caps as *const () as usize),
@@ -2586,7 +2586,7 @@ pub fn mip_counts(blake3_hex: &str, base: usize) {
     for (i, (name, f, hook)) in detours.into_iter().enumerate() {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &MIP_COUNTS[i]) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, &MIP_COUNTS[i]) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (mip counts)", f.rva),
             Err(e) => tracing::debug!("hook: {name} at title+{:#x} not placed: {e} (mip counts)", f.rva),
         }
@@ -2594,19 +2594,19 @@ pub fn mip_counts(blake3_hex: &str, base: usize) {
 }
 
 /// `tex_bink_writeback_frame_planes` as it was, and where its player's
-/// fields are (`kovak_game::hooks::VideoPlanes`).
+/// fields are (`bootleg_game::hooks::VideoPlanes`).
 static WRITEBACK: AtomicUsize = AtomicUsize::new(0);
 static VIDEO_FIELDS: [AtomicUsize; 9] = [const { AtomicUsize::new(0) }; 9];
 
 /// In place of `tex_bink_writeback_frame_planes(player)`: the function
 /// itself (it only writes cache lines back), then, as it decides, the
 /// present planes of the set just decoded are told to the texture events
-/// (`kovak_gpu::texevents::video_written`) with their window-A pointers,
+/// (`bootleg_gpu::texevents::video_written`) with their window-A pointers,
 /// or why it did nothing. Wrapped: one argument in rcx, nothing read above
 /// its return address; the other argument registers are passed on as they
 /// come and `rax` is passed back.
 extern "system" fn planes_written_back(player: u64, b: u64, c: u64, d: u64) -> u64 {
-    use kovak_hle::texevents::VideoSkip;
+    use bootleg_hle::texevents::VideoSkip;
     // SAFETY: the function as it was.
     let original: extern "system" fn(u64, u64, u64, u64) -> u64 =
         unsafe { std::mem::transmute(WRITEBACK.load(Ordering::Acquire)) };
@@ -2622,17 +2622,17 @@ extern "system" fn planes_written_back(player: u64, b: u64, c: u64, d: u64) -> u
     // offsets are the build's (`VideoPlanes`).
     let (no_textures, state) = unsafe { (p.add(no_textures_at).read(), p.add(state_at).read()) };
     if no_textures != 0 {
-        kovak_hle::texevents::video_skipped(VideoSkip::NoTextures);
+        bootleg_hle::texevents::video_skipped(VideoSkip::NoTextures);
         return result;
     }
     if usize::from(state) != playing {
-        kovak_hle::texevents::video_skipped(VideoSkip::NotPlaying);
+        bootleg_hle::texevents::video_skipped(VideoSkip::NotPlaying);
         return result;
     }
     // SAFETY: as above.
     let set = unsafe { p.add(set_at).cast::<u32>().read_unaligned() };
     if set as usize >= sets {
-        kovak_hle::texevents::video_skipped(VideoSkip::SetIndex);
+        bootleg_hle::texevents::video_skipped(VideoSkip::SetIndex);
         return result;
     }
     let mut present = Vec::with_capacity(planes);
@@ -2646,7 +2646,7 @@ extern "system" fn planes_written_back(player: u64, b: u64, c: u64, d: u64) -> u
             present.push((plane as u32, buffer as usize));
         }
     }
-    kovak_hle::texevents::video_written(pager_windows(), player as usize, set, &present);
+    bootleg_hle::texevents::video_written(pager_windows(), player as usize, set, &present);
     result
 }
 
@@ -2655,10 +2655,10 @@ extern "system" fn planes_written_back(player: u64, b: u64, c: u64, d: u64) -> u
 /// windows are known (`streamed_final` placed its detours: the plane
 /// pointers are window-A addresses): each plane of the set just decoded
 /// goes up whole into the host textures at its window-B address
-/// (`kovak_gpu::texevents`). Call after `streamed_final`, before the
+/// (`bootleg_gpu::texevents`). Call after `streamed_final`, before the
 /// title runs.
 pub fn video_planes(blake3_hex: &str, base: usize) {
-    let Some(v) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.video_planes) else {
+    let Some(v) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.video_planes) else {
         tracing::warn!("hook: none for this build (video planes): video planes get no statement of their write-back (texture events)");
         return;
     };
@@ -2687,7 +2687,7 @@ pub fn video_planes(blake3_hex: &str, base: usize) {
     // SAFETY: the table is for this exact image (its hash), mapped at
     // `base`, and no title code runs yet.
     match unsafe {
-        kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, planes_written_back as *const () as usize, &WRITEBACK)
+        bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, planes_written_back as *const () as usize, &WRITEBACK)
     } {
         Ok(()) => tracing::debug!("hook: tex_bink_writeback_frame_planes at title+{:#x} (texture events)", f.rva),
         Err(e) => tracing::warn!(
@@ -2801,11 +2801,11 @@ extern "system" fn speech_prepare_with_dsp(owner: usize, slot: usize, a3: usize)
 /// Call before the title runs.
 #[cfg(feature = "diagnostics")]
 pub fn speech(blake3_hex: &str, base: usize) {
-    let Some(s) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.speech) else {
+    let Some(s) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.speech) else {
         tracing::warn!("hook: none for this build (speech): no speech lines are logged");
         return;
     };
-    let hooks: [(&str, kovak_game::hooks::Function, usize, &AtomicUsize); 3] = [
+    let hooks: [(&str, bootleg_game::hooks::Function, usize, &AtomicUsize); 3] = [
         ("aud_speech_line_play_q", s.line_play, speech_line_play as *const () as usize, &LINE_PLAY),
         ("aud_speech_prepare_sound_q", s.prepare_sound, speech_prepare_sound as *const () as usize, &PREPARE_SOUND),
         ("aud_speech_prepare_with_dsp_q", s.prepare_with_dsp, speech_prepare_with_dsp as *const () as usize, &PREPARE_WITH_DSP),
@@ -2813,7 +2813,7 @@ pub fn speech(blake3_hex: &str, base: usize) {
     for (name, f, hook, original) in hooks {
         // SAFETY: the table is for this exact image (its hash), mapped at
         // `base`, and no title code runs yet.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, original) } {
             Ok(()) => tracing::debug!("hook: {name} at title+{:#x} (speech lines)", f.rva),
             Err(e) => tracing::warn!("hook: {name} at title+{:#x} not placed: {e} (speech lines)", f.rva),
         }
@@ -2856,8 +2856,8 @@ pop_density_hook!(vehicle_density_hook, ORIG_VEHICLE_DENSITY, HOOK_TRAFFIC);
 pop_density_hook!(vehicle_parked_density_hook, ORIG_VEHICLE_PARKED_DENSITY, HOOK_TRAFFIC);
 
 fn install_population_group(
-    specs: &[(&str, &kovak_game::hooks::Function, usize, &AtomicUsize)],
-    mut place: impl FnMut(&str, &kovak_game::hooks::Function, usize, &AtomicUsize) -> bool,
+    specs: &[(&str, &bootleg_game::hooks::Function, usize, &AtomicUsize)],
+    mut place: impl FnMut(&str, &bootleg_game::hooks::Function, usize, &AtomicUsize) -> bool,
 ) -> usize {
     specs
         .iter()
@@ -2868,14 +2868,14 @@ fn install_population_group(
 /// Detours the title's population density getters in the image at `base` so
 /// the crowd and traffic density sliders adjust ambient spawns live (upstream project #2563).
 pub fn population(blake3_hex: &str, base: usize) {
-    let Some(p) = kovak_game::hooks::hooks(blake3_hex).and_then(|h| h.population.as_ref()) else {
+    let Some(p) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.population.as_ref()) else {
         tracing::warn!("hook: none for this build (population): crowd/traffic sliders do nothing");
-        kovak_hle::population::mark_hooked(false, false);
+        bootleg_hle::population::mark_hooked(false, false);
         return;
     };
-    let mut place = |name: &str, f: &kovak_game::hooks::Function, hook: usize, slot: &AtomicUsize| -> bool {
+    let mut place = |name: &str, f: &bootleg_game::hooks::Function, hook: usize, slot: &AtomicUsize| -> bool {
         // SAFETY: exact verified prologues in mapped image `base` before title execution starts.
-        match unsafe { kovak_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, slot) } {
+        match unsafe { bootleg_loader::detour(base + f.rva, f.entry, f.rip_relative, hook, slot) } {
             Ok(()) => {
                 tracing::debug!("hook: {name} at title+{:#x}", f.rva);
                 true
@@ -2910,8 +2910,8 @@ pub fn population(blake3_hex: &str, base: usize) {
             traffic_specs.len()
         );
     }
-    kovak_hle::population::mark_hooked(crowd_ok, traffic_ok);
-    kovak_hle::population::set_hook_targets(&HOOK_CROWD_CAP, &HOOK_CROWD, &HOOK_TRAFFIC);
+    bootleg_hle::population::mark_hooked(crowd_ok, traffic_ok);
+    bootleg_hle::population::set_hook_targets(&HOOK_CROWD_CAP, &HOOK_CROWD, &HOOK_TRAFFIC);
 }
 
 #[cfg(test)]
@@ -3020,8 +3020,8 @@ mod backbuffer_budget_tests {
             (2560, 1080, 0x06C0_0000),
             (2560, 1600, 0x0680_0000),
         ] {
-            let ui = kovak_ultrawide::ui_size((w, h));
-            assert_eq!(ui, kovak_game::settings::ui_plane(w, h));
+            let ui = bootleg_ultrawide::ui_size((w, h));
+            assert_eq!(ui, bootleg_game::settings::ui_plane(w, h));
             assert_eq!(backbuffer_budget_for(w, h, Some(ui)), Some(expected), "{w}x{h}");
         }
         assert_eq!(backbuffer_budget_for(3440, 1440, Some((6450, 2700))), Some(0x0B60_0000));
@@ -3029,17 +3029,17 @@ mod backbuffer_budget_tests {
     }
 
     #[test]
-    fn the_ui_plane_is_the_size_kovak_ultrawide_lays_the_ui_out_at() {
-        let def = kovak_game::settings::SETTINGS
+    fn the_ui_plane_is_the_size_bootleg_ultrawide_lays_the_ui_out_at() {
+        let def = bootleg_game::settings::SETTINGS
             .iter()
             .find(|s| s.key == "resolution")
             .unwrap();
         for c in def.choices {
-            let (w, h) = kovak_game::settings::size_of(c.value);
-            if !kovak_game::settings::title_lists(w, h) {
+            let (w, h) = bootleg_game::settings::size_of(c.value);
+            if !bootleg_game::settings::title_lists(w, h) {
                 assert_eq!(
-                    kovak_game::settings::ui_plane(w, h),
-                    kovak_ultrawide::ui_size((w, h)),
+                    bootleg_game::settings::ui_plane(w, h),
+                    bootleg_ultrawide::ui_size((w, h)),
                     "{}",
                     c.text
                 );

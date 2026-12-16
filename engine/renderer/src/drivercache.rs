@@ -11,7 +11,7 @@ const PAGE: usize = 4096;
 
 /// Seconds between looks and whether views are taken out; `None` off.
 fn switch() -> Option<(u64, bool)> {
-    let v = std::env::var("KOVAK_DRIVER_CACHE_TRIM").unwrap_or_else(|_| "1".to_owned());
+    let v = std::env::var("BOOTLEG_DRIVER_CACHE_TRIM").unwrap_or_else(|_| "1".to_owned());
     match v.trim() {
         "report" => Some((60, false)),
         "1" => Some((60, true)),
@@ -33,7 +33,7 @@ pub(crate) fn start() {
             return;
         };
         if let Err(error) = std::thread::Builder::new()
-            .name("kovak-driver-cache".into())
+            .name("bootleg-driver-cache".into())
             .spawn(move || run(every, trim))
         {
             tracing::warn!(%error, "could not start the driver cache trimmer");
@@ -92,7 +92,7 @@ fn run(every: u64, trim: bool) {
         }
         let mb = |b: u64| b >> 20;
         tracing::info!(
-            "driver shader cache (KOVAK_DRIVER_CACHE_TRIM), look {look} of {LOOKS}: {} views of {} MB mapped; new views {} \
+            "driver shader cache (BOOTLEG_DRIVER_CACHE_TRIM), look {look} of {LOOKS}: {} views of {} MB mapped; new views {} \
              {}; pieces skipped as the range was no longer that view {} (must be 0); {} ms",
             views.len(),
             mb(mapped),

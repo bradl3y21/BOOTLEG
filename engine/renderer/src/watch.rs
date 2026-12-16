@@ -1,6 +1,6 @@
 //! Which title memory the title wrote since a host copy took it (decision
 //! 0007, "Copies of title memory"). The runtime reserves title GPU memory
-//! with write watching (`kovak-hle` xmem), so the kernel keeps a dirty bit
+//! with write watching (`bootleg-hle` xmem), so the kernel keeps a dirty bit
 //! per 4 KiB page; asking for a range's written pages also clears them. Host
 //! copies of the same memory can overlap (nested buffers, textures in
 //! buffers), so what one asks is kept here for the others: a journal of
@@ -31,7 +31,7 @@ const FOUND_RETAIN: usize = 16_384;
 const FOUND_MAX: usize = AHEAD_MAX * (PAGE / KERNEL_PAGE);
 const FOUND_STALE_ASKS: u32 = 256;
 
-/// Per-block (64 KiB) epoch table (or `KOVAK_EPOCH_SHIFT` up to 30).
+/// Per-block (64 KiB) epoch table (or `BOOTLEG_EPOCH_SHIFT` up to 30).
 /// Incremented for only the block(s) touched whenever a guarded block is
 /// opened, remapped, written through a journal update, or aliased.
 const REGION_BUCKETS: usize = 1 << 20; // 64 GiB of 64 KiB blocks before two share a bucket
@@ -42,7 +42,7 @@ static REGION_EPOCHS: [AtomicU64; REGION_BUCKETS] =
 fn region_shift() -> usize {
     static SHIFT: OnceLock<usize> = OnceLock::new();
     *SHIFT.get_or_init(|| {
-        std::env::var("KOVAK_EPOCH_SHIFT")
+        std::env::var("BOOTLEG_EPOCH_SHIFT")
             .ok()
             .and_then(|v| v.trim().parse::<usize>().ok())
             .map_or(16, |s| s.clamp(16, 30))
@@ -109,7 +109,7 @@ const JOURNAL_SHARDS: usize = WW_SHARDS;
 static WRITE_WATCH_LOCKS: [Mutex<()>; WW_SHARDS] = [const { Mutex::new(()) }; WW_SHARDS];
 static JOURNALS: [RwLock<crate::shadow::cold_skip::Written>; JOURNAL_SHARDS] =
     [const { RwLock::new(crate::shadow::cold_skip::Written::new()) }; JOURNAL_SHARDS];
-/// With `KOVAK_DIRTY_4K`: `(last_ask, prev_ask, mask_4k)` per 64 KiB page for
+/// With `BOOTLEG_DIRTY_4K`: `(last_ask, prev_ask, mask_4k)` per 64 KiB page for
 /// writes reported by `GetWriteWatch`, sharded identically to [`JOURNALS`].
 static SUB_JOURNALS: [RwLock<BTreeMap<usize, (u64, u64, u16)>>; JOURNAL_SHARDS] =
     [const { RwLock::new(BTreeMap::new()) }; JOURNAL_SHARDS];
@@ -119,14 +119,14 @@ static PENDING_JOURNAL_NOTES: [AtomicUsize; JOURNAL_SHARDS] =
     [const { AtomicUsize::new(0) }; JOURNAL_SHARDS];
 
 /// Whether refreshes of stale write-watched pages copy only the 4 KiB sub-pages
-/// reported by `GetWriteWatch` (`KOVAK_DIRTY_4K=0` disables; on by default).
+/// reported by `GetWriteWatch` (`BOOTLEG_DIRTY_4K=0` disables; on by default).
 pub(crate) fn dirty4k() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| !matches!(std::env::var("KOVAK_DIRTY_4K").as_deref(), Ok("0")))
+    *ON.get_or_init(|| !matches!(std::env::var("BOOTLEG_DIRTY_4K").as_deref(), Ok("0")))
 }
 
 /// Returns `(page, last_ask, prev_ask, mask_4k)` entries in page order for
-/// `[start, end)` when `KOVAK_DIRTY_4K` is enabled.
+/// `[start, end)` when `BOOTLEG_DIRTY_4K` is enabled.
 pub(crate) fn subpages(start: usize, end: usize) -> Vec<(usize, u64, u64, u16)> {
     if !dirty4k() || start >= end {
         return Vec::new();
@@ -556,7 +556,7 @@ pub(crate) fn ask_ahead(ranges: &[(usize, usize)]) {
     if kept() {
         return;
     }
-    let _zone = kovak_tracy::zone!("write watch: ask ahead");
+    let _zone = bootleg_tracy::zone!("write watch: ask ahead");
     let covered = ask_ahead_ranges(ranges, false);
     if covered.is_empty() {
         return;
@@ -700,7 +700,7 @@ pub(crate) fn ask_ahead_done() {
 /// writes into title memory while preparing are told to the journal
 /// ([`wrote`]) or end the asking ([`ask_once_end`]).
 pub(crate) fn ask_once(ranges: &[(usize, usize)]) {
-    let _zone = kovak_tracy::zone!("write watch: one asking");
+    let _zone = bootleg_tracy::zone!("write watch: one asking");
     ask_once_end();
     let covered = ask_ahead_ranges(ranges, true);
     let final_now = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
@@ -853,7 +853,7 @@ fn query_write_watch_locked(
 /// them in the journal. Returns false if the range is not write-watched
 /// memory of one reservation.
 fn ask_kernel(first: usize, last: usize) -> bool {
-    let _zone = kovak_tracy::zone!("write watch: GetWriteWatch over the asked run");
+    let _zone = bootleg_tracy::zone!("write watch: GetWriteWatch over the asked run");
     let ww = lock_write_watch(first * PAGE, last * PAGE);
     let Some(pages) = query_write_watch_locked(first, last, 0) else {
         return false;
@@ -958,7 +958,7 @@ pub(crate) fn writes_into(start: usize, end: usize, out: &mut Vec<(usize, u64)>)
 }
 
 /// [`writes_into`] that also records per-2 MiB chunk marks into `marks`
-/// under the same journal shard lock (`KOVAK_COLD_SKIP`,
+/// under the same journal shard lock (`BOOTLEG_COLD_SKIP`,
 /// `crate::shadow::cold_skip`).
 pub(crate) fn writes_marked(
     start: usize,
@@ -977,7 +977,7 @@ fn writes_marked_into(
     marks: Option<&mut Vec<(usize, u64)>>,
     out: &mut Vec<(usize, u64)>,
 ) -> Option<u64> {
-    let _zone = kovak_tracy::zone_fine!("write watch: writes in a range");
+    let _zone = bootleg_tracy::zone_fine!("write watch: writes in a range");
     out.clear();
     if start >= end {
         return Some(ASKED.load(Ordering::Acquire));
@@ -1524,7 +1524,7 @@ impl Guards {
 }
 
 /// How long a block the title writes again soon after it was guarded is
-/// left open (`KOVAK_GUARD_HOT=<ms>`; 20 under Wine unless set, off
+/// left open (`BOOTLEG_GUARD_HOT=<ms>`; 20 under Wine unless set, off
 /// elsewhere; `0`: off). Ported from the Darner fork (`DARNER_GUARD_HOT`,
 /// commit de5c6f678): a write fault that opens a block within that time of
 /// its guarding makes it rest that long unguarded. Meanwhile every
@@ -1539,7 +1539,7 @@ impl Guards {
 fn hot() -> Option<std::time::Duration> {
     static HOT: std::sync::OnceLock<Option<std::time::Duration>> = std::sync::OnceLock::new();
     *HOT.get_or_init(|| {
-        let given = std::env::var("KOVAK_GUARD_HOT").ok().and_then(|v| v.trim().parse::<f64>().ok());
+        let given = std::env::var("BOOTLEG_GUARD_HOT").ok().and_then(|v| v.trim().parse::<f64>().ok());
         let ms = match given {
             Some(ms) => ms,
             None if crate::host::on_wine() => 20.0,
@@ -1664,7 +1664,7 @@ fn light_refresh() -> bool {
         return enabled;
     }
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| !matches!(std::env::var("KOVAK_LIGHT_REFRESH").as_deref(), Ok("0")))
+    *ON.get_or_init(|| !matches!(std::env::var("BOOTLEG_LIGHT_REFRESH").as_deref(), Ok("0")))
 }
 
 struct PendingNote(Vec<usize>);
@@ -1765,7 +1765,7 @@ fn publish_clean(first: usize, last: usize) {
 // The other addresses of a guarded block's bytes. The title shows some
 // physical pages at more than one address and writes them through one the
 // copy did not take (see [`Guards::alias`]); the runtime's own writes into
-// physical pages are told at every address they show at (`kovak-hle`
+// physical pages are told at every address they show at (`bootleg-hle`
 // xmem `written`), so only the title's threads' writes are in question.
 // Every other address of a guarded block is made read-only too, and a
 // write through one faults and marks the block written
@@ -1895,7 +1895,7 @@ pub(crate) fn locks_state() -> (bool, bool, String) {
 /// before the caller copies them, plus an in-flight journal note guard.
 /// `None` if the memory is not a view.
 fn guard(start: usize, end: usize) -> Option<(Vec<usize>, Option<PendingNote>)> {
-    let _zone = kovak_tracy::zone_fine!("guards: guard a range");
+    let _zone = bootleg_tracy::zone_fine!("guards: guard a range");
     let first = start / BLOCK;
     {
         let g = guards_read();
@@ -1927,7 +1927,7 @@ fn guard(start: usize, end: usize) -> Option<(Vec<usize>, Option<PendingNote>)> 
 
 /// [`guard`] for memory known to be a view.
 fn guard_view(start: usize, end: usize) -> (Vec<usize>, Option<PendingNote>) {
-    let _zone = kovak_tracy::zone_fine!("guards: guard a view");
+    let _zone = bootleg_tracy::zone_fine!("guards: guard a view");
     install();
     let (first, last) = (start / BLOCK, end.div_ceil(BLOCK));
     // Shared read-lock fast path: covered spans with no dirty/absent blocks
@@ -2245,7 +2245,7 @@ fn is_view(start: usize, end: usize) -> bool {
 /// block by block if they span views, leaving out any that fail, and
 /// noting those not committed (unmapped) absent.
 fn protect(g: &mut Guards, from: usize, to: usize) {
-    let _zone = kovak_tracy::zone!("guards: protect blocks");
+    let _zone = bootleg_tracy::zone!("guards: protect blocks");
     wait_off_lock_open_range(from, to);
     use windows_sys::Win32::System::Memory::{PAGE_READONLY, VirtualProtect};
     let set = |from: usize, to: usize| {
@@ -2596,7 +2596,7 @@ fn open_into(g: &mut Guards, start: usize, end: usize, to_open: &mut Vec<usize>)
 /// Gives write access back to `to_open` (blocks [`open_into`] took off the
 /// guards), one protection change per run of adjoining blocks.
 fn open_blocks(mut to_open: Vec<usize>) {
-    let _zone = kovak_tracy::zone!("guards: open blocks");
+    let _zone = bootleg_tracy::zone!("guards: open blocks");
     use windows_sys::Win32::System::Memory::PAGE_READWRITE;
     if !to_open.is_empty() {
         to_open.sort_unstable();
@@ -2980,7 +2980,7 @@ impl Drop for Remapping {
 /// ([`title_memory_reading`]). Taken around the whole change, the unmapping
 /// and the mapping again, over all the bytes whose mapping it changes.
 ///
-/// The caller (`kovak_hle` `XMemMapPhysicalPages`) holds its mapping table
+/// The caller (`bootleg_hle` `XMemMapPhysicalPages`) holds its mapping table
 /// across this wait, so one change waiting for a reader holds up every
 /// other mapping call; the time spent here shows as "ms of them waiting for
 /// reads in place" in the mapping line of the frame report. The comment at

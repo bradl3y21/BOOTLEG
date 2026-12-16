@@ -806,7 +806,7 @@ pub(crate) fn pre_upscale(
     size: [u32; 2],
     inputs: crate::dlssfg::NrInputs,
 ) -> Option<Arc<HostTexture>> {
-    let _zone = kovak_tracy::zone!("neural rendering: pre-upscale");
+    let _zone = bootleg_tracy::zone!("neural rendering: pre-upscale");
     if !pre_upscale_ready(host) {
         return None;
     }
@@ -1392,7 +1392,7 @@ pub(crate) fn present(
     if !ensure_active(host) {
         return None;
     }
-    let _zone = kovak_tracy::zone!("neural rendering: present");
+    let _zone = bootleg_tracy::zone!("neural rendering: present");
     let mut guard = held(&STATE);
     let mut enhanced = None;
     let start = Instant::now();

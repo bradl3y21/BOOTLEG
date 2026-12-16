@@ -52,15 +52,15 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 
 use crate::host::{HostList, host};
 
-/// `KOVAK_OBJECT_DIRECT=1` (opt-in, default off): buffer objects written in place.
+/// `BOOTLEG_OBJECT_DIRECT=1` (opt-in, default off): buffer objects written in place.
 mod objdirect;
 
-/// `KOVAK_OBJECT_DIRECT`'s line with the frame line, when in use.
+/// `BOOTLEG_OBJECT_DIRECT`'s line with the frame line, when in use.
 pub(crate) fn object_direct_line(frames: f64) {
     objdirect::line(frames);
 }
 
-/// Diagnostics, `KOVAK_OBJECT_DIRECT`: at a submission, the next copies
+/// Diagnostics, `BOOTLEG_OBJECT_DIRECT`: at a submission, the next copies
 /// written in place re-checked (never read back over PCIe).
 #[cfg(feature = "diagnostics")]
 pub(crate) fn object_check_sweep() {
@@ -154,7 +154,7 @@ pub(crate) struct Shadow {
     /// but its truth is title memory, whose bytes go up to it at its first
     /// use and at each close of a write lock on it.
     uploaded: Option<Arc<crate::bufobj::Object>>,
-    /// Of such a copy, with `KOVAK_OBJECT_DIRECT`: in card memory the CPU
+    /// Of such a copy, with `BOOTLEG_OBJECT_DIRECT`: in card memory the CPU
     /// maps, written in place at first use and closes ([`objdirect`]); `None` otherwise.
     /// Never read back over PCIe: every snapshot, compare and merge path
     /// only ever takes copies the GPU owns without one (`owned`).
@@ -181,7 +181,7 @@ struct Lines {
     /// The heap's bytes: the copy's buffer's.
     bytes: u64,
     /// Where the CPU maps the copy's buffer, when it is in card memory
-    /// the CPU maps (`KOVAK_HEAP_DIRECT`, `crate::heapfeed`); 0 otherwise.
+    /// the CPU maps (`BOOTLEG_HEAP_DIRECT`, `crate::heapfeed`); 0 otherwise.
     mapped: usize,
     /// By line: the buffer from that line to the heap's end. Made at the
     /// first view that needs the line and kept while the copy stands.
@@ -929,7 +929,7 @@ const NOT_WATCHED: u8 = 2;
 const WATCHED_GUARDED: u8 = 3;
 
 /// Whether `copy_stale` skips 2 MiB chunks with unchanged journal marks
-/// (`KOVAK_COLD_SKIP=0` disables, `KOVAK_COLD_SKIP=alt` alternates; on by default).
+/// (`BOOTLEG_COLD_SKIP=0` disables, `BOOTLEG_COLD_SKIP=alt` alternates; on by default).
 fn cold_skip() -> bool {
     match cold_skip::mode() {
         0 => false,
@@ -941,7 +941,7 @@ fn cold_skip() -> bool {
             static LAST: AtomicU8 = AtomicU8::new(2);
             if LAST.swap(u8::from(on), Ordering::Relaxed) != u8::from(on) {
                 tracing::info!(
-                    "refreshes pass over chunks with no write since from now (KOVAK_COLD_SKIP=alt): {}",
+                    "refreshes pass over chunks with no write since from now (BOOTLEG_COLD_SKIP=alt): {}",
                     if on {
                         "ON"
                     } else {
@@ -967,7 +967,7 @@ fn cold_skip_log(frames: f64) {
     }
     let frames = frames.max(1.0);
     tracing::info!(
-        "refreshes with KOVAK_COLD_SKIP per frame: {:.0} pages of 64 KiB passed over, {:.0} looked at ({:.1}% passed over)",
+        "refreshes with BOOTLEG_COLD_SKIP per frame: {:.0} pages of 64 KiB passed over, {:.0} looked at ({:.1}% passed over)",
         passed as f64 / frames,
         walked as f64 / frames,
         passed as f64 * 100.0 / (walked + passed) as f64
@@ -1369,7 +1369,7 @@ impl<T: Send + 'static, F: Fn(T) + Send + Sync + 'static> WideTask for WideBatch
             for slot in &self.items[start..end] {
                 // SAFETY: The atomic cursor reserves this chunk for this thread.
                 let item = unsafe { (*slot.get()).take() }.expect("unclaimed item");
-                let _zone = kovak_tracy::zone!("refresh job");
+                let _zone = bootleg_tracy::zone!("refresh job");
                 if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.work)(item))) {
                     self.record_panic(panic);
                 }
@@ -1463,7 +1463,7 @@ pub(crate) fn wide_for_each<T: Send + 'static, F: Fn(T) + Send + Sync + 'static>
     items: Vec<T>,
     work: F,
 ) {
-    let _zone = kovak_tracy::zone!("refreshes spread over threads");
+    let _zone = bootleg_tracy::zone!("refreshes spread over threads");
     if items.len() < 2 {
         for item in items {
             work(item);
@@ -1531,7 +1531,7 @@ static SNAPS: Mutex<Vec<(usize, usize, usize)>> = Mutex::new(Vec::new());
 /// When a submission's refreshes are done and before its lists go to the
 /// card: takes the snapshots [`Shadow::writing`] noted.
 pub(crate) fn take_snapshots() {
-    let _zone = kovak_tracy::zone!("snapshots of ranges shaders may write");
+    let _zone = bootleg_tracy::zone!("snapshots of ranges shaders may write");
     let snaps = std::mem::take(&mut *SNAPS.lock().unwrap_or_else(|e| e.into_inner()));
     if snaps.is_empty() {
         return;
@@ -1639,7 +1639,7 @@ fn copy_groups(copies: Vec<(usize, usize, usize)>) -> Vec<Vec<(usize, usize, usi
 /// not yet done), the 64 KiB pieces that differ from the snapshot, as
 /// [`Shadow::copy_back_with`] takes them; found on several threads.
 pub(crate) fn find_all(work: &[(Arc<Shadow>, usize, usize)]) -> Vec<Vec<(usize, usize)>> {
-    let _zone = kovak_tracy::zone!("what shaders wrote: find changed pieces");
+    let _zone = bootleg_tracy::zone!("what shaders wrote: find changed pieces");
     let scans = work
         .iter()
         .map(|(shadow, address, end)| {
@@ -2270,7 +2270,7 @@ impl Shadow {
     /// and keeps the copy alive until the list is reset. `ask`: who asks,
     /// and what the title declared (diagnostics, `crate::askwhy`).
     pub(crate) fn refresh(self: &Arc<Self>, list: &HostList, address: u64, len: u64, ask: crate::askwhy::Ask) {
-        let _zone = kovak_tracy::zone_fine!("mirror: refresh asked");
+        let _zone = bootleg_tracy::zone_fine!("mirror: refresh asked");
         self.place.asked(ask.who());
         // The layer's card buffer: only held.
         if self.owned {
@@ -2353,7 +2353,7 @@ impl Shadow {
     /// by the engine's size (`crate::rootsize`). Keeps the copy alive until
     /// the list is reset.
     pub(crate) fn refresh_exact(self: &Arc<Self>, list: &HostList, address: u64, len: u64, ask: crate::askwhy::Ask) {
-        let _zone = kovak_tracy::zone_fine!("mirror: exact refresh asked");
+        let _zone = bootleg_tracy::zone_fine!("mirror: exact refresh asked");
         self.place.asked(ask.who());
         if self.owned {
             self.owned_use(list, address, len, ask);
@@ -2550,7 +2550,7 @@ impl Shadow {
     fn fed_copy(start: u64, len: u64) -> Option<Shadow> {
         let size = len.next_multiple_of(1 << 16);
         let host = host()?;
-        // `KOVAK_HEAP_DIRECT=1` (opt-in, default off): in card memory the CPU
+        // `BOOTLEG_HEAP_DIRECT=1` (opt-in, default off): in card memory the CPU
         // maps, announcements written in place (`crate::heapfeed`); else, or
         // where that cannot be had, the card's own memory fed through the
         // copy queue.
@@ -2575,7 +2575,7 @@ impl Shadow {
     }
 
     /// The fed heap's bytes as the CPU maps them, when they are in card
-    /// memory the CPU maps ([`Shadow::fed_copy`], `KOVAK_HEAP_DIRECT`).
+    /// memory the CPU maps ([`Shadow::fed_copy`], `BOOTLEG_HEAP_DIRECT`).
     pub(crate) fn fed_mapping(&self) -> Option<*mut u8> {
         self.lines.as_ref().map(|l| l.mapped).filter(|&m| m != 0).map(|m| m as *mut u8)
     }
@@ -2690,7 +2690,7 @@ impl Shadow {
     fn uploaded_copy(object: Arc<crate::bufobj::Object>) -> Option<Shadow> {
         let (start, len) = (object.start as u64, object.len as u64);
         let size = len.next_multiple_of(1 << 16);
-        // `KOVAK_OBJECT_DIRECT=1` (opt-in, default off): in card memory the CPU
+        // `BOOTLEG_OBJECT_DIRECT=1` (opt-in, default off): in card memory the CPU
         // maps, written in place at first use and closes ([`objdirect`]); else, or where it
         // cannot be made, as before.
         let direct = if crate::bufobj::direct_wanted() {
@@ -2737,7 +2737,7 @@ impl Shadow {
     /// a GPU-side dirty mask would save that if big ranges make it slow.
     #[track_caller]
     pub(crate) fn gpu_writes(self: &Arc<Self>, list: &HostList, address: u64, len: u64) {
-        let _zone = kovak_tracy::zone_fine!("mirror: shader writes declared");
+        let _zone = bootleg_tracy::zone_fine!("mirror: shader writes declared");
         self.place.wrote();
         // The fed heap: what shaders write stays in its card buffer, and
         // nothing comes back (the title's CPU reads none of it). The list
@@ -2927,7 +2927,7 @@ impl Shadow {
     /// [`Shadow::copy_back_done`]. `found` is the pieces of the range that
     /// differ from the snapshot, found beforehand ([`find_all`]).
     pub(crate) fn copy_back_with(&self, address: usize, len: usize, found: Vec<(usize, usize)>) -> usize {
-        let _zone = kovak_tracy::zone!("what shaders wrote: copy back");
+        let _zone = bootleg_tracy::zone!("what shaders wrote: copy back");
         // (Memory the GPU owns has no declared ranges to put back.)
         if self.owned {
             return 0;
@@ -3312,7 +3312,7 @@ impl Shadow {
     /// since it was last copied (all of it if the memory is not
     /// write-watched). Returns the bytes copied.
     pub(crate) fn update(&self, address: usize, len: usize) -> usize {
-        let _zone = kovak_tracy::zone_fine!("mirror: bring a range up to date");
+        let _zone = bootleg_tracy::zone_fine!("mirror: bring a range up to date");
         // Memory the GPU owns: the copy holds its bytes.
         if self.owned {
             return 0;
@@ -3679,8 +3679,8 @@ impl Shadow {
     /// Copies the pages of `[from, to)` written after their last copy
     /// (`written`: last writes by page, in page order; `now`: this
     /// asking), whole pages within the buffer, or only contiguous dirty 4 KiB
-    /// runs from `subs` (`KOVAK_DIRTY_4K`) while skipping unchanged 2 MiB chunks
-    /// via `marks` (`KOVAK_COLD_SKIP`).
+    /// runs from `subs` (`BOOTLEG_DIRTY_4K`) while skipping unchanged 2 MiB chunks
+    /// via `marks` (`BOOTLEG_COLD_SKIP`).
     fn copy_stale(
         &self,
         from: usize,
@@ -4629,7 +4629,7 @@ fn first_sends(
 /// bytes, whichever threads make them. Upload memory is made with the lock
 /// let go (`crate::staging`): the submitting thread waits for this lock.
 fn owned_upload(shadow: &Arc<Shadow>, why: Upload) {
-    // `KOVAK_OBJECT_DIRECT`: a close's bytes written in place where the marks
+    // `BOOTLEG_OBJECT_DIRECT`: a close's bytes written in place where the marks
     // allow it (falls through to the queued upload otherwise).
     if matches!(why, Upload::Written)
         && shadow.object_direct.is_some()
@@ -6125,7 +6125,7 @@ fn heap_window_buffer(start: u64, len: u64) -> Option<(ID3D12Resource, *mut u8, 
         // lines, never the copy (as the fed heap's: no undefined bytes).
         bytes: size,
         made: Mutex::new(Vec::new()),
-        // Not the fed heap: never written in place by `KOVAK_HEAP_DIRECT`.
+        // Not the fed heap: never written in place by `BOOTLEG_HEAP_DIRECT`.
         mapped: 0,
     };
     Some((buffer, data.cast::<u8>(), Some(lines)))

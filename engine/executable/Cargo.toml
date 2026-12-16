@@ -1,5 +1,5 @@
 [package]
-name = "kovak-pe"
+name = "bootleg-pe"
 description = "Read-only analysis of PE32+ images and COFF import libraries."
 version.workspace = true
 edition.workspace = true

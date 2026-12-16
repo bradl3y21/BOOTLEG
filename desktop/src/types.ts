@@ -26,7 +26,7 @@ export type BackendPresetId = 'ember' | 'obsidian' | 'paper' | 'zinc' | 'chalk'
 
 export interface Paths {
   gameDir: string
-  kovakExe: string
+  bootlegExe: string
   dataDir: string
   cacheDir: string
   bindings: string
@@ -183,7 +183,7 @@ export interface LiveTelemetry {
 }
 
 export interface Bindings {
-  /** bindings.ini `Enabled`; false when the user turned Project Kovak's mouse & keyboard off (e.g. for TrueKeys). Not editable in the UI, only round-tripped. */
+  /** bindings.ini `Enabled`; false when the user turned BOOTLEG's mouse & keyboard off (e.g. for TrueKeys). Not editable in the UI, only round-tripped. */
   enabled: boolean
   sensitivity: number
   nativeAim: boolean

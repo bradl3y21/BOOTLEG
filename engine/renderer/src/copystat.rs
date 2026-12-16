@@ -173,7 +173,7 @@ static LONGEST: Mutex<(u64, String)> = Mutex::new((0, String::new()));
 /// pipelines): how many, and their microseconds.
 static WAITS_BY_WORK: Mutex<Option<HashMap<String, (u64, u64)>>> = Mutex::new(None);
 
-/// With `KOVAK_GPU_TIMING`: the commands' time on the card since the last
+/// With `BOOTLEG_GPU_TIMING`: the commands' time on the card since the last
 /// line by what they ran (a pipeline, or the kind of command): how many,
 /// their microseconds, and the longest one's.
 static COMMANDS_BY_WORK: Mutex<Option<HashMap<String, (u64, u64, u64)>>> = Mutex::new(None);
@@ -402,7 +402,7 @@ fn big_blocks() -> String {
 }
 
 /// An allocator with every block counted in [`OWN`] (two atomic additions
-/// per allocation and per release: diagnostics builds only). The `kovak`
+/// per allocation and per release: diagnostics builds only). The `bootleg`
 /// binary makes it its global allocator around mimalloc; a library never
 /// does, so the binary alone picks what stands behind it.
 pub struct Counting<A>(pub A);
@@ -690,7 +690,7 @@ fn log_memory() {
     static LINES: AtomicU64 = AtomicU64::new(0);
     static WALKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if LINES.fetch_add(1, Relaxed) % 6 == 5 && !WALKING.swap(true, Relaxed) {
-        let walk = std::thread::Builder::new().name("kovak-memory-map".into()).spawn(|| {
+        let walk = std::thread::Builder::new().name("bootleg-memory-map".into()).spawn(|| {
             log_memory_map();
             WALKING.store(false, Relaxed);
         });

@@ -37,7 +37,7 @@ pub unsafe fn create_pipeline(desc: PipelineDesc<'_>) -> windows::core::Result<I
 /// (`larp` `translate`): `ID3D12Device` is `Send` and `Sync` in the
 /// `windows` crate and D3D12 devices are free-threaded, pipeline and root
 /// signature creation included. The one thing the threads share beyond
-/// that is the debug layer's message queue, with `KOVAK_D3D12_DEBUG` only:
+/// that is the debug layer's message queue, with `BOOTLEG_D3D12_DEBUG` only:
 /// `Host::explained` reads and clears it, so two compute pipelines
 /// refused at once can carry each other's messages, or none.
 pub struct Host {
@@ -101,14 +101,14 @@ impl Host {
         Self { device, create }
     }
 
-    /// The default adapter, or WARP with `KOVAK_WARP=1`.
+    /// The default adapter, or WARP with `BOOTLEG_WARP=1`.
     pub fn new() -> Result<Self, String> {
-        let warp = std::env::var("KOVAK_WARP").is_ok_and(|v| v == "1");
+        let warp = std::env::var("BOOTLEG_WARP").is_ok_and(|v| v == "1");
         // SAFETY: plain D3D12/DXGI calls with valid out pointers.
         unsafe {
-            // `KOVAK_D3D12_DEBUG`: the debug layer, whose messages a
+            // `BOOTLEG_D3D12_DEBUG`: the debug layer, whose messages a
             // refused pipeline's error then carries.
-            if std::env::var_os("KOVAK_D3D12_DEBUG").is_some() {
+            if std::env::var_os("BOOTLEG_D3D12_DEBUG").is_some() {
                 let mut debug: Option<ID3D12Debug> = None;
                 if D3D12GetDebugInterface(&mut debug).is_ok()
                     && let Some(debug) = debug
@@ -442,14 +442,14 @@ impl Host {
             },
             ..Default::default()
         };
-        let _zone = kovak_tracy::zone!("pipeline: create (compute)");
+        let _zone = bootleg_tracy::zone!("pipeline: create (compute)");
         // SAFETY: the description points at live data.
         unsafe { (self.create)(PipelineDesc::Compute(&self.device, &desc)) }
             .map_err(|e| self.explained(e))
     }
 
     /// The error with the debug layer's messages since the last call, if
-    /// the layer is on (`KOVAK_D3D12_DEBUG`).
+    /// the layer is on (`BOOTLEG_D3D12_DEBUG`).
     fn explained(&self, e: windows::core::Error) -> String {
         let mut text = err(e);
         let Ok(queue) = self.device.cast::<ID3D12InfoQueue>() else {
@@ -562,7 +562,7 @@ impl Host {
             desc.DSVFormat = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
             desc.DepthStencilState.StencilEnable = true.into();
         }
-        let _zone = kovak_tracy::zone!("pipeline: create (graphics)");
+        let _zone = bootleg_tracy::zone!("pipeline: create (graphics)");
         // SAFETY: the description points at live data.
         let pso = unsafe { (self.create)(PipelineDesc::Graphics(&self.device, &desc)) };
         pso.map_err(err)
@@ -674,7 +674,7 @@ impl Host {
             pPipelineStateSubobjectStream: (&raw mut stream).cast(),
         };
         let device: ID3D12Device2 = self.device.cast().map_err(err)?;
-        let _zone = kovak_tracy::zone!("pipeline: create (mesh)");
+        let _zone = bootleg_tracy::zone!("pipeline: create (mesh)");
         // SAFETY: the stream points at live data and outlives the call.
         unsafe { (self.create)(PipelineDesc::Stream(&device, &desc)) }.map_err(err)
     }

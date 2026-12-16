@@ -1,6 +1,6 @@
 [package]
-name = "kovak-opus"
-description = "The reference Opus decoder (libopus, Xiph.Org, BSD-3-Clause), built from its source folder, for the console's audio decoder (KOVAK_OPUS=lib)."
+name = "bootleg-opus"
+description = "The reference Opus decoder (libopus, Xiph.Org, BSD-3-Clause), built from its source folder, for the console's audio decoder (BOOTLEG_OPUS=lib)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

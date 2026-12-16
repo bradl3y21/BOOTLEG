@@ -1,4 +1,4 @@
-//! The title's first-person view (`kovak_game::hooks::FirstPerson`).
+//! The title's first-person view (`bootleg_game::hooks::FirstPerson`).
 //!
 //! [`install_view_state`] hooks `view_state::Update` (`title+0x42240E0`) right
 //! before the native 1P toggle check to drive one-shot transitions through the
@@ -14,14 +14,14 @@
 //! Ported from LarpCity (larpcity/larp, GPL-3.0-or-later,
 //! `crates/larp-hle/src/firstperson.rs`, 729379e). Vodka's own addition: every
 //! change of the view, the prompt's included, is passed on to
-//! `kovak_gpu::framewarp` ([`store`]).
+//! `bootleg_gpu::framewarp` ([`store`]).
 
 use std::cell::RefCell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use kovak_game::hooks::{FirstPerson as FirstPersonHooks, ViewStateLayout};
-use kovak_loader::callhook::{self, Regs};
+use bootleg_game::hooks::{FirstPerson as FirstPersonHooks, ViewStateLayout};
+use bootleg_loader::callhook::{self, Regs};
 
 const THIRD_PERSON: u32 = 0;
 const FIRST_PERSON: u32 = 2;
@@ -75,7 +75,7 @@ pub fn set(on: bool) {
 /// The switch's value, also given to frame warping.
 fn store(on: bool) {
     ON.store(on, Ordering::Release);
-    kovak_gpu::framewarp::set_first_person(on);
+    bootleg_gpu::framewarp::set_first_person(on);
 }
 
 pub fn on() -> bool {

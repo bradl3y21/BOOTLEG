@@ -119,81 +119,81 @@ pub fn sources() -> &'static [&'static str] {
     ]
 }
 
-/// The switches the translation of a shader reads (`KOVAK_...`): part of
+/// The switches the translation of a shader reads (`BOOTLEG_...`): part of
 /// what a kept translation was made with. The screen effect options
-/// (`KOVAK_DEPTH_OF_FIELD`, `KOVAK_VIGNETTE`, `KOVAK_DARK_EDGES` and their `F10`
+/// (`BOOTLEG_DEPTH_OF_FIELD`, `BOOTLEG_VIGNETTE`, `BOOTLEG_DARK_EDGES` and their `F10`
 /// rows) are not among them: the translator reads none of them, `larp-gpu`'s
 /// `shader_cache` takes them from the settings and keys only the programs they change
 /// ([`emit::with_postfx_strips`]). Both caches include the effective
-/// [`emit::shader_opt`] mask directly, so `KOVAK_AMD_FAST_FP` changes their
+/// [`emit::shader_opt`] mask directly, so `BOOTLEG_AMD_FAST_FP` changes their
 /// keys only through that mask.
 pub const SWITCHES: &[&str] = &[
-    "KOVAK_ABI_WIDE_LOADS",
-    "KOVAK_ADA_FEEDBACK",
-    "KOVAK_BINDLESS_WIDE",
-    "KOVAK_BOUNDED_ROOT_BYTES",
-    "KOVAK_BUNDLE_TABLE_SRVS",
-    "KOVAK_BVH_FENCES",
-    "KOVAK_CLASSIFIER_UINT",
-    "KOVAK_COHERENT_VIEWS",
-    "KOVAK_EARLY_DEPTH_RECOVER",
-    "KOVAK_EXACT_VIEW_ID",
-    "KOVAK_EXEC_CLEANUP",
-    "KOVAK_EXEC_EDGES",
-    "KOVAK_F16_NATIVE",
-    "KOVAK_FORWARD_RAW_LANES",
-    "KOVAK_GFX_REG_OPT",
-    "KOVAK_HALF_INDEX",
-    "KOVAK_HEAP_FIRST_LANE",
-    "KOVAK_HEAP_NONUNIFORM",
-    "KOVAK_INPUT_CASTS",
-    "KOVAK_INTERP_HIGH_HALF",
-    "KOVAK_JOINED_TABLES",
-    "KOVAK_LIGHTING_GATES",
-    "KOVAK_LOCAL_INPUTS",
-    "KOVAK_LOCAL_LANE_READS",
-    "KOVAK_LOOP_LIGHTING_GATES",
-    "KOVAK_LOOP_REPORT",
-    "KOVAK_LOOP_SHAPE",
-    "KOVAK_LOOP_SHAPE_DEMOTE",
-    "KOVAK_LOOP_SHAPE_OFF",
-    "KOVAK_MATERIAL_READS",
-    "KOVAK_MESH_EDGE_FLAGS",
-    "KOVAK_MESH_EXACT",
-    "KOVAK_MESH_THREAD_BOUNDS",
-    "KOVAK_NEXTGEN_CODEGEN",
-    "KOVAK_NO_LIVE_QUADS",
-    "KOVAK_PACKED_SHIFTS",
-    "KOVAK_PAIRED_SHADOWS",
-    "KOVAK_PINGPONG_EXCHANGE",
-    "KOVAK_PIXEL_WAVE_SKIP",
-    "KOVAK_PLAIN_INTS",
-    "KOVAK_PROMOTE_BINDINGS",
-    "KOVAK_PROMOTE_CBVS",
-    "KOVAK_PROMOTE_SAMPLERS",
-    "KOVAK_PROMOTE_SRVS",
-    "KOVAK_PROMOTE_TABLE_SRVS",
-    "KOVAK_PROMOTE_TABLE_UAVS",
-    "KOVAK_REMATERIALIZE",
-    "KOVAK_ROOT_BUDGET_GUARD",
-    "KOVAK_SCHED_LOADS",
-    "KOVAK_SHADER_LOOP_LIMIT",
-    "KOVAK_SHADER_OPT",
-    "KOVAK_SHADOW_CS_RELIEF",
-    "KOVAK_STAGE_WEIGHTS",
-    "KOVAK_UNIFIED_ABI_PLANNER",
-    "KOVAK_WAVE32_INTRINSICS",
-    "KOVAK_WAVE_FAST_SKIP",
-    "KOVAK_WAVE_UNIFORM_OPT",
+    "BOOTLEG_ABI_WIDE_LOADS",
+    "BOOTLEG_ADA_FEEDBACK",
+    "BOOTLEG_BINDLESS_WIDE",
+    "BOOTLEG_BOUNDED_ROOT_BYTES",
+    "BOOTLEG_BUNDLE_TABLE_SRVS",
+    "BOOTLEG_BVH_FENCES",
+    "BOOTLEG_CLASSIFIER_UINT",
+    "BOOTLEG_COHERENT_VIEWS",
+    "BOOTLEG_EARLY_DEPTH_RECOVER",
+    "BOOTLEG_EXACT_VIEW_ID",
+    "BOOTLEG_EXEC_CLEANUP",
+    "BOOTLEG_EXEC_EDGES",
+    "BOOTLEG_F16_NATIVE",
+    "BOOTLEG_FORWARD_RAW_LANES",
+    "BOOTLEG_GFX_REG_OPT",
+    "BOOTLEG_HALF_INDEX",
+    "BOOTLEG_HEAP_FIRST_LANE",
+    "BOOTLEG_HEAP_NONUNIFORM",
+    "BOOTLEG_INPUT_CASTS",
+    "BOOTLEG_INTERP_HIGH_HALF",
+    "BOOTLEG_JOINED_TABLES",
+    "BOOTLEG_LIGHTING_GATES",
+    "BOOTLEG_LOCAL_INPUTS",
+    "BOOTLEG_LOCAL_LANE_READS",
+    "BOOTLEG_LOOP_LIGHTING_GATES",
+    "BOOTLEG_LOOP_REPORT",
+    "BOOTLEG_LOOP_SHAPE",
+    "BOOTLEG_LOOP_SHAPE_DEMOTE",
+    "BOOTLEG_LOOP_SHAPE_OFF",
+    "BOOTLEG_MATERIAL_READS",
+    "BOOTLEG_MESH_EDGE_FLAGS",
+    "BOOTLEG_MESH_EXACT",
+    "BOOTLEG_MESH_THREAD_BOUNDS",
+    "BOOTLEG_NEXTGEN_CODEGEN",
+    "BOOTLEG_NO_LIVE_QUADS",
+    "BOOTLEG_PACKED_SHIFTS",
+    "BOOTLEG_PAIRED_SHADOWS",
+    "BOOTLEG_PINGPONG_EXCHANGE",
+    "BOOTLEG_PIXEL_WAVE_SKIP",
+    "BOOTLEG_PLAIN_INTS",
+    "BOOTLEG_PROMOTE_BINDINGS",
+    "BOOTLEG_PROMOTE_CBVS",
+    "BOOTLEG_PROMOTE_SAMPLERS",
+    "BOOTLEG_PROMOTE_SRVS",
+    "BOOTLEG_PROMOTE_TABLE_SRVS",
+    "BOOTLEG_PROMOTE_TABLE_UAVS",
+    "BOOTLEG_REMATERIALIZE",
+    "BOOTLEG_ROOT_BUDGET_GUARD",
+    "BOOTLEG_SCHED_LOADS",
+    "BOOTLEG_SHADER_LOOP_LIMIT",
+    "BOOTLEG_SHADER_OPT",
+    "BOOTLEG_SHADOW_CS_RELIEF",
+    "BOOTLEG_STAGE_WEIGHTS",
+    "BOOTLEG_UNIFIED_ABI_PLANNER",
+    "BOOTLEG_WAVE32_INTRINSICS",
+    "BOOTLEG_WAVE_FAST_SKIP",
+    "BOOTLEG_WAVE_UNIFORM_OPT",
 ];
 
 /// Keep the paired-code allocator fallback and the three paired shadow routes
-/// independently reversible via `KOVAK_PAIRED_SHADOWS=0` (adapted from
+/// independently reversible via `BOOTLEG_PAIRED_SHADOWS=0` (adapted from
 /// @frizzynero / nerofrizzy/Whiskey v0.1.1).
 pub(crate) fn paired_shadows() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| {
-        !std::env::var("KOVAK_PAIRED_SHADOWS")
+        !std::env::var("BOOTLEG_PAIRED_SHADOWS")
             .is_ok_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off"))
     })
 }
@@ -233,7 +233,7 @@ mod sources_completeness_tests {
         let abi_src = std::fs::read_to_string(src_root.join("emit/abi.rs")).unwrap();
         assert!(
             listed.iter().any(|&s| s == abi_src),
-            "kovak_shader::sources() must include emit/abi.rs"
+            "bootleg_shader::sources() must include emit/abi.rs"
         );
         for rel in files {
             // Excluded per sources() contract: per-hash rule tables and test-only files.
@@ -247,7 +247,7 @@ mod sources_completeness_tests {
             let content = std::fs::read_to_string(src_root.join(&rel)).unwrap();
             assert!(
                 listed.iter().any(|&s| s == content),
-                "kovak_shader::sources() is missing {rel}"
+                "bootleg_shader::sources() is missing {rel}"
             );
         }
     }

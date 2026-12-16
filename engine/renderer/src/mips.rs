@@ -114,7 +114,7 @@
 //! host texture of a description and first level is one shape,
 //! `crate::texevents::handle_shape`; the kind and `shifted` change only
 //! where the read's bytes lie, which the detiling undoes). That is a
-//! premise, checked by `KOVAK_KEPT_CHECK` ([`kept_check`]).
+//! premise, checked by `BOOTLEG_KEPT_CHECK` ([`kept_check`]).
 //!
 //! The store ([`Store`], under the handles' lock) indexes every complete
 //! such texture on the card by its name, with its users: the handles that
@@ -233,7 +233,7 @@
 //! name; a name found with another description than the change's (the name
 //! does not name one texture); a read made for a change answered from the
 //! store; levels detiled again that differ from what filled the found
-//! texture (`KOVAK_KEPT_CHECK`); no budget reported for the card.
+//! texture (`BOOTLEG_KEPT_CHECK`); no budget reported for the card.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
@@ -442,12 +442,12 @@ struct Buffer {
 /// map's, and one per storage request that names memory in them, from the
 /// request's enqueue to its end ([`Hold`]).
 ///
-/// With the pool ([`read_pool`], `KOVAK_MIPS_READ_POOL`, default on) the bytes
+/// With the pool ([`read_pool`], `BOOTLEG_MIPS_READ_POOL`, default on) the bytes
 /// are a block of a power-of-two size class, taken from the blocks earlier
 /// buffers gave back where there is one, and given back to them at the end
 /// (up to [`POOL_BYTES`]); reused blocks need no clearing: the storage queue writes
 /// every byte of a request's destination, those its decode does not reach
-/// as zeros (`kovak_hle` dstorage `into_destination`), and a buffer is read
+/// as zeros (`bootleg_hle` dstorage `into_destination`), and a buffer is read
 /// only once every byte of it has landed from requests that did not fail.
 /// The read's thread then neither zeroes nor faults pages in (14 ms in one
 /// frame of a trace, under the handles' lock). Off: zeroed bytes of their
@@ -524,7 +524,7 @@ static POOL_MISSES: AtomicU64 = AtomicU64::new(0);
 /// Whether read buffers come from the pool ([`Memory`]).
 fn read_pool() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    crate::perf_flags::env_bool(&ON, "KOVAK_MIPS_READ_POOL", "pooled mip read buffers")
+    crate::perf_flags::env_bool(&ON, "BOOTLEG_MIPS_READ_POOL", "pooled mip read buffers")
 }
 
 impl Memory {
@@ -886,7 +886,7 @@ fn read_levels(r: &Record, c: &Change, shape: &Shape, offset: u64, len: usize) -
     let layout = shape.layout();
     if offset == 0 && len as u64 >= layout.size && r.range.kind == Kind::InPlace
         && !r.range.shifted && !c.found && c.new.0 < c.new.1 && c.new.1 < layout.desc.mips
-        && layout.desc.dimension == kovak_formats::texture::Dimension::Tex2d
+        && layout.desc.dimension == bootleg_formats::texture::Dimension::Tex2d
         && (r.shown.as_ref().is_none_or(|(base, ..)| *base > c.new.1)
             || r.changes.front().is_some_and(|front| front.id != c.id))
     {
@@ -1113,7 +1113,7 @@ pub unsafe extern "system" fn view(resource: *const [u32; 14], desc: *const [u32
 /// [`view`], also for device method 0x230 called with a handle
 /// (`via_device`: a view writer the front end does not replace; counted).
 pub(crate) fn view_of(resource: &[u32; 14], desc: &[u32; 16], slot: u64, via_device: bool) {
-    let _zone = kovak_tracy::zone_fine!("mips: a view of a handle");
+    let _zone = bootleg_tracy::zone_fine!("mips: a view of a handle");
     let handle = u64::from(desc[10]) | u64::from(desc[11]) << 32;
     add(if via_device { VIEWS_DEVICE } else { VIEWS }, 1);
     let first = crate::resource::first_mip(desc);
@@ -1161,7 +1161,7 @@ pub enum Destination {
 }
 
 /// Where the storage queue writes a request's bytes, asked when the request
-/// is enqueued and kept with it to its end (`kovak_hle` dstorage
+/// is enqueued and kept with it to its end (`bootleg_hle` dstorage
 /// `enqueue_request`, `into_destination`, [`landed`]): from then on the
 /// request names the memory, so a buffer's memory is held from then on.
 pub fn destination(at: usize, len: usize) -> Destination {
@@ -1211,7 +1211,7 @@ fn cover(landed: &mut BTreeMap<usize, usize>, from: usize, to: usize) -> (usize,
     (end - start - before, twice)
 }
 
-/// A storage request into `into` ended, `ok` or failed (`kovak_hle`
+/// A storage request into `into` ended, `ok` or failed (`bootleg_hle`
 /// dstorage, on the worker, before the status entry after it is written).
 /// If that lies in a transient buffer, the bytes it names are landed; the
 /// buffer whose every byte has then landed is detiled here and its uploads
@@ -1228,7 +1228,7 @@ pub fn landed(into: Destination, ok: bool) {
         Change { id: u64, shape: Arc<Shape>, hosted: Arc<Hosted>, new: (u32, u32), cpu: bool, image: Image, origin: (Kind, bool) },
         Check(Box<Check>, Image),
     }
-    type Image = Option<(Option<kovak_formats::texture::Layout>, u32)>;
+    type Image = Option<(Option<bootleg_formats::texture::Layout>, u32)>;
     let mut pending = None;
     let complete = with_mips(|m| {
         // The hold keeps the memory, so no other buffer starts at its
@@ -1763,7 +1763,7 @@ impl<T: Send + 'static> Ahead<T> {
     fn start(name: &'static str, most: usize, work: impl Fn(T) + Send + 'static) -> Option<Ahead<T>> {
         let (to, from) = mpsc::sync_channel::<T>(most);
         let run = move || {
-            kovak_tracy::thread_name(name);
+            bootleg_tracy::thread_name(name);
             let mut panics = 0u64;
             while let Ok(thing) = from.recv() {
                 if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(thing))).is_err() {
@@ -1840,7 +1840,7 @@ unsafe fn piece_hash(data: *const u8, f: &D3D12_PLACED_SUBRESOURCE_FOOTPRINT, ro
 /// `first`, as the title shifts it (`desc_rewrite_texture_srv_mip_range`
 /// 0x144ECC6C6: the width and the height shifted right by `first`, `first`
 /// levels fewer).
-fn shifted_layout(key: &[u32; 14], first: u32) -> Option<kovak_formats::texture::Layout> {
+fn shifted_layout(key: &[u32; 14], first: u32) -> Option<bootleg_formats::texture::Layout> {
     let mut k = *key;
     let width = ((u64::from(k[5]) << 32) | u64::from(k[4])) >> (first & 0x3F);
     k[4] = width as u32;
@@ -1853,7 +1853,7 @@ fn shifted_layout(key: &[u32; 14], first: u32) -> Option<kovak_formats::texture:
 
 /// Where the layout puts level `level` of slice `slice` in the range's
 /// image: `[start, end)`.
-fn place(layout: &kovak_formats::texture::Layout, level: u32, slice: u32) -> (u64, u64) {
+fn place(layout: &bootleg_formats::texture::Layout, level: u32, slice: u32) -> (u64, u64) {
     let m = &layout.mips[level as usize];
     let start = u64::from(slice) * layout.slice_size + m.offset;
     let extent = match m.tail {
@@ -1909,13 +1909,13 @@ fn footprint(d: &D3D12_RESOURCE_DESC, sub: u32) -> Option<(D3D12_PLACED_SUBRESOU
 /// others at 0, never detiled from it). Its detiling of a level reads the
 /// level's bytes where the full layout's would read them in the image.
 fn relocated(
-    layout: &kovak_formats::texture::Layout,
+    layout: &bootleg_formats::texture::Layout,
     slice: u32,
     offset: u64,
     len: u64,
     pieces: &[(u32, u32)],
     shift: u32,
-) -> kovak_formats::texture::Layout {
+) -> bootleg_formats::texture::Layout {
     let mut r = layout.clone();
     r.slices = 1;
     r.slice_size = len;
@@ -1946,12 +1946,12 @@ fn detile(
     offset: u64,
     bytes: &[u8],
     cpu: bool,
-    image: Option<&(kovak_formats::texture::Layout, u32)>,
+    image: Option<&(bootleg_formats::texture::Layout, u32)>,
     count: usize,
     hashes: bool,
     gpu: bool,
 ) -> Detiled {
-    let _zone = kovak_tracy::zone!("mips: detile a read");
+    let _zone = bootleg_tracy::zone!("mips: detile a read");
     let mut d = Detiled {
         upload: None,
         gpu: Vec::new(),
@@ -1965,7 +1965,7 @@ fn detile(
         Some((layout, shift)) => (layout, *shift),
         None => (shape.layout(), 0),
     };
-    let three_d = layout.desc.dimension == kovak_formats::texture::Dimension::Tex3d;
+    let three_d = layout.desc.dimension == bootleg_formats::texture::Dimension::Tex3d;
     let len = bytes.len() as u64;
     let end = offset + len;
     let whole = offset == 0 && len >= layout.size;
@@ -2226,7 +2226,7 @@ fn advance_until(
             // wait for or initiate allocation on the storage thread.
             if !c.found && let Some(shape) = &c.shape {
                 let layout = shape.layout();
-                let volume = layout.desc.dimension == kovak_formats::texture::Dimension::Tex3d;
+                let volume = layout.desc.dimension == bootleg_formats::texture::Dimension::Tex3d;
                 if (volume || r.shown_whole)
                     && (c.first >= layout.desc.mips
                         || missing_pieces(shape, c.new, &c.done) != 0)
@@ -2248,7 +2248,7 @@ fn advance_until(
 
 fn missing_pieces(shape: &Shape, new: (u32, u32), done: &BTreeSet<(u32, u32)>) -> usize {
     let layout = shape.layout();
-    let volume = layout.desc.dimension == kovak_formats::texture::Dimension::Tex3d;
+    let volume = layout.desc.dimension == bootleg_formats::texture::Dimension::Tex3d;
     let slices = if volume { 1 } else { layout.slices };
     (new.0..new.1.min(layout.desc.mips))
         .flat_map(|level| (0..slices).map(move |slice| (level, slice)))
@@ -2297,7 +2297,7 @@ fn complete(
         return;
     }
     let layout = shape.layout();
-    let three_d = layout.desc.dimension == kovak_formats::texture::Dimension::Tex3d;
+    let three_d = layout.desc.dimension == bootleg_formats::texture::Dimension::Tex3d;
     let slices = if three_d { 1 } else { layout.slices };
     let missing = missing_pieces(&shape, c.new, &c.done);
     if missing > 0 {
@@ -2656,11 +2656,11 @@ fn kept_limit(target: u64, cap: Option<u64>) -> u64 {
     cap.unwrap_or_else(|| (target / 24).clamp(128 << 20, 512 << 20))
 }
 
-/// `KOVAK_KEPT_MIPS_MB=<n>`: an optional override of [`kept_limit`], in MiB.
+/// `BOOTLEG_KEPT_MIPS_MB=<n>`: an optional override of [`kept_limit`], in MiB.
 fn kept_cap() -> Option<u64> {
     static CAP: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     *CAP.get_or_init(|| {
-        std::env::var("KOVAK_KEPT_MIPS_MB")
+        std::env::var("BOOTLEG_KEPT_MIPS_MB")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
             .and_then(|mb| mb.checked_shl(20))
@@ -2757,7 +2757,7 @@ fn try_trim(mips: &RwLock<Option<Mips>>, last: &AtomicU64, frame: u64) -> bool {
 // gone. Textures of several planes are left where they are.
 //
 // By default, submit places textures under pressure, outside the handles
-// lock. KOVAK_COMPACT_TEXTURES=worker tests background placement under the
+// lock. BOOTLEG_COMPACT_TEXTURES=worker tests background placement under the
 // same pressure policy. Both publish on submit. 0 disables compaction,
 // and always forces fragmentation checks even without pressure.
 
@@ -2830,17 +2830,17 @@ fn single_plane_subresources(desc: &D3D12_RESOURCE_DESC) -> Option<u32> {
 
 fn current_compaction_mode() -> CompactionMode {
     static MODE: OnceLock<CompactionMode> = OnceLock::new();
-    *MODE.get_or_init(|| compaction_mode(std::env::var("KOVAK_COMPACT_TEXTURES").ok().as_deref()))
+    *MODE.get_or_init(|| compaction_mode(std::env::var("BOOTLEG_COMPACT_TEXTURES").ok().as_deref()))
 }
 
 // Same-thread supplements to texheap::sparse and texheap::relocate.
 // Read immediately after the respective synchronous call. The shim
 // returns owned values only, never pointers into its heap table.
 unsafe extern "C" {
-    fn kovak_d3d12ma_sparse_stats(pooled: *mut u64, taken: *mut u64, page: *mut u64, revisions: *mut u64, count: u64) -> i32;
+    fn bootleg_d3d12ma_sparse_stats(pooled: *mut u64, taken: *mut u64, page: *mut u64, revisions: *mut u64, count: u64) -> i32;
     #[cfg(test)]
-    fn kovak_d3d12ma_sparse_page(scan: u64, count: u64, cap: u64) -> u64;
-    fn kovak_d3d12ma_last_refusal() -> u32;
+    fn bootleg_d3d12ma_sparse_page(scan: u64, count: u64, cap: u64) -> u64;
+    fn bootleg_d3d12ma_last_refusal() -> u32;
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -2881,7 +2881,7 @@ fn sparse_heaps() -> Option<SparseHeaps> {
     let mut revisions = [0; COMPACT_HEAPS];
     // SAFETY: sparse returns at most COMPACT_HEAPS ids. The shim checks
     // its own capacity before copying one revision per returned id.
-    let ok = unsafe { kovak_d3d12ma_sparse_stats(&mut pooled, &mut taken, &mut page, revisions.as_mut_ptr(), ids.len() as u64) };
+    let ok = unsafe { bootleg_d3d12ma_sparse_stats(&mut pooled, &mut taken, &mut page, revisions.as_mut_ptr(), ids.len() as u64) };
     if ok == 0 || !movable_pools(pooled, taken, crate::texheap::block(), free, card_over) {
         return None;
     }
@@ -2910,7 +2910,7 @@ pub(crate) fn compacted() -> [u64; 4] {
     std::array::from_fn(|i| COMPACTED[i].load(Relaxed))
 }
 
-/// Diagnostics builds with `KOVAK_KEPT_CHECK=1` (read once): a change
+/// Diagnostics builds with `BOOTLEG_KEPT_CHECK=1` (read once): a change
 /// answered from the store is still read and detiled as before, and the
 /// hash of each piece it detiles is compared with the hash of what filled
 /// the found texture there ([`Stored::hashes`], made at its fill and
@@ -2920,7 +2920,7 @@ fn kept_check() -> bool {
     #[cfg(feature = "diagnostics")]
     {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| std::env::var_os("KOVAK_KEPT_CHECK").is_some_and(|v| v == "1"))
+        *ON.get_or_init(|| std::env::var_os("BOOTLEG_KEPT_CHECK").is_some_and(|v| v == "1"))
     }
     #[cfg(not(feature = "diagnostics"))]
     false
@@ -3099,7 +3099,7 @@ thread_local! {
 /// worker owns the snapshot. If it cannot be staged, detiling runs inline.
 /// The texture rests in shader-read and copy-source states. Never returns 0.
 pub fn hand_out_loaded(l: &Loaded) -> u64 {
-    let _zone = kovak_tracy::zone!("mips: a loaded texture handed out");
+    let _zone = bootleg_tracy::zone!("mips: a loaded texture handed out");
     add(LOADED_HANDED, 1);
     let key = crate::resource::placed_desc_key(&l.desc);
     let shape = crate::texevents::handle_shape(&key, 0);
@@ -3298,7 +3298,7 @@ fn loaded_detile(texture: usize, shape: &Arc<Shape>, hosted: &Arc<Hosted>, bytes
     let layout = shape.layout();
     let mips = layout.desc.mips;
     let d = detile(shape, hosted, (0, mips), 0, bytes, false, None, LOADED_BYTES, false, false);
-    let slices = if layout.desc.dimension == kovak_formats::texture::Dimension::Tex3d { 1 } else { layout.slices };
+    let slices = if layout.desc.dimension == bootleg_formats::texture::Dimension::Tex3d { 1 } else { layout.slices };
     let missing = ((mips * slices) as usize).saturating_sub(d.done.len());
     if d.misplaced || missing > 0 {
         premise(PLACE, || {
@@ -3580,7 +3580,7 @@ pub fn level_image(handle: u64, level: u32) -> Option<CpuImage> {
 /// Row reconstruction needs the failure reason for its per-handle warning.
 /// Other CPU readers only need the existing per-kind diagnostic.
 fn read_level(handle: u64, level: u32, detail: bool) -> Result<CpuImage, String> {
-    let _zone = kovak_tracy::zone!("mips: a loaded level's image");
+    let _zone = bootleg_tracy::zone!("mips: a loaded level's image");
     enum Got {
         Image(CpuImage),
         Card(Arc<Hosted>, Plan),
@@ -3700,10 +3700,10 @@ pub fn memory_start(handle: u64, len: usize) -> Result<Arc<[u8]>, String> {
         Source::Saved(bytes) => return Ok(bytes),
         Source::Rebuild(shape, epoch) => (shape, epoch),
     };
-    let _zone = kovak_tracy::zone!("mips: a loaded texture's memory rebuilt");
+    let _zone = bootleg_tracy::zone!("mips: a loaded texture's memory rebuilt");
     let layout = shape.layout();
     let len = len.min(layout.size as usize);
-    let three_d = layout.desc.dimension == kovak_formats::texture::Dimension::Tex3d;
+    let three_d = layout.desc.dimension == bootleg_formats::texture::Dimension::Tex3d;
     let slices = if three_d { 1 } else { layout.slices };
     let mut tiled = vec![0u8; layout.size as usize];
     for level in 0..layout.desc.mips.min(layout.mips.len() as u32) {
@@ -3952,7 +3952,7 @@ const PREMISE_NAMES: [&str; PREMISES] = [
     "a mip texture with no name (no file record for its texinfo, or the texinfo before its file's table): never kept",
     "a name found in the store with another description than the change's (the name does not name one texture)",
     "a read made for a change answered from the store",
-    "a piece of a found texture detiled again differs from what filled it (KOVAK_KEPT_CHECK; expected 0)",
+    "a piece of a found texture detiled again differs from what filled it (BOOTLEG_KEPT_CHECK; expected 0)",
     "no budget reported for the card's memory (nothing is kept)",
 ];
 /// Since the start, in every build.
@@ -4222,7 +4222,7 @@ mod row_tests {
 
     #[test]
     fn a_short_placement_keeps_only_the_detiled_level_readable_after_submission_and_compaction() {
-        use kovak_formats::texture::{Desc, Dimension, Layout, Swizzle};
+        use bootleg_formats::texture::{Desc, Dimension, Layout, Swizzle};
         let layout = Layout::new(&Desc {
             dimension: Dimension::Tex2d,
             width: 64,

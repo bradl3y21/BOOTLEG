@@ -9,7 +9,7 @@ use std::alloc::{Layout, alloc_zeroed, dealloc};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
-use kovak_formats::texture;
+use bootleg_formats::texture;
 
 use crate::object::{
     self, E_INVALIDARG, E_OUTOFMEMORY, HEAP, HRESULT, Iid, Object, RESOURCE, S_OK, Table, This,
@@ -159,7 +159,7 @@ pub(crate) fn element(format: u32) -> Option<(u64, u64)> {
 }
 
 /// A texture's layout in console memory, as the console's layout library
-/// gives it (`kovak-hle`'s `xg` serves the same): the description's
+/// gives it (`bootleg-hle`'s `xg` serves the same): the description's
 /// layout field is `0x100 | swizzle mode`, 1 linear, 0 the library's pick.
 pub(crate) fn texture_layout(desc: &ResourceDesc) -> Option<texture::Texture> {
     use texture::{Dimension, Swizzle, TextureDesc};
@@ -2436,7 +2436,7 @@ fn host_texture(
     // heap that stays (`crate::texheap`), not a committed texture of its
     // own, which the title's streaming would make by the thousand a second.
     let Some(title) = title else {
-        let _zone = kovak_tracy::zone!("host texture: placed in a heap");
+        let _zone = bootleg_tracy::zone!("host texture: placed in a heap");
         let state = D3D12_RESOURCE_STATES(crate::host::legal_for(d.flags, crate::host::texture_state(state)) as i32);
         let (texture, bytes) = crate::texheap::texture(host, (&raw const d).cast(), state)?;
         name(&texture, false);
@@ -2472,7 +2472,7 @@ fn host_texture(
     let in_pool = if at != 0 { crate::poolheap::texture(at, &plain) } else { None };
     // A read-only texture (no target, depth or unordered flag) is created
     // not resident and handed to the paging queue, the host queues waiting
-    // for it (`crate::residency`, `KOVAK_ASYNC_RESIDENT`): its creation then
+    // for it (`crate::residency`, `BOOTLEG_ASYNC_RESIDENT`): its creation then
     // does not wait for the paging on the title's thread.
     let heap_flags = std::cell::Cell::new(if d.flags & (TARGET | DEPTH | UNORDERED) == 0 {
         crate::residency::texture_heap_flag(&host.device)
@@ -2490,7 +2490,7 @@ fn host_texture(
             };
             let made = match place {
                 crate::poolheap::Where::Placed(pool_heap, offset) => {
-                    let _zone = kovak_tracy::zone!("host texture: CreatePlacedResource2");
+                    let _zone = bootleg_tracy::zone!("host texture: CreatePlacedResource2");
                     // SAFETY: as the committed creation below, in a live heap at
                     // an offset of its layout's.
                     unsafe {
@@ -2506,7 +2506,7 @@ fn host_texture(
                     }
                 }
                 crate::poolheap::Where::Tiled(..) => {
-                    let _zone = kovak_tracy::zone!("host texture: CreateReservedResource2");
+                    let _zone = bootleg_tracy::zone!("host texture: CreateReservedResource2");
                     let reserved = crate::poolheap::reserved_desc(&plain);
                     // SAFETY: as the committed creation below, a texture
                     // in 64 KiB tiles; its tiles are mapped before any list
@@ -2547,7 +2547,7 @@ fn host_texture(
                 }
             }
         }
-        let _zone = kovak_tracy::zone!("host texture: CreateCommittedResource3");
+        let _zone = bootleg_tracy::zone!("host texture: CreateCommittedResource3");
         // SAFETY: a description of the host's layout, a clear value of the
         // same (format, then color or depth and stencil), the formats as
         // many as given; the out pointer is ours.

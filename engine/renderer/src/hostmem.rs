@@ -350,7 +350,7 @@ pub(crate) fn now() -> Account {
 static TITLE_WC_HEAP: AtomicU64 = AtomicU64::new(0);
 
 /// Names the title's write-combined heap's allocator (the object's address;
-/// `kovak_game::hooks::Capacities::wc_heap_allocator`), for the line's
+/// `bootleg_game::hooks::Capacities::wc_heap_allocator`), for the line's
 /// reading of how full that heap is: the title stops at a break when an
 /// allocation finds no room in it.
 pub fn title_wc_heap(allocator: usize) {
@@ -373,12 +373,12 @@ fn title_wc_heap_use() -> Option<[u64; 3]> {
 
 /// How often the line is written.
 const EVERY: Duration = Duration::from_secs(30);
-/// How often the line is written when `KOVAK_MEM_LOG=1` is set in release builds.
+/// How often the line is written when `BOOTLEG_MEM_LOG=1` is set in release builds.
 const EVERY_MEM_LOG: Duration = Duration::from_secs(10);
 
 fn mem_log_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("KOVAK_MEM_LOG").as_deref() == Ok("1"))
+    *ON.get_or_init(|| std::env::var("BOOTLEG_MEM_LOG").as_deref() == Ok("1"))
 }
 
 /// When the line was last written, in milliseconds from [`START`]; whether

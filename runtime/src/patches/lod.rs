@@ -1,5 +1,5 @@
 //! Draw distances the layer changes as the title starts: the `tree_fix` option and the
-//! distance multipliers of the untested page (`kovak_game::settings::Lod`). Game build
+//! distance multipliers of the untested page (`bootleg_game::settings::Lod`). Game build
 //! 1.0.2.1; every site's first bytes are compared before it is detoured, and a build whose
 //! bytes differ is left alone.
 //!
@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use kovak_game::settings::{Lod, Target};
+use bootleg_game::settings::{Lod, Target};
 
 #[path = "lod_hashes.rs"]
 mod hashes;
@@ -193,7 +193,7 @@ extern "system" fn get(hash: u32, default: f32) -> f32 {
 
 /// The multiplier this run gives an option; `None` at 100% or default.
 fn scale_of(target: Target) -> Option<f32> {
-    let v = kovak_hle::settings::start_value(target)? as f32;
+    let v = bootleg_hle::settings::start_value(target)? as f32;
     (v.is_finite() && v > 0.0 && (v - 1.0).abs() > 1e-4).then_some(v)
 }
 
@@ -213,7 +213,7 @@ pub fn install(base: usize) {
             // SAFETY: the function's head (compared above; four whole push instructions, no
             // branch or RIP-relative operand); the hook has its signature; no title code runs yet.
             match unsafe {
-                kovak_loader::detour(base + BATCH_INIT, &BATCH_HEAD[..BATCH_DISPLACED], &[], batch_init as *const () as usize, &BATCH_ORIGINAL)
+                bootleg_loader::detour(base + BATCH_INIT, &BATCH_HEAD[..BATCH_DISPLACED], &[], batch_init as *const () as usize, &BATCH_ORIGINAL)
             } {
                 Ok(()) => tracing::info!("lod: tree_fix: batch init at title+{BATCH_INIT:#x} detoured; batch distances x{scale}"),
                 Err(e) => tracing::warn!("lod: tree_fix: batch init at title+{BATCH_INIT:#x} not detoured: {e}"),
@@ -230,7 +230,7 @@ pub fn install(base: usize) {
             // RIP-relative operand among the seven displaced); the hook has its signature; no
             // title code runs yet.
             match unsafe {
-                kovak_loader::detour(
+                bootleg_loader::detour(
                     base + ARCHETYPE_INIT,
                     &ARCHETYPE_HEAD[..ARCHETYPE_DISPLACED],
                     &[],
@@ -267,7 +267,7 @@ pub fn install(base: usize) {
     let _ = GET_TABLE.set(table);
     // SAFETY: the getter's head (compared above; whole instructions, no branch or RIP-relative
     // operand among the five displaced); the hook has its signature; no title code runs yet.
-    match unsafe { kovak_loader::detour(base + GET, &GET_HEAD[..GET_DISPLACED], &[], get as *const () as usize, &GET_ORIGINAL) } {
+    match unsafe { bootleg_loader::detour(base + GET, &GET_HEAD[..GET_DISPLACED], &[], get as *const () as usize, &GET_ORIGINAL) } {
         Ok(()) => tracing::info!("lod: visualsettings getter at title+{GET:#x} detoured; {n} values scaled"),
         Err(e) => tracing::warn!("lod: visualsettings getter at title+{GET:#x} not detoured: {e}"),
     }

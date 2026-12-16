@@ -1,4 +1,4 @@
-//! `kovak_shader::sources` (part of what identifies the translator, and so
+//! `bootleg_shader::sources` (part of what identifies the translator, and so
 //! of every kept translation's key) holds every source of the crate but the
 //! data entries of the rules by hash and the files only tests compile, each
 //! exactly once.
@@ -61,9 +61,9 @@ fn sources_holds_every_source_but_the_data_entries_once() {
     rust_files(&src, &mut files);
     files.sort();
 
-    let sources = kovak_shader::sources();
+    let sources = bootleg_shader::sources();
     let listed: HashSet<&str> = sources.iter().copied().collect();
-    assert_eq!(listed.len(), sources.len(), "duplicate entry in `kovak_shader::sources`");
+    assert_eq!(listed.len(), sources.len(), "duplicate entry in `bootleg_shader::sources`");
 
     let mut missing = Vec::new();
     let mut code = 0usize;
@@ -94,13 +94,13 @@ fn sources_holds_every_source_but_the_data_entries_once() {
     }
     assert!(
         missing.is_empty(),
-        "add to `kovak_shader::sources`: {}",
+        "add to `bootleg_shader::sources`: {}",
         missing.join(", ")
     );
     assert_eq!(
         sources.len(),
         code,
-        "`kovak_shader::sources` holds an entry twice"
+        "`bootleg_shader::sources` holds an entry twice"
     );
 }
 
@@ -115,7 +115,7 @@ fn only_modules_declared_for_tests_are_left_out() {
     for name in ["emit/lower.rs", "emit/mod.rs", "lib.rs", "emit/bitcode/opt.rs"] {
         assert!(!test_only(&src, name), "{name}");
     }
-    let sources = kovak_shader::sources();
+    let sources = bootleg_shader::sources();
     for exempt in ["emit/widen_tests.rs", "ir/tests.rs"] {
         let tests = std::fs::read_to_string(src.join(exempt)).unwrap();
         assert!(

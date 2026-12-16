@@ -717,7 +717,7 @@ fn recorded_inputs(list: &HostList, title_list: This, d: &Dispatched) -> Option<
     if !wants_inputs() {
         return None;
     }
-    let _zone = kovak_tracy::zone!("frame generation: copy the frame's inputs");
+    let _zone = bootleg_tracy::zone!("frame generation: copy the frame's inputs");
     let (Some(depth), Some(vectors)) = (crate::resource::host_copy(d.depth), crate::resource::host_copy(d.vectors)) else {
         missed_upscale(Some(title_list));
         return None;
@@ -1377,7 +1377,7 @@ impl Presenting {
     }
 
     fn present(&self) {
-        let _zone = kovak_tracy::zone!("frame generation: swap chain Present");
+        let _zone = bootleg_tracy::zone!("frame generation: swap chain Present");
         let (sync_interval, flags) = crate::host::present_params();
         // SAFETY: our swap chain, whose current buffer a list on the queue writes.
         crate::host::presented(unsafe { self.swap_chain.Present(sync_interval, flags) });
@@ -1455,7 +1455,7 @@ impl Presenting {
 
 /// Makes FSR's context for `made`.
 fn make_feature(made: Made) -> Option<Feature> {
-    let _zone = kovak_tracy::zone!("frame generation: make the feature");
+    let _zone = bootleg_tracy::zone!("frame generation: make the feature");
     let (picture, render) = (made.picture, made.render);
     // (What the context takes of the card is in no pool of the account:
     // the system's figures around its making say it.)
@@ -1633,7 +1633,7 @@ pub(crate) fn present(
         drop_finished(&mut presenting);
         return false;
     }
-    let _zone = kovak_tracy::zone!("frame generation: present");
+    let _zone = bootleg_tracy::zone!("frame generation: present");
     let each = switch(&mut presenting, host, swap_chain, (window, format), target);
     if each == 0 {
         return false;
@@ -1970,7 +1970,7 @@ fn streamline_frame(
     plain: bool,
     count: u32,
 ) -> bool {
-    let _zone = kovak_tracy::zone!("frame generation: Streamline's inputs");
+    let _zone = bootleg_tracy::zone!("frame generation: Streamline's inputs");
     let changed = count != SL_EACH.load(Relaxed);
     if changed {
         if count == 0 {
@@ -2408,7 +2408,7 @@ fn pacer() {
                     if let Some(p) = presenting.as_mut()
                         && let Some((_, shown)) = p.waiting.pop_front()
                     {
-                        let _zone = kovak_tracy::zone!("frame generation: show a waiting picture");
+                        let _zone = bootleg_tracy::zone!("frame generation: show a waiting picture");
                         p.show(host, shown);
                     }
                     presenting

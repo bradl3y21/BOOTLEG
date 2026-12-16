@@ -26,15 +26,15 @@ pub const ROOT_CBV_SPACE: u32 = 1;
 pub const PROMOTED_TABLE_SRV_SPACE: u32 = 2;
 /// First shader register (`b<PROMOTED_CBV_BASE>` in [`ROOT_CBV_SPACE`]) used
 /// for static table-bound constant buffers promoted to native root CBVs
-/// (`KOVAK_PROMOTE_CBVS`).
+/// (`BOOTLEG_PROMOTE_CBVS`).
 pub const PROMOTED_CBV_BASE: u8 = 128;
 /// First shader register (`t<PROMOTED_SRV_BASE>` in [`ROOT_CBV_SPACE`]) used
 /// for static read-only raw/structured table buffer SRVs promoted to native
-/// root SRVs (`KOVAK_PROMOTE_SRVS`).
+/// root SRVs (`BOOTLEG_PROMOTE_SRVS`).
 pub const PROMOTED_SRV_BASE: u8 = 128;
 /// Bit position in a non-heap [`SLOT_TABLES`] word where `shift >> 2` (`0..=3`,
 /// for raw buffer view shifts 0, 4, 8 or 12) is packed when `HostShader::packed_shifts`
-/// is true (`KOVAK_PACKED_SHIFTS`).
+/// is true (`BOOTLEG_PACKED_SHIFTS`).
 pub const SHIFT_PACK_SHIFT: u32 = 28;
 /// Mask stripping [`BYTES_IN_HEAP`] and packed shift bits (`28..=31`) from a
 /// [`SLOT_TABLES`] word to recover the clean host view-heap slot index.
@@ -84,7 +84,7 @@ pub const VIEW_SIGNED: u32 = 1 << 30;
 pub const SLOT_SHIFTS: u8 = 253;
 
 /// The [`SLOT_SHIFTS`] dword of a host view heap slot that shows a host
-/// ray-tracing structure (`kovak_gpu::rt::show`), and of no other slot. A
+/// ray-tracing structure (`bootleg_gpu::rt::show`), and of no other slot. A
 /// replacement that picks a structure from the view heap by a slot it reads
 /// from memory (a light record's) traces only a slot with it
 /// (`shaders/replace/trace_shadow_rays.hlsli` `shows_structure`): any other
@@ -181,7 +181,7 @@ pub const MESH_REPORT_BUCKETS: u32 = 64;
 /// [`mesh_report_cell`], the rest unused.
 pub const MESH_REPORT_DWORDS: u32 = 16;
 
-/// The cells of a bucket of the mesh count report (`KOVAK_MESH_EXACT=report`
+/// The cells of a bucket of the mesh count report (`BOOTLEG_MESH_EXACT=report`
 /// or `verify`, [`super::mesh_exact`]): dword offsets in the bucket, each a
 /// running sum (u32, wrapping) the host reads and differences.
 pub mod mesh_report_cell {
@@ -1669,7 +1669,7 @@ impl Shader {
 
 fn early_depth_recover() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| super::lower::env_switch_on("KOVAK_EARLY_DEPTH_RECOVER"))
+    *ON.get_or_init(|| super::lower::env_switch_on("BOOTLEG_EARLY_DEPTH_RECOVER"))
 }
 
 fn program_signature(elements: &[SigElement], input: bool) -> Vec<u8> {

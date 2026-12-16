@@ -34,7 +34,7 @@ test('Mods safely renders every language and keeps file actions tied to their or
     assert.ok(html.includes(t('Native mods')))
     assert.ok(html.includes(t('Inactive')))
     assert.ok(html.includes(t('Live reload is off.')))
-    assert.ok(html.includes('KOVAK_NO_MODS=1'))
+    assert.ok(html.includes('BOOTLEG_NO_MODS=1'))
     assert.doesNotMatch(html, /<x>|<script>/)
     assert.match(html, /&lt;x&gt;&amp;\.asi/)
     const switches = inputs(html)

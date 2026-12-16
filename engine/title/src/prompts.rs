@@ -15,12 +15,12 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use kovak_core::pad::{
+use bootleg_core::pad::{
     PadControl, VK_BACK, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_TAB, VK_UP,
     fallback_key,
 };
-use kovak_formats::abc::{Abc, Body, Code, SPRITE_ASSET_ANCESTRY};
-use kovak_formats::gfx::{
+use bootleg_formats::abc::{Abc, Body, Code, SPRITE_ASSET_ANCESTRY};
+use bootleg_formats::gfx::{
     self, Change, Contour, Depth, Edge, Movie, Placement, Point, ShapeBody, Sprite,
 };
 
@@ -236,7 +236,7 @@ fn key_label(virtual_key: u8) -> Option<&'static str> {
 }
 
 /// The letter the player's keyboard prints where the US layout has each of A to Z, for
-/// the letters read by their place (`kovak_core::pad::LETTER_POSITIONS`): on AZERTY the
+/// the letters read by their place (`bootleg_core::pad::LETTER_POSITIONS`): on AZERTY the
 /// prompt for forward shows Z, the key pressed, not W. Unset: the US letters.
 static PRINTED: OnceLock<[u8; 26]> = OnceLock::new();
 
@@ -733,17 +733,17 @@ pub(crate) const LIVE_PLATFORM: &[u8] = b"platform_live";
 
 /// The class a live icon looks up each frame; the lookup hook answers it
 /// with the marker of the look picked now ([`LOOK_MARKERS`]).
-pub(crate) const LOOK_PROBE: &[u8] = b"kovak_look.Current";
+pub(crate) const LOOK_PROBE: &[u8] = b"bootleg_look.Current";
 
 /// Three standard looks plus the current on-foot and driving key caps.
 pub(crate) const LOOK_MARKERS: [&[u8]; LITERAL_LOOK + 1] = [
-    b"kovak_look.L0", b"kovak_look.L1", b"kovak_look.L2", b"kovak_look.L3", b"kovak_look.L4",
-    b"kovak_look.L5", b"kovak_look.L6", b"kovak_look.L7", b"kovak_look.L8", b"kovak_look.L9",
-    b"kovak_look.L10", b"kovak_look.L11", b"kovak_look.L12", b"kovak_look.L13",
-    b"kovak_look.L14", b"kovak_look.L15", b"kovak_look.L16", b"kovak_look.L17",
+    b"bootleg_look.L0", b"bootleg_look.L1", b"bootleg_look.L2", b"bootleg_look.L3", b"bootleg_look.L4",
+    b"bootleg_look.L5", b"bootleg_look.L6", b"bootleg_look.L7", b"bootleg_look.L8", b"bootleg_look.L9",
+    b"bootleg_look.L10", b"bootleg_look.L11", b"bootleg_look.L12", b"bootleg_look.L13",
+    b"bootleg_look.L14", b"bootleg_look.L15", b"bootleg_look.L16", b"bootleg_look.L17",
 ];
 
-const CAP_PROBE: &[u8] = b"kovak_look.Cap";
+const CAP_PROBE: &[u8] = b"bootleg_look.Cap";
 const DRIVE_PLATFORM: &[u8] = b"platform_drive";
 
 // One ASCII suffix per input keeps the lookup on the UI thread constant time.
@@ -760,7 +760,7 @@ fn cap_number(probe: &[u8]) -> Option<u8> {
 }
 
 /// The base of the live icon classes.
-const LIVE_BASE: &[u8] = b"kovak_live.LiveIcon";
+const LIVE_BASE: &[u8] = b"bootleg_live.LiveIcon";
 
 /// The class name of icon `number` under `platform`.
 pub(crate) fn icon_class(platform: &[u8], number: u32) -> Vec<u8> {
@@ -801,7 +801,7 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, Vec<Vec<u8>>)]) -> Option<()> {
     }
     // Most icons retain their original three children. Only the small
     // group with alternate key caps needs the rest. No glyph work per frame.
-    for (count, base_name) in [(3, LIVE_BASE), (LOOK_MARKERS.len(), &b"kovak_live.GameplayIcon"[..])] {
+    for (count, base_name) in [(3, LIVE_BASE), (LOOK_MARKERS.len(), &b"bootleg_live.GameplayIcon"[..])] {
         if !numbers.iter().any(|(_, classes)| classes.len() == count) {
             continue;
         }
@@ -820,11 +820,11 @@ fn live_base(
     let count = markers.len();
     let base = abc.class_name(base_name)?;
     let slots: Vec<_> = (0..count)
-        .map(|n| abc.qname(b"", format!("kovakLook{n}").as_bytes()))
+        .map(|n| abc.qname(b"", format!("bootlegLook{n}").as_bytes()))
         .collect();
-    let probe_slot = abc.qname(b"", b"kovakProbe");
-    let current_slot = abc.qname(b"", b"kovakCurrent");
-    let frame = abc.qname(b"", b"kovakFrame");
+    let probe_slot = abc.qname(b"", b"bootlegProbe");
+    let current_slot = abc.qname(b"", b"bootlegCurrent");
+    let frame = abc.qname(b"", b"bootlegFrame");
     let add_child = abc.qname(b"", b"addChild");
     let add_listener = abc.qname(b"", b"addEventListener");
     let enter_frame = abc.string(b"enterFrame");
@@ -863,7 +863,7 @@ fn live_base(
         locals: count as u32 + 2,
         code,
     };
-    // kovakFrame(event): the look picked now is the marker the probe gives;
+    // bootlegFrame(event): the look picked now is the marker the probe gives;
     // each look's instance is visible when it is that look's, the Xbox one
     // also when the probe gives neither other marker.
     let mut code = Code::new()
@@ -1209,8 +1209,8 @@ mod tests {
     use std::collections::HashMap;
     use std::time::{Duration, Instant};
 
-    use kovak_core::pad::{PadControl, VK_BACK, VK_RETURN, fallback_key};
-    use kovak_formats::gfx::{Contour, Edge, Point};
+    use bootleg_core::pad::{PadControl, VK_BACK, VK_RETURN, fallback_key};
+    use bootleg_formats::gfx::{Contour, Edge, Point};
 
     use super::fixtures::{
         DEFINE_SHAPE_3, PLACE_OBJECT_3, SHOW_FRAME, icon_movie, known_icons, mask, parts, picture,
@@ -1239,9 +1239,9 @@ mod tests {
             assert_eq!(cap_number(&cap_probe(icon).unwrap()), Some(source as u8));
             assert_eq!(KeyCapLayout::default().marker(source as u8), 1);
         }
-        assert_eq!(cap_number(b"kovak_look.CapQ"), None);
-        assert_eq!(cap_number(b"kovak_look.Capx0"), None);
-        assert_eq!(cap_number(b"kovak_look.Cap"), None);
+        assert_eq!(cap_number(b"bootleg_look.CapQ"), None);
+        assert_eq!(cap_number(b"bootleg_look.Capx0"), None);
+        assert_eq!(cap_number(b"bootleg_look.Cap"), None);
         let car = KeyCapLayout::driving_with_literals(Some, &[7, 5]);
         assert_eq!(car.marker(7), super::LOOK_MARKERS.len() - 1);
         assert_eq!(car.driving_label(7), Some(7));
@@ -1725,7 +1725,7 @@ mod tests {
     #[test]
     fn live_a_and_x_select_separate_literal_and_handbrake_sprites() {
         use super::{KeyCapLayout, LITERAL_A_SLOT, Style, cap_number, cap_probe, draw_key_caps, labels_for};
-        use kovak_formats::gfx::Movie;
+        use bootleg_formats::gfx::Movie;
 
         let own = super::playstation::tests::title_like();
         let normal = [
@@ -1792,7 +1792,7 @@ mod tests {
 
     #[test]
     fn the_served_icon_movie_exports_every_look_under_its_own_classes() {
-        use kovak_formats::gfx::{Change, Movie};
+        use bootleg_formats::gfx::{Change, Movie};
 
         use super::playstation::tests::title_like;
         use super::{ICON_CLASS, Style, alternate_platform, with_alternates};

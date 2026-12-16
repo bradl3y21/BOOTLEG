@@ -49,7 +49,7 @@
 //!
 //! **The layout** of a reservation is made at the first host copy asked
 //! for in it ([`texture`], [`buffer`]): each member's size and alignment
-//! from the device, the physical pages under it from `kovak_hle`
+//! from the device, the physical pages under it from `bootleg_hle`
 //! (`crate::regions::pool_pages`), the members packed largest first at the
 //! lowest offset where everything they would overlap shares a page with
 //! them, and a heap of what that comes to. A host whose heaps hold one kind
@@ -69,7 +69,7 @@
 //! Lock order: [`STATE`] is taken under a texture's own lock
 //! (`crate::resource` `hosted`); a buffer's copy asks for its place with no
 //! lock of `crate::shadow`'s held. Under it only the reservations' lock
-//! (`crate::regions`) is taken, and `kovak_hle`'s table of pages is
+//! (`crate::regions`) is taken, and `bootleg_hle`'s table of pages is
 //! asked without waiting for it. A place is fixed per member and nothing
 //! is reserved by asking: a copy made and let go unused (another thread's
 //! was stored first) leaves nothing behind.
@@ -244,7 +244,7 @@ pub(crate) fn gone(object: usize, address: usize) {
     s.members.remove(&address);
     let matches = |l: &Layout| l.placement == placement && l.places.contains_key(&address);
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !s.layouts.iter().any(matches) || !*ON.get_or_init(|| crate::enabled_by_default("KOVAK_ALIAS_LET_GO")) {
+    if !s.layouts.iter().any(matches) || !*ON.get_or_init(|| crate::enabled_by_default("BOOTLEG_ALIAS_LET_GO")) {
         return;
     }
     // Resource::drop calls us just before descriptor::forget invalidates
@@ -526,9 +526,9 @@ impl AliasPolicy {
     fn current() -> &'static Self {
         static POLICY: std::sync::LazyLock<AliasPolicy> = std::sync::LazyLock::new(|| {
             AliasPolicy::new(
-                std::env::var("KOVAK_ALIAS_OWN").ok().as_deref(),
-                std::env::var("KOVAK_ALIAS_WHOLE").ok().as_deref(),
-                std::env::var("KOVAK_ALIAS_SHARE_MIN").ok().as_deref(),
+                std::env::var("BOOTLEG_ALIAS_OWN").ok().as_deref(),
+                std::env::var("BOOTLEG_ALIAS_WHOLE").ok().as_deref(),
+                std::env::var("BOOTLEG_ALIAS_SHARE_MIN").ok().as_deref(),
             )
         });
         &POLICY
@@ -928,7 +928,7 @@ fn try_layout(
         // (about 0.5 GiB) is the first thing the system moves to PC memory when a new heap
         // needs room, and the wait for the card then stays at ~100 ms a frame (#4650:
         // 25.9 -> 7.7 fps without it, 26.5 -> 18-20 fps with it). Keep it at HIGH, as
-        // LarpCity does since v1.3.1-rc.2 (`KOVAK_RESIDENCY_ALIAS_POOL`, default on, `0`
+        // LarpCity does since v1.3.1-rc.2 (`BOOTLEG_RESIDENCY_ALIAS_POOL`, default on, `0`
         // turns it off).
         if alias_pool_high()
             && let Ok(dev1) = host.device.cast::<ID3D12Device1>()
@@ -1184,39 +1184,39 @@ pub(crate) fn report() {
 }
 
 /// Whether the alias pool uses 64 KiB reserved/tiled resources (`#5693`) on
-/// supported GPUs (`KOVAK_ALIAS_TILED`: default on; `0` falls back to placed).
+/// supported GPUs (`BOOTLEG_ALIAS_TILED`: default on; `0` falls back to placed).
 fn alias_tiled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var_os("KOVAK_ALIAS_TILED")
+        let on = std::env::var_os("BOOTLEG_ALIAS_TILED")
             .is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
         if !on {
-            tracing::info!("alias pool: tiled layout disabled (KOVAK_ALIAS_TILED=0); using placed heaps");
+            tracing::info!("alias pool: tiled layout disabled (BOOTLEG_ALIAS_TILED=0); using placed heaps");
         }
         on
     })
 }
 
 /// Whether the alias pool's heaps are kept at `D3D12_RESIDENCY_PRIORITY_HIGH`
-/// (`KOVAK_RESIDENCY_ALIAS_POOL`: unset or anything but `0` is on), on every card.
+/// (`BOOTLEG_RESIDENCY_ALIAS_POOL`: unset or anything but `0` is on), on every card.
 fn alias_pool_high() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var_os("KOVAK_RESIDENCY_ALIAS_POOL")
+        let on = std::env::var_os("BOOTLEG_RESIDENCY_ALIAS_POOL")
             .is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
-        tracing::info!(on, "alias pool: heaps at HIGH residency priority (KOVAK_RESIDENCY_ALIAS_POOL)");
+        tracing::info!(on, "alias pool: heaps at HIGH residency priority (BOOTLEG_RESIDENCY_ALIAS_POOL)");
         on
     })
 }
 
 /// Whether alias-pool host overlaps are bounded to each pair's common console bytes
-/// (`KOVAK_ALIAS_OVERLAP_LIMIT`: unset or anything but `0` is on; issue #215 / larpcity #1816).
+/// (`BOOTLEG_ALIAS_OVERLAP_LIMIT`: unset or anything but `0` is on; issue #215 / larpcity #1816).
 fn alias_overlap_limit() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var_os("KOVAK_ALIAS_OVERLAP_LIMIT")
+        let on = std::env::var_os("BOOTLEG_ALIAS_OVERLAP_LIMIT")
             .is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
-        tracing::info!(on, "alias pool: common-byte overlap limit (KOVAK_ALIAS_OVERLAP_LIMIT)");
+        tracing::info!(on, "alias pool: common-byte overlap limit (BOOTLEG_ALIAS_OVERLAP_LIMIT)");
         on
     })
 }

@@ -1,4 +1,4 @@
-//! `KOVAK_HEAP_DIRECT` (automatic; LarpCity #5707, after Nipeno's
+//! `BOOTLEG_HEAP_DIRECT` (automatic; LarpCity #5707, after Nipeno's
 //! `RicerBoy/DropItLikeItsHot#289` design): the fed heap's card buffer in
 //! card memory the CPU maps (GPU_UPLOAD, `Shadow::fed_copy`), and an
 //! announcement written into it in place where that is as safe as the
@@ -59,13 +59,13 @@ use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Relaxed, Orderin
 /// size from address 0.
 const SPAN: usize = 64 << 10;
 
-/// Opt-in CPU-mapped card memory (`KOVAK_HEAP_DIRECT=1|on|true|auto`;
+/// Opt-in CPU-mapped card memory (`BOOTLEG_HEAP_DIRECT=1|on|true|auto`;
 /// adapted from VGLALALA/vodka-rdna#79, @ddxsuperman). Defaults off because
 /// the parallel `written_sharded` path measured higher mean/1%-low FPS and
 /// lower P95/P99 latency on 6C/12T CPU-bound city runs. Read once.
 pub(crate) fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| requested(std::env::var("KOVAK_HEAP_DIRECT").ok().as_deref()))
+    *ON.get_or_init(|| requested(std::env::var("BOOTLEG_HEAP_DIRECT").ok().as_deref()))
 }
 
 fn requested(value: Option<&str>) -> bool {
@@ -374,7 +374,7 @@ pub(super) fn line(frames: f64) {
     }
     let all = c[0] + c[2] + c[4];
     tracing::info!(
-        "the fed graphics heap written in place (KOVAK_HEAP_DIRECT) per frame: {:.0} ranges ({:.2} MB); \
+        "the fed graphics heap written in place (BOOTLEG_HEAP_DIRECT) per frame: {:.0} ranges ({:.2} MB); \
          queued instead, a copy into the stripe still pending {:.1} ({:.3} MB), \
          the stripe seen by a submission in flight {:.1} ({:.3} MB); {:.2} % in place",
         c[0] as f64 / frames,

@@ -81,21 +81,21 @@ pub(crate) const COMPUTE: usize = 1;
 /// that type, and no move to or from a state of the graphics stages
 /// (targets, depth, pixel-shader reads) on them. The waits between the
 /// queues are fence waits, which a compute queue takes as they are.
-/// `KOVAK_ASYNC_COMPUTE=1`: run the title's compute queues on a true D3D12
+/// `BOOTLEG_ASYNC_COMPUTE=1`: run the title's compute queues on a true D3D12
 /// `D3D12_COMMAND_LIST_TYPE_COMPUTE` queue (with compute-typed allocators/lists
 /// and sanitized compute barriers) so compute work can overlap graphics on GPU.
-/// Disabled when `KOVAK_ONE_QUEUE=1`.
+/// Disabled when `BOOTLEG_ONE_QUEUE=1`.
 pub(crate) fn async_compute() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        // Default ON in Project Kovak (benchmarked +14.2% city 1% lows, faster load); opt out via `KOVAK_ASYNC_COMPUTE=0`/`off`.
+        // Default ON in BOOTLEG (benchmarked +14.2% city 1% lows, faster load); opt out via `BOOTLEG_ASYNC_COMPUTE=0`/`off`.
         let on = !one()
-            && match std::env::var("KOVAK_ASYNC_COMPUTE").ok().as_deref().map(str::trim) {
+            && match std::env::var("BOOTLEG_ASYNC_COMPUTE").ok().as_deref().map(str::trim) {
                 Some("0" | "off" | "false" | "no" | "OFF" | "FALSE" | "NO") => false,
                 _ => true,
             };
         if on {
-            tracing::info!("host queues: true async compute queue enabled (KOVAK_ASYNC_COMPUTE=1)");
+            tracing::info!("host queues: true async compute queue enabled (BOOTLEG_ASYNC_COMPUTE=1)");
         }
         on
     })
@@ -125,15 +125,15 @@ pub(crate) fn for_kind(kind: u32) -> usize {
     if kind == 2 && !one() { COMPUTE } else { GRAPHICS }
 }
 
-/// `KOVAK_ONE_QUEUE=1`: the title's compute queues' submissions run on
+/// `BOOTLEG_ONE_QUEUE=1`: the title's compute queues' submissions run on
 /// the graphics host queue too, in the order they are submitted, to tell
 /// whether a fault needs the two queues.
 fn one() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var_os("KOVAK_ONE_QUEUE").is_some_and(|v| v == "1");
+        let on = std::env::var_os("BOOTLEG_ONE_QUEUE").is_some_and(|v| v == "1");
         if on {
-            tracing::info!("host queues: one (KOVAK_ONE_QUEUE=1); the title's compute queues' submissions run on the graphics host queue");
+            tracing::info!("host queues: one (BOOTLEG_ONE_QUEUE=1); the title's compute queues' submissions run on the graphics host queue");
         }
         on
     })

@@ -7,9 +7,9 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use kovak_hle::modules::d3d12x;
-use kovak_shader::HwStage;
-use kovak_shader::emit::{self, host};
+use bootleg_hle::modules::d3d12x;
+use bootleg_shader::HwStage;
+use bootleg_shader::emit::{self, host};
 
 use super::{VertexStubs, check_pipeline, lock, open_host, worker_threads};
 
@@ -193,7 +193,7 @@ fn scan(
 pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usize>) -> Result<()> {
     let pipelines = mode != PrepareMode::Fast;
     let paths = crate::default_paths(paths)?;
-    let cfg = kovak_core::Config::load()?;
+    let cfg = bootleg_core::Config::load()?;
     let cache_dir = cfg.cache_subdir("shaders")?;
     d3d12x::use_shader_cache(cache_dir.clone());
     d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
@@ -201,14 +201,14 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
         d3d12x::prepare_host_for_cache();
     }
     let device =
-        open_host(pipelines, kovak_gpu::shader_cache::pipeline_host)?.map(|h| (h, host::stub_ps()));
+        open_host(pipelines, bootleg_gpu::shader_cache::pipeline_host)?.map(|h| (h, host::stub_ps()));
 
     println!("cache_dir    {}", cache_dir.display());
     println!(
         "host         wave32={} view_heap_limit={} view_title_limit={}",
-        kovak_shader::emit::host_uses_wave32(),
-        kovak_shader::emit::view_heap_limit(),
-        kovak_shader::emit::view_title_limit()
+        bootleg_shader::emit::host_uses_wave32(),
+        bootleg_shader::emit::view_heap_limit(),
+        bootleg_shader::emit::view_title_limit()
     );
     println!("containers   scanning for shaders");
     let _ = std::io::stdout().flush();
@@ -218,12 +218,12 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
     // an excessive --jobs value by the number of containers in advance.
     let amd = emit::host_is_amd();
     let threads = worker_threads(jobs, logical, pipelines, amd, |n| n).min(logical.max(24));
-    let slots = || kovak_gpu::pipeline::compile_slots(threads);
+    let slots = || bootleg_gpu::pipeline::compile_slots(threads);
     let queue = Queue::default();
     let stats = Mutex::new(Stats::default());
     let start = Instant::now();
     let drawn = if mode == PrepareMode::Balanced {
-        kovak_gpu::pipeline::drawn_shaders_to_prepare()
+        bootleg_gpu::pipeline::drawn_shaders_to_prepare()
     } else {
         HashSet::new()
     };
@@ -244,7 +244,7 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
                 if let (Ok(shader), Some(device)) = (&shader, &device)
                     && mode.wants_pipeline(shader.stage, used)
                     && (!amd
-                        || !kovak_gpu::pipeline::left_out_on_amd(
+                        || !bootleg_gpu::pipeline::left_out_on_amd(
                             &blake3::hash(&bytes).to_hex()[..16],
                         ))
                 {
@@ -328,7 +328,7 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kovak_shader::Container;
+    use bootleg_shader::Container;
 
     #[test]
     fn pipeline_counts_separate_failures_from_skips() {
@@ -355,7 +355,7 @@ mod tests {
         use clap::Parser;
         let parse = |args: &[&str]| {
             crate::Cli::try_parse_from(
-                ["kovak", "prepare-shaders"]
+                ["bootleg", "prepare-shaders"]
                     .into_iter()
                     .chain(args.iter().copied()),
             )
@@ -383,7 +383,7 @@ mod tests {
     #[test]
     fn scan_stops_at_the_first_rejected_job_for_small_and_windowed_files() -> std::io::Result<()> {
         let nonce = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!("kovak-stop-{}-{nonce}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("bootleg-stop-{}-{nonce}", std::process::id()));
         for offset in [0, (1 << 20) - 2] {
             let mut data = vec![0; offset];
             for id in 1..=2 {
@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn scan_submits_each_distinct_container_once() -> std::io::Result<()> {
         let nonce = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("kovak-scan-{}-{nonce}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("bootleg-scan-{}-{nonce}", std::process::id()));
         std::fs::create_dir(&root)?;
         let mut shader = [0u8; 32];
         shader[..4].copy_from_slice(b"DXBC");
@@ -448,7 +448,7 @@ mod tests {
     fn scan_finds_packed_shaders_in_nested_files() -> std::io::Result<()> {
         let nonce = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
         let root =
-            std::env::temp_dir().join(format!("kovak-packed-{}-{nonce}", std::process::id()));
+            std::env::temp_dir().join(format!("bootleg-packed-{}-{nonce}", std::process::id()));
         let dir = root.join("nested");
         std::fs::create_dir_all(&dir)?;
         let path = dir.join("archive");

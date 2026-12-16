@@ -20,7 +20,7 @@ export function renderAppShell(activeTab: Tab, version: string): string {
     <div class="app-frame" id="app-frame">
       <div class="titlebar" data-tauri-drag-region>
         <span class="window-identity" data-tauri-drag-region>
-          <img class="brand-wordmark" src="/kovak-wordmark.png" alt="Project Kovak" width="2172" height="724" draggable="false">
+          <img class="brand-wordmark" src="/bootleg-wordmark.png" alt="BOOTLEG" width="2172" height="724" draggable="false">
         </span>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">
           <button type="button" class="win-btn" data-action="win-min" title="${tx('Minimize')}" aria-label="${tx('Minimize window')}">${icons.winMin}</button>
@@ -61,7 +61,7 @@ export function renderAppShell(activeTab: Tab, version: string): string {
                 <p class="page-meta" id="topbar-meta"></p>
               </div>
             </header>
-            <div class="update-banner" id="update-banner" role="region" aria-label="${tx('Project Kovak update')}" hidden></div>
+            <div class="update-banner" id="update-banner" role="region" aria-label="${tx('BOOTLEG update')}" hidden></div>
             <div class="notice" id="notice" role="status" hidden></div>
             <div id="pane" role="tabpanel"></div>
           </div>

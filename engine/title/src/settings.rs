@@ -1,5 +1,5 @@
 //! The title's graphics settings the layer offers the player (the
-//! settings file and the menu over the game, `kovak_hle::settings`):
+//! settings file and the menu over the game, `bootleg_hle::settings`):
 //! where each lies in the title's settings block, its type, the values
 //! offered, and when a change reaches the picture.
 //!
@@ -30,39 +30,39 @@ pub enum Target {
     /// The render size while an upscaler of ours answers the title's, as
     /// a part of the output size (`runtime` `fsr_render_size`).
     UpscalerScale,
-    /// The driver's low latency mode (`kovak_gpu::reflex`): 0 off, 1 on,
+    /// The driver's low latency mode (`bootleg_gpu::reflex`): 0 off, 1 on,
     /// 2 on with boost.
     Reflex,
-    /// Native experimental Frame Warp & Async Reprojection (`kovak_gpu::framewarp`):
+    /// Native experimental Frame Warp & Async Reprojection (`bootleg_gpu::framewarp`):
     /// 0 off (default), 1 auto (NVIDIA Reflex 2 / Native), 2 nvidia, 3 native, 4 async.
     FrameWarp,
-    /// What answers the title's upscaler (`kovak_gpu::dlss`): 0 the
+    /// What answers the title's upscaler (`bootleg_gpu::dlss`): 0 the
     /// title's own, 1 DLSS, 2 FSR.
     Upscaler,
-    /// The upscaled picture's sharpening (`kovak_gpu::sharpen`): 0 off
+    /// The upscaled picture's sharpening (`bootleg_gpu::sharpen`): 0 off
     /// to 1.
     Sharpening,
-    /// Which sharpening filter runs on DLSS output (`kovak_gpu::sharpen`):
+    /// Which sharpening filter runs on DLSS output (`bootleg_gpu::sharpen`):
     /// 0 AMD RCAS (default), 1 AMD CAS.
     Sharpener,
     /// DLSS Ray Reconstruction: 0 off, 1 on.
     RayReconstruction,
     /// DLSS 5 neural rendering on the finished picture
-    /// (`kovak_gpu::dlss::nr`, experimental): 0 off, 1 on.
+    /// (`bootleg_gpu::dlss::nr`, experimental): 0 off, 1 on.
     NeuralRendering,
     /// The size its model works at, each side as a part of the picture's
-    /// (`kovak_gpu::dlss::nr::ask_scale`): 1, 0.75 or 0.5.
+    /// (`bootleg_gpu::dlss::nr::ask_scale`): 1, 0.75 or 0.5.
     NeuralRenderingScale,
-    /// When Neural Rendering runs (`kovak_gpu::dlss::nr::ask_hook`):
+    /// When Neural Rendering runs (`bootleg_gpu::dlss::nr::ask_hook`):
     /// 0 present (default, after the UI), 1 pre-upscale (experimental).
     NeuralRenderingHook,
     /// The pictures frame generation makes to each of the title's frames
-    /// (`kovak_gpu::dlssfg`): 0 none, 1 to 3.
+    /// (`bootleg_gpu::dlssfg`): 0 none, 1 to 3.
     FrameGeneration,
-    /// What generates them (`kovak_gpu::dlssfg`): 1 DLSS, 2 FSR.
+    /// What generates them (`bootleg_gpu::dlssfg`): 1 DLSS, 2 FSR.
     FrameGenerator,
     /// The levels below the title's choice every streamed texture is asked
-    /// for (`kovak_gpu::cardmem` `ask_texture_drop`): 0 to 2.
+    /// for (`bootleg_gpu::cardmem` `ask_texture_drop`): 0 to 2.
     TextureDetail,
     /// The title's first-person camera: 0 off, 1 on.
     FirstPerson,
@@ -75,27 +75,27 @@ pub enum Target {
     /// `width_at`, the height at `height_at`. Its choices' values are
     /// [`size`]'s.
     OutputSize { width_at: usize, height_at: usize },
-    /// How the presentation window is shown (`kovak_gpu::ask_display_mode`):
+    /// How the presentation window is shown (`bootleg_gpu::ask_display_mode`):
     /// 0 windowed, 1 borderless fullscreen (default; Alt+Enter toggles).
     DisplayMode,
-    /// HDR10 output (`kovak_gpu::hdr::ask_hdr`): 0 off (SDR), 1 on (HDR10).
+    /// HDR10 output (`bootleg_gpu::hdr::ask_hdr`): 0 off (SDR), 1 on (HDR10).
     Hdr,
     /// Nits the title's interface planes and the layer's overlays are
-    /// shown at on an HDR10 output (`kovak_gpu::hdr::ask_paper_white`).
+    /// shown at on an HDR10 output (`bootleg_gpu::hdr::ask_paper_white`).
     HdrPaperWhite,
     /// Composite draw distance scale (`lod_scale`, `grass_lod`, and inverse
     /// `small_cull_threshold` for `< 100%`) applied dynamically to un-overridden fields.
     DrawScale,
-    /// Live ambient & scenario pedestrian crowd density multiplier (`kovak_hle::population`).
+    /// Live ambient & scenario pedestrian crowd density multiplier (`bootleg_hle::population`).
     CrowdDensity,
-    /// Live road & parked vehicle traffic density multiplier (`kovak_hle::population`).
+    /// Live road & parked vehicle traffic density multiplier (`bootleg_hle::population`).
     TrafficDensity,
-    /// Live reduction of the picture's yellow cast (`kovak_gpu::color_filter`).
+    /// Live reduction of the picture's yellow cast (`bootleg_gpu::color_filter`).
     ColorFilter,
     /// F9 performance overlay size relative to the monitor's text scale.
     PanelScale,
     /// When the performance advisor shows alerts or its limiter bar
-    /// (`kovak_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
+    /// (`bootleg_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
     /// default), 2 always.
     PerfAlerts,
     /// Instanced vegetation (trees, bushes, foliage, clutter) drawn as full models further out
@@ -195,17 +195,17 @@ impl Target {
 /// One of the title's screen effects the layer can leave out ([`Target::ScreenEffect`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenEffect {
-    /// Depth of field: the circle of confusion made 0 (`kovak_gpu::shader_cache`).
+    /// Depth of field: the circle of confusion made 0 (`bootleg_gpu::shader_cache`).
     DepthOfField,
-    /// The vignette of the final composite (`kovak_gpu::shader_cache`).
+    /// The vignette of the final composite (`bootleg_gpu::shader_cache`).
     Vignette,
     /// The darker vignette when aiming or moving fast (`runtime` `hooks::aim_vignette`).
     AimVignette,
     /// The screen gradient behind the dark screen edges, in the composite and the
-    /// local-exposure grid (`kovak_gpu::shader_cache`).
+    /// local-exposure grid (`bootleg_gpu::shader_cache`).
     DarkEdges,
     /// Heat-haze shimmer distortion in `PS_EarlyComposite_HeatHaze_*` and
-    /// `CS_*ApplyDiffusionInScattering_HeatHaze` (`kovak_gpu::shader_cache`).
+    /// `CS_*ApplyDiffusionInScattering_HeatHaze` (`bootleg_gpu::shader_cache`).
     HeatHaze,
 }
 
@@ -223,7 +223,7 @@ pub fn size_of(v: f64) -> (u32, u32) {
 }
 
 /// The output sizes in the title's own fixed mode list (all 16:9). Any
-/// other size of the Resolution option needs `kovak-ultrawide`'s
+/// other size of the Resolution option needs `bootleg-ultrawide`'s
 /// any-resolution patches to be shown at that size.
 pub const TITLE_SIZES: [(u32, u32); 5] = [
     (3840, 2160),
@@ -240,10 +240,10 @@ pub fn title_lists(width: u32, height: u32) -> bool {
 
 /// The largest the title's UI plane (its second set of back buffers) gets
 /// for a `width` x `height` output, for the back-buffer budget: 3840x2160
-/// for the sizes it lists; for any other, the size `kovak-ultrawide` lays
+/// for the sizes it lists; for any other, the size `bootleg-ultrawide` lays
 /// the UI out at with default HUD scale, including the pause map adjustment
 /// at native scale. On Series S the patches set the plane's target to this
-/// size while `kovak_hle` keeps `uiResolution` at 3840x2160.
+/// size while `bootleg_hle` keeps `uiResolution` at 3840x2160.
 pub fn ui_plane(width: u32, height: u32) -> (u32, u32) {
     if width == 0 || height == 0 || title_lists(width, height) {
         return (3840, 2160);
@@ -262,7 +262,7 @@ pub fn ui_plane(width: u32, height: u32) -> (u32, u32) {
     ((w * k).round() as u32, (h * k).round() as u32)
 }
 
-/// The size a `KOVAK_RESOLUTION`-style text names, if it is one of the
+/// The size a `BOOTLEG_RESOLUTION`-style text names, if it is one of the
 /// Resolution option's choices (case ignored, e.g. `2560x1600`).
 pub fn output_choice(text: &str) -> Option<(u32, u32)> {
     let def = SETTINGS
@@ -344,7 +344,7 @@ impl Setting {
 
     /// Whether the option is given at the launch alone, by its environment
     /// variable: the output size, which the launcher passes through
-    /// `KOVAK_RESOLUTION` instead of writing into `settings.ini`.
+    /// `BOOTLEG_RESOLUTION` instead of writing into `settings.ini`.
     pub const fn at_launch(&self) -> bool {
         matches!(self.target, Target::OutputSize { .. })
     }
@@ -487,7 +487,7 @@ pub const SETTINGS: &[Setting] = &[
         // setting as it is). rdev_init makes the window and the back
         // buffers at the config's size, once; nothing makes the back
         // buffers again for a changed size. For unlisted sizes (16:10
-        // and 3440x1440), `runtime` starts `kovak-ultrawide`'s any-resolution
+        // and 3440x1440), `runtime` starts `bootleg-ultrawide`'s any-resolution
         // patches for them, which put the size in the list and give the
         // camera, the UI and the render pools its aspect.
         target: Target::OutputSize { width_at: 0x654, height_at: 0x658 },
@@ -505,7 +505,7 @@ pub const SETTINGS: &[Setting] = &[
             c("1280x720", size(1280, 720)),
         ],
         when: When::Start("the title makes its window and back buffers at this size once, at start"),
-        env: Some("KOVAK_RESOLUTION"),
+        env: Some("BOOTLEG_RESOLUTION"),
     },
     Setting {
         key: "display_mode",
@@ -515,7 +515,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::DisplayMode,
         choices: &[c("borderless", 1.0), c("windowed", 0.0)],
         when: When::Now,
-        env: Some("KOVAK_DISPLAY_MODE"),
+        env: Some("BOOTLEG_DISPLAY_MODE"),
     },
     Setting {
         key: "hdr",
@@ -525,7 +525,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::Hdr,
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Start("the title queries HDR capability once at startup"),
-        env: Some("KOVAK_HDR"),
+        env: Some("BOOTLEG_HDR"),
     },
     Setting {
         key: "hdr_peak_brightness",
@@ -565,7 +565,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::HdrPaperWhite,
         choices: HDR_PAPER_WHITES,
         when: When::Now,
-        env: Some("KOVAK_HDR_PAPER_WHITE"),
+        env: Some("BOOTLEG_HDR_PAPER_WHITE"),
     },
     Setting {
         key: "frame_rate",
@@ -582,7 +582,7 @@ pub const SETTINGS: &[Setting] = &[
             c("90", 90.0), c("120", 120.0), c("144", 144.0),
         ],
         when: When::Now,
-        env: Some("KOVAK_FRAME_RATE"),
+        env: Some("BOOTLEG_FRAME_RATE"),
     },
     Setting {
         key: "upscaler",
@@ -592,7 +592,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::Upscaler,
         choices: &[c("off", 0.0), c("dlss", 1.0), c("fsr", 2.0), c("xess", 3.0)],
         when: When::Reset,
-        env: Some("KOVAK_UPSCALER"),
+        env: Some("BOOTLEG_UPSCALER"),
     },
     Setting {
         key: "upscaler_mode",
@@ -609,7 +609,7 @@ pub const SETTINGS: &[Setting] = &[
             c("ultra performance", 1.0 / 3.0),
         ],
         when: When::Reset,
-        env: Some("KOVAK_UPSCALER_SCALE"),
+        env: Some("BOOTLEG_UPSCALER_SCALE"),
     },
     Setting {
         key: "upscaler_sharpening",
@@ -631,7 +631,7 @@ pub const SETTINGS: &[Setting] = &[
             c("1", 1.0),
         ],
         when: When::Now,
-        env: Some("KOVAK_SHARPENING"),
+        env: Some("BOOTLEG_SHARPENING"),
     },
     Setting {
         key: "upscaler_sharpener",
@@ -641,7 +641,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::Sharpener,
         choices: &[c("rcas", 0.0), c("cas", 1.0)],
         when: When::Now,
-        env: Some("KOVAK_SHARPENER"),
+        env: Some("BOOTLEG_SHARPENER"),
     },
     Setting {
         key: "ray_reconstruction",
@@ -651,7 +651,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::RayReconstruction,
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Now,
-        env: Some("KOVAK_RR"),
+        env: Some("BOOTLEG_RR"),
     },
     Setting {
         key: "neural_rendering",
@@ -691,17 +691,17 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::FrameGeneration,
         choices: &[c("off", 0.0), c("2x", 1.0), c("3x", 2.0), c("4x", 3.0)],
         when: When::Now,
-        env: Some("KOVAK_FRAME_GENERATION"),
+        env: Some("BOOTLEG_FRAME_GENERATION"),
     },
     Setting {
         key: "frame_generator",
         page: Page::Picture,
         label: "Frame generator",
-        about: "What generates the pictures between the title's frames: NVIDIA DLSS frame generation (Streamline; RTX 40/50 or MFG-Unlocker), AMD FSR (2x on any card), or Intel XeSS (2x on NVIDIA/AMD, 2x-4x on Intel Arc; libxess_fg.dll + libxell.dll in xess\\ beside kovak.exe; takes effect on restart).",
+        about: "What generates the pictures between the title's frames: NVIDIA DLSS frame generation (Streamline; RTX 40/50 or MFG-Unlocker), AMD FSR (2x on any card), or Intel XeSS (2x on NVIDIA/AMD, 2x-4x on Intel Arc; libxess_fg.dll + libxell.dll in xess\\ beside bootleg.exe; takes effect on restart).",
         target: Target::FrameGenerator,
         choices: &[c("dlss", 1.0), c("fsr", 2.0), c("xess", 3.0)],
         when: When::Now,
-        env: Some("KOVAK_FRAME_GENERATOR"),
+        env: Some("BOOTLEG_FRAME_GENERATOR"),
     },
     Setting {
         key: "reflex",
@@ -711,7 +711,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::Reflex,
         choices: &[c("off", 0.0), c("on", 1.0), c("boost", 2.0)],
         when: When::Now,
-        env: Some("KOVAK_REFLEX"),
+        env: Some("BOOTLEG_REFLEX"),
     },
     Setting {
         key: "frame_warp",
@@ -731,7 +731,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::TextureDetail,
         choices: &[c("full", 0.0), c("1 level down", 1.0), c("2 levels down", 2.0)],
         when: When::Now,
-        env: Some("KOVAK_TEXTURE_DETAIL"),
+        env: Some("BOOTLEG_TEXTURE_DETAIL"),
     },
     Setting {
         key: "depth_of_field",
@@ -741,7 +741,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::ScreenEffect(ScreenEffect::DepthOfField),
         choices: SWITCH,
         when: When::Start("the title's shaders are translated with it once, at start"),
-        env: Some("KOVAK_DEPTH_OF_FIELD"),
+        env: Some("BOOTLEG_DEPTH_OF_FIELD"),
     },
     Setting {
         key: "first_person",
@@ -751,7 +751,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::FirstPerson,
         choices: SWITCH,
         when: When::Now,
-        env: Some("KOVAK_FIRST_PERSON"),
+        env: Some("BOOTLEG_FIRST_PERSON"),
     },
     Setting {
         key: "first_person_fov",
@@ -777,7 +777,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::ScreenEffect(ScreenEffect::Vignette),
         choices: SWITCH,
         when: When::Start("the title's shaders are translated with it once, at start"),
-        env: Some("KOVAK_VIGNETTE"),
+        env: Some("BOOTLEG_VIGNETTE"),
     },
     Setting {
         key: "aim_vignette",
@@ -787,7 +787,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::ScreenEffect(ScreenEffect::AimVignette),
         choices: SWITCH,
         when: When::Start("the title's code is patched for it once, before it runs"),
-        env: Some("KOVAK_AIM_VIGNETTE"),
+        env: Some("BOOTLEG_AIM_VIGNETTE"),
     },
     Setting {
         key: "dark_edges",
@@ -797,7 +797,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::ScreenEffect(ScreenEffect::DarkEdges),
         choices: SWITCH,
         when: When::Start("the title's shaders are translated with it once, at start"),
-        env: Some("KOVAK_DARK_EDGES"),
+        env: Some("BOOTLEG_DARK_EDGES"),
     },
     Setting {
         key: "heat_haze",
@@ -807,7 +807,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::ScreenEffect(ScreenEffect::HeatHaze),
         choices: SWITCH,
         when: When::Start("the title's shaders are translated with it once, at start"),
-        env: Some("KOVAK_HEAT_HAZE"),
+        env: Some("BOOTLEG_HEAT_HAZE"),
     },
     Setting {
         key: "draw_scale",
@@ -817,7 +817,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::DrawScale,
         choices: DRAW_SCALE,
         when: When::Now,
-        env: Some("KOVAK_DRAW_SCALE"),
+        env: Some("BOOTLEG_DRAW_SCALE"),
     },
     Setting {
         key: "tree_fix",
@@ -827,7 +827,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::TreeFix,
         choices: TREE_FIX,
         when: When::Start("the title's code is hooked for it once, before it runs"),
-        env: Some("KOVAK_TREE_FIX"),
+        env: Some("BOOTLEG_TREE_FIX"),
     },
     Setting {
         key: "crowd_density",
@@ -837,7 +837,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::CrowdDensity,
         choices: DENSITY_SCALE,
         when: When::Now,
-        env: Some("KOVAK_CROWD_DENSITY"),
+        env: Some("BOOTLEG_CROWD_DENSITY"),
     },
     Setting {
         key: "traffic_density",
@@ -847,7 +847,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::TrafficDensity,
         choices: DENSITY_SCALE,
         when: When::Now,
-        env: Some("KOVAK_TRAFFIC_DENSITY"),
+        env: Some("BOOTLEG_TRAFFIC_DENSITY"),
     },
     Setting {
         key: "color_filter",
@@ -857,7 +857,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::ColorFilter,
         choices: COLOR_FILTER_REDUCTION,
         when: When::Now,
-        env: Some("KOVAK_COLOR_FILTER"),
+        env: Some("BOOTLEG_COLOR_FILTER"),
     },
     Setting {
         key: "scaling_mode",
@@ -964,7 +964,7 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::PanelScale,
         choices: PANEL_SCALES,
         when: When::Now,
-        env: Some("KOVAK_PANEL_SCALE"),
+        env: Some("BOOTLEG_PANEL_SCALE"),
     },
     Setting {
         key: "perf_alerts",
@@ -1119,7 +1119,7 @@ mod tests {
     fn ultrawide_preset_requests_the_any_resolution_patches_at_launch() {
         let def = SETTINGS.iter().find(|s| s.key == "resolution").unwrap();
         assert!(def.at_launch());
-        assert_eq!(def.env, Some("KOVAK_RESOLUTION"));
+        assert_eq!(def.env, Some("BOOTLEG_RESOLUTION"));
         let (w, h) = output_choice(" 3440X1440 ").unwrap();
         assert_eq!((w, h), (3440, 1440));
         assert!(!title_lists(w, h));
@@ -1146,7 +1146,7 @@ mod tests {
         assert_eq!(def.target.layer_default(), Some("100%"));
         assert!(!def.target.in_block() && !def.at_launch() && !def.ini_only());
         assert_eq!(def.when, When::Now);
-        assert_eq!(def.env, Some("KOVAK_PANEL_SCALE"));
+        assert_eq!(def.env, Some("BOOTLEG_PANEL_SCALE"));
         assert!(def.label.len() < 32 && lines(def.about, 74) <= 2);
         assert_eq!(def.choices.len(), 5);
         for (choice, percent) in def.choices.iter().zip([75, 100, 125, 150, 200]) {
@@ -1177,7 +1177,7 @@ mod tests {
             assert!(!s.target.in_block(), "{key}");
             assert!(!s.at_launch(), "{key}");
             assert!(matches!(s.when, When::Start(_)), "{key}");
-            assert_eq!(s.env, Some(format!("KOVAK_{}", key.to_ascii_uppercase()).as_str()), "{key}");
+            assert_eq!(s.env, Some(format!("BOOTLEG_{}", key.to_ascii_uppercase()).as_str()), "{key}");
             assert!(s.about.starts_with("Experimental"), "{key}");
             assert!(lines(s.about, 74) <= 2, "{key}: {}", s.about);
         }

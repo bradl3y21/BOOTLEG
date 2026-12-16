@@ -1,5 +1,5 @@
 //! Asynchronous paging for committed, read-only textures.
-//! Adapted from iPixzl/kovak, a0267cf.
+//! Adapted from iPixzl/bootleg, a0267cf.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -33,7 +33,7 @@ struct Paging {
     pending: Vec<Pending>,
 }
 
-// Project Kovak owns one device for the lifetime of the process.
+// BOOTLEG owns one device for the lifetime of the process.
 static DEVICE: OnceLock<Option<ID3D12Device3>> = OnceLock::new();
 static PAGING: Mutex<Paging> = Mutex::new(Paging {
     free: Vec::new(),
@@ -208,7 +208,7 @@ pub(crate) fn settle(resource: &ID3D12Resource) {
     };
     if let Some((fence, value)) = wait {
         ASYNC_COUNTS[2].fetch_add(1, Ordering::Relaxed);
-        let _zone = kovak_tracy::zone!("residency: a view waits for its texture");
+        let _zone = bootleg_tracy::zone!("residency: a view waits for its texture");
         wait_for(&fence, value);
     }
 }

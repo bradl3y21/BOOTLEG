@@ -30,12 +30,12 @@ pub const THEME_TOKENS: &[&str] = &[
 #[serde(default, rename_all = "camelCase")]
 pub struct Paths {
     pub game_dir: PathBuf,
-    pub kovak_exe: PathBuf,
+    pub bootleg_exe: PathBuf,
     pub data_dir: PathBuf,
     pub cache_dir: PathBuf,
     pub bindings: PathBuf,
     pub shader_replace: PathBuf,
-    /// Extra mods folder (`KOVAK_MODS_DIR`), searched before `mods` beside kovak.exe.
+    /// Extra mods folder (`BOOTLEG_MODS_DIR`), searched before `mods` beside bootleg.exe.
     pub mods_dir: PathBuf,
 }
 
@@ -231,7 +231,7 @@ impl Config {
         let cwd = env::current_dir().ok();
         let launcher = env::current_exe().ok();
         let beside = launcher.as_deref().and_then(Path::parent);
-        let game_dir = from_env("KOVAK_GAME_DIR")
+        let game_dir = from_env("BOOTLEG_GAME_DIR")
             .or_else(|| {
                 [cwd.as_deref(), beside, beside.and_then(Path::parent)]
                     .into_iter()
@@ -240,19 +240,19 @@ impl Config {
                     .map(Path::to_owned)
             })
             .unwrap_or_default();
-        let kovak_exe = [beside, cwd.as_deref(), Some(game_dir.as_path())]
+        let bootleg_exe = [beside, cwd.as_deref(), Some(game_dir.as_path())]
             .into_iter()
             .flatten()
             .filter(|dir| !dir.as_os_str().is_empty())
             .flat_map(|dir| {
                 [
-                    dir.join("kovak.exe"),
-                    dir.join("bin").join("kovak.exe"),
+                    dir.join("bootleg.exe"),
+                    dir.join("bin").join("bootleg.exe"),
                 ]
             })
             .find(|file| file.is_file())
             .unwrap_or_default();
-        let bindings = from_env("KOVAK_MNK_BINDINGS").unwrap_or_else(|| {
+        let bindings = from_env("BOOTLEG_MNK_BINDINGS").unwrap_or_else(|| {
             let file = game_dir.join("bindings.ini");
             if file.is_absolute() && file.is_file() {
                 file
@@ -260,22 +260,22 @@ impl Config {
                 PathBuf::new()
             }
         });
-        let data_dir = from_env("KOVAK_DATA_DIR")
+        let data_dir = from_env("BOOTLEG_DATA_DIR")
             .or_else(|| existing_subdir(&game_dir, "data"))
             .or_else(|| beside.and_then(|dir| existing_subdir(dir, "data")))
             .unwrap_or_else(|| base.join("data"));
         // A portable install keeps its cache beside the launcher (#709).
-        let cache_dir = from_env("KOVAK_CACHE_DIR")
+        let cache_dir = from_env("BOOTLEG_CACHE_DIR")
             .or_else(|| beside.and_then(|dir| existing_subdir(dir, "cache")))
             .unwrap_or_else(|| base.join("cache"));
         Self {
             paths: Paths {
                 game_dir,
-                kovak_exe,
+                bootleg_exe,
                 data_dir,
                 bindings,
                 cache_dir,
-                shader_replace: from_env("KOVAK_SHADER_REPLACE").unwrap_or_default(),
+                shader_replace: from_env("BOOTLEG_SHADER_REPLACE").unwrap_or_default(),
                 mods_dir: PathBuf::new(),
             },
             ..Self::default()
@@ -431,7 +431,7 @@ pub fn absolute(path: &Path) -> Result<PathBuf> {
 }
 
 fn is_in_source_tree(path: &Path) -> bool {
-    path.ancestors().any(|dir| dir.join(".kovak-root").is_file())
+    path.ancestors().any(|dir| dir.join(".bootleg-root").is_file())
 }
 
 pub fn writable_dir(path: &Path) -> Result<PathBuf> {
@@ -444,7 +444,7 @@ pub fn writable_dir(path: &Path) -> Result<PathBuf> {
     ensure!(resolved.is_dir(), "{} is a file", parent.display());
     ensure!(
         !is_in_source_tree(&resolved),
-        "Choose a folder outside the KOVAK source tree"
+        "Choose a folder outside the BOOTLEG source tree"
     );
     Ok(path)
 }
@@ -466,7 +466,7 @@ pub fn is_launcher_exe(path: &Path) -> bool {
     let by_name = path
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("kovak-launcher.exe"));
+        .is_some_and(|n| n.eq_ignore_ascii_case("bootleg-launcher.exe"));
     if by_name {
         return true;
     }
@@ -484,17 +484,17 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
                 "Select the folder containing {GAME_EXE}"
             );
         }
-        "kovakExe" => {
+        "bootlegExe" => {
             ensure!(
                 absolute(path)?.is_file()
                     && path
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")),
-                "Select the Project Kovak executable (kovak.exe)"
+                "Select the BOOTLEG executable (bootleg.exe)"
             );
             ensure!(
                 !is_launcher_exe(path),
-                "That is the launcher itself (kovak-launcher.exe). Select kovak.exe instead."
+                "That is the launcher itself (bootleg-launcher.exe). Select bootleg.exe instead."
             );
         }
         "dataDir" => {
@@ -532,12 +532,12 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
 }
 
 pub fn migrate_core_exe(paths: &mut Paths, beside: Option<&Path>) -> bool {
-    if (paths.kovak_exe.as_os_str().is_empty() || !paths.kovak_exe.is_file())
+    if (paths.bootleg_exe.as_os_str().is_empty() || !paths.bootleg_exe.is_file())
         && let Some(dir) = beside
     {
-        let beside_kovak = dir.join("kovak.exe");
-        if beside_kovak.is_file() {
-            paths.kovak_exe = beside_kovak;
+        let beside_bootleg = dir.join("bootleg.exe");
+        if beside_bootleg.is_file() {
+            paths.bootleg_exe = beside_bootleg;
             return true;
         }
     }
@@ -665,14 +665,14 @@ mod tests {
     #[test]
     fn resolves_a_missing_runtime_beside_the_launcher() {
         let dir = tempfile::tempdir().unwrap();
-        let kovak = dir.path().join("kovak.exe");
-        fs::write(&kovak, b"new").unwrap();
+        let bootleg = dir.path().join("bootleg.exe");
+        fs::write(&bootleg, b"new").unwrap();
         let mut paths = Paths {
-            kovak_exe: dir.path().join("missing.exe"),
+            bootleg_exe: dir.path().join("missing.exe"),
             ..Paths::default()
         };
         assert!(migrate_core_exe(&mut paths, Some(dir.path())));
-        assert_eq!(paths.kovak_exe, kovak);
+        assert_eq!(paths.bootleg_exe, bootleg);
     }
 
     #[test]

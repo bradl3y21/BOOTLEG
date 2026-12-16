@@ -1,7 +1,7 @@
 //! Host pipelines for title pipelines (decision 0007, step 3): the
 //! title's graphics state with the translated shaders, under a root
 //! signature of our own that the translated shaders' bindings define
-//! (`kovak_shader::emit`): per stage one block of root constants for the
+//! (`bootleg_shader::emit`): per stage one block of root constants for the
 //! user data, root views for the title's root views, static samplers for
 //! the immediate samplers, and directly indexed heaps.
 
@@ -11,8 +11,8 @@ use std::ffi::{CStr, CString};
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock, RwLock};
 
-use kovak_shader::emit::{ROOT_CBV_SPACE, SAMPLER_SPACE, USER_DATA_SPACE};
-use kovak_shader::emit::host::PipelineDesc;
+use bootleg_shader::emit::{ROOT_CBV_SPACE, SAMPLER_SPACE, USER_DATA_SPACE};
+use bootleg_shader::emit::host::PipelineDesc;
 use windows::Win32::Graphics::Direct3D::ID3DBlob;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -420,7 +420,7 @@ const QUADS: i32 = 32;
 pub(crate) enum RectMode {
     /// Not a rectangle pipeline, or falls back to CPU vertex-buffer expansion.
     None,
-    /// Completed in a host geometry stage (`kovak_shader::emit::rect_list_gs`):
+    /// Completed in a host geometry stage (`bootleg_shader::emit::rect_list_gs`):
     /// draws go out as 3 vertices per rectangle.
     GeometryShader,
     /// Completed directly in a zero-GS vertex shader replacement: no GS stage
@@ -486,11 +486,11 @@ fn zero_gs_rect_eligible(vs_hash: &str, vs_replaced: bool, vs_dxil: &[u8], ps_dx
     if !vs_replaced || ZERO_GS_RECT_VS.binary_search(&vs_hash).is_err() {
         return false;
     }
-    let Ok(vs) = kovak_shader::Container::parse(vs_dxil) else {
+    let Ok(vs) = bootleg_shader::Container::parse(vs_dxil) else {
         return false;
     };
     // Confirm the replacement VS reads no IA vertex buffer inputs.
-    if let Some(isg) = vs.part(kovak_shader::FourCC::ISG1) {
+    if let Some(isg) = vs.part(bootleg_shader::FourCC::ISG1) {
         let Some(inputs) = parse_dxbc_sig(isg.data) else {
             return false;
         };
@@ -498,7 +498,7 @@ fn zero_gs_rect_eligible(vs_hash: &str, vs_replaced: bool, vs_dxil: &[u8], ps_dx
             return false;
         }
     }
-    let Some(osg) = vs.part(kovak_shader::FourCC::OSG1).and_then(|p| parse_dxbc_sig(p.data)) else {
+    let Some(osg) = vs.part(bootleg_shader::FourCC::OSG1).and_then(|p| parse_dxbc_sig(p.data)) else {
         return false;
     };
     // D3D_NAME_POSITION == 1.
@@ -508,12 +508,12 @@ fn zero_gs_rect_eligible(vs_hash: &str, vs_replaced: bool, vs_dxil: &[u8], ps_dx
     let Some(ps_bytes) = ps_dxil else {
         return true;
     };
-    let Ok(ps) = kovak_shader::Container::parse(ps_bytes) else {
+    let Ok(ps) = bootleg_shader::Container::parse(ps_bytes) else {
         return false;
     };
     // D3D_SHADER_REQUIRES_BARYCENTRICS (covers SV_Barycentrics and AttributeAtVertex).
     const D3D_SHADER_REQUIRES_BARYCENTRICS: u32 = 0x2_0000;
-    if let Some(sfi) = ps.part(kovak_shader::FourCC::SFI0) {
+    if let Some(sfi) = ps.part(bootleg_shader::FourCC::SFI0) {
         let Some(flags) = sfi.data.get(0..4).and_then(|b| b.try_into().ok()).map(u32::from_le_bytes) else {
             return false;
         };
@@ -521,7 +521,7 @@ fn zero_gs_rect_eligible(vs_hash: &str, vs_replaced: bool, vs_dxil: &[u8], ps_dx
             return false;
         }
     }
-    if let Some(isg) = ps.part(kovak_shader::FourCC::ISG1) {
+    if let Some(isg) = ps.part(bootleg_shader::FourCC::ISG1) {
         let Some(inputs) = parse_dxbc_sig(isg.data) else {
             return false;
         };
@@ -558,7 +558,7 @@ pub(crate) struct Stage {
     /// Root UAVs: one-view tables.
     pub(crate) root_uavs: Vec<(u8, u32)>,
     /// The program walks structures by the sites table
-    /// (`kovak_shader::emit::sites::listed`) and binds no host structure
+    /// (`bootleg_shader::emit::sites::listed`) and binds no host structure
     /// view: what `crate::rt::walks_bound` is told of at each bind.
     pub(crate) walks_listed: bool,
     /// Its replacement picks structures from the view heap
@@ -588,9 +588,9 @@ pub(crate) struct Plan {
     pub(crate) biased: [u64; 4],
     /// The user-data entry that holds structure view k's title address:
     /// (root parameter, dword).
-    pub(crate) structure_user: [Option<(u8, u32)>; kovak_shader::emit::sites::RTAS_VIEWS as usize],
+    pub(crate) structure_user: [Option<(u8, u32)>; bootleg_shader::emit::sites::RTAS_VIEWS as usize],
     /// The used-resource entries read through tables.
-    pub(crate) table_used: Vec<kovak_shader::UsedResource>,
+    pub(crate) table_used: Vec<bootleg_shader::UsedResource>,
     /// The tables whose user-data dword the stage reads or whose entries it
     /// names, by root parameter in order.
     pub(crate) tables: Vec<TablePlan>,
@@ -600,15 +600,15 @@ pub(crate) struct Plan {
 pub(crate) struct TablePlan {
     pub(crate) slot: u8,
     /// Its used-resource entries.
-    pub(crate) used: Vec<kovak_shader::UsedResource>,
+    pub(crate) used: Vec<bootleg_shader::UsedResource>,
     /// The kind the stage names entry k as (its first used-resource entry
     /// there), for k up to the highest entry it names.
-    pub(crate) named: Vec<Option<kovak_shader::ResourceType>>,
+    pub(crate) named: Vec<Option<bootleg_shader::ResourceType>>,
     /// The entries it names, a bit each (entry k: bit k % 64 of word
     /// k / 64): what a bind tests a list's owed entries against.
     pub(crate) named_bits: Vec<u64>,
     /// The views it picks by a root constant (`root_indexed_views`).
-    pub(crate) indexed: Vec<kovak_shader::resource::RootIndexedView>,
+    pub(crate) indexed: Vec<bootleg_shader::resource::RootIndexedView>,
     /// The entries the shader moves halves through (`half_views`), in order,
     /// each once; and their dwords as the shader gives them.
     pub(crate) halves: Vec<u32>,
@@ -628,8 +628,8 @@ pub(crate) struct TablePlan {
 
 impl Plan {
     pub(super) fn of(t: &Translated) -> Plan {
-        use kovak_shader::RootType;
-        use kovak_shader::emit::{SLOT_MEMORY, SLOT_TABLES, USER_VIEW_BIAS, sites};
+        use bootleg_shader::RootType;
+        use bootleg_shader::emit::{SLOT_MEMORY, SLOT_TABLES, USER_VIEW_BIAS, sites};
         let host = &t.host;
         let mut biased = [0u64; 4];
         for u in host.user_data.iter().filter(|u| u.root == RootType::Other(USER_VIEW_BIAS)) {
@@ -683,7 +683,7 @@ impl Plan {
                     half_dwords,
                     slot_bits: {
                         let mut bits = Vec::new();
-                        for v in host.slot_views.iter().filter(|v| v.0 == slot && v.1 != kovak_shader::emit::EVERY_ENTRY) {
+                        for v in host.slot_views.iter().filter(|v| v.0 == slot && v.1 != bootleg_shader::emit::EVERY_ENTRY) {
                             let at = v.1 as usize / 64;
                             if bits.len() <= at {
                                 bits.resize(at + 1, 0u64);
@@ -692,7 +692,7 @@ impl Plan {
                         }
                         bits
                     },
-                    every_slot: host.slot_views.contains(&(slot, kovak_shader::emit::EVERY_ENTRY)),
+                    every_slot: host.slot_views.contains(&(slot, bootleg_shader::emit::EVERY_ENTRY)),
                     #[cfg(feature = "diagnostics")]
                     constant_reads: host
                         .constant_reads
@@ -749,7 +749,7 @@ fn parse_bind_trace_us(raw: Option<&str>) -> u64 {
 impl BindTrace {
     fn new(blob: String) -> Option<Box<Self>> {
         static US: OnceLock<u64> = OnceLock::new();
-        let us = *US.get_or_init(|| parse_bind_trace_us(std::env::var("KOVAK_PSO_BIND_TRACE_US").ok().as_deref()));
+        let us = *US.get_or_init(|| parse_bind_trace_us(std::env::var("BOOTLEG_PSO_BIND_TRACE_US").ok().as_deref()));
         Self::with_threshold(blob, us)
     }
 
@@ -856,7 +856,7 @@ impl HostPipeline {
         quad: bool,
         fallback: bool,
     ) -> Option<HostPipeline> {
-        let _zone = kovak_tracy::zone!("host pipeline", "{shaders:?}");
+        let _zone = bootleg_tracy::zone!("host pipeline", "{shaders:?}");
         // For the report when the host device is removed: what this thread
         // has on disk from here on.
         super::blobs::label(format!("{shaders:?}"));
@@ -925,7 +925,7 @@ impl HostPipeline {
         if let Some(ms) = mesh.filter(|_| dxils.len() == 2) {
             let original = translation(ms, false, fallback)?;
             if !original.replaced && !ms.container.is_empty() {
-                let linked = kovak_shader::emit::link_mesh(
+                let linked = bootleg_shader::emit::link_mesh(
                     &ms.container, dxils[0].as_deref()?, dxils[1].as_deref()?, false,
                 );
                 match linked {
@@ -939,7 +939,7 @@ impl HostPipeline {
                         let (ps, _, masked) = stages[1];
                         let pixel = translation(ps, masked, fallback)?;
                         if !pixel.replaced && !ps.container.is_empty() {
-                            let mut compact = kovak_shader::emit::link_pixel(&ps.container, masked, false)
+                            let mut compact = bootleg_shader::emit::link_pixel(&ps.container, masked, false)
                                 .map_err(|e| tracing::warn!(?shaders, %e, "pixel signature link failed")).ok()?;
                             let bytes = std::mem::take(&mut compact.dxil);
                             if compact != pixel.host {
@@ -966,9 +966,9 @@ impl HostPipeline {
         // parameter (`SHADER_VISIBILITY_ALL`, bounded by the `DENY_*` flags) to
         // shrink the root signature and skip duplicate root-view binds.
         let is_shared_sys_srv = |slot: u8| {
-            slot == kovak_shader::emit::SLOT_SHIFTS
-                || slot == kovak_shader::emit::SLOT_STRIDES
-                || slot == kovak_shader::emit::SLOT_MEMORY
+            slot == bootleg_shader::emit::SLOT_SHIFTS
+                || slot == bootleg_shader::emit::SLOT_STRIDES
+                || slot == bootleg_shader::emit::SLOT_MEMORY
         };
         let both_use_sys_srv = |slot: u8| -> bool {
             compute.is_none()
@@ -999,8 +999,8 @@ impl HostPipeline {
                 root_cbvs: Vec::new(),
                 root_srvs: Vec::new(),
                 root_uavs: Vec::new(),
-                walks_listed: !t.root_srvs.iter().any(|&s| kovak_shader::emit::sites::is_rtas_slot(s))
-                    && u64::from_str_radix(&shader.hash, 16).is_ok_and(kovak_shader::emit::sites::listed),
+                walks_listed: !t.root_srvs.iter().any(|&s| bootleg_shader::emit::sites::is_rtas_slot(s))
+                    && u64::from_str_radix(&shader.hash, 16).is_ok_and(bootleg_shader::emit::sites::listed),
                 heap_structures: !stage_fallback && crate::shader_replace::heap_structures(&shader.hash),
                 quad,
                 fallback: stage_fallback,
@@ -1050,11 +1050,11 @@ impl HostPipeline {
                     // of raw view shifts, the directory of title memory by
                     // address and its fault notes, ray tracing's).
                     let tabled = if uav {
-                        !(slot == kovak_shader::emit::SLOT_FAULTS
-                            || slot == kovak_shader::emit::sites::SLOT_RT_COUNTS
+                        !(slot == bootleg_shader::emit::SLOT_FAULTS
+                            || slot == bootleg_shader::emit::sites::SLOT_RT_COUNTS
                             || crate::rt::is_positions_slot(slot))
                     } else {
-                        kind == D3D12_ROOT_PARAMETER_TYPE_SRV && slot == kovak_shader::emit::SLOT_TABLES
+                        kind == D3D12_ROOT_PARAMETER_TYPE_SRV && slot == bootleg_shader::emit::SLOT_TABLES
                     };
                     if tabled {
                         // Descriptors for both `SLOT_TABLES` and root UAV
@@ -1123,7 +1123,7 @@ impl HostPipeline {
                         if is_shared_sys_srv(slot) {
                             // CPU-written asynchronously while GPU executes.
                             D3D12_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE
-                        } else if kovak_shader::emit::sites::is_rtas_slot(slot) || !any_stage_stores {
+                        } else if bootleg_shader::emit::sites::is_rtas_slot(slot) || !any_stage_stores {
                             D3D12_ROOT_DESCRIPTOR_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE
                         } else {
                             D3D12_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE
@@ -1256,7 +1256,7 @@ impl HostPipeline {
             crate::host::name(&pso, || format!("{shaders:?}"));
             let group_base = bound.first().and_then(|stage| {
                 let (param, _) = stage.user_data?;
-                let base = kovak_shader::RootType::Other(kovak_shader::emit::USER_GROUP_BASE);
+                let base = bootleg_shader::RootType::Other(bootleg_shader::emit::USER_GROUP_BASE);
                 let word = stage.translated().host.user_data.iter().find(|u| u.root == base)?;
                 Some((param, word.index))
             });
@@ -1375,7 +1375,7 @@ impl HostPipeline {
         let mut rect_gs = None;
         if g.topology.0 == RECTANGLES && !zero_gs_rect {
             let vs = dxils[0].as_deref()?;
-            match kovak_shader::emit::rect_list_gs(vs, dxils.get(1).and_then(|o| o.as_deref())) {
+            match bootleg_shader::emit::rect_list_gs(vs, dxils.get(1).and_then(|o| o.as_deref())) {
                 Ok(gs) => rect_gs = Some(gs),
                 Err(e) => tracing::warn!(error = %e, ?shaders, "rectangle geometry stage: not made, the draws fall back"),
             }
@@ -2035,7 +2035,7 @@ mod tests {
         let range = D3D12_DESCRIPTOR_RANGE1 {
             RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
             NumDescriptors: 1,
-            BaseShaderRegister: u32::from(kovak_shader::emit::SLOT_TABLES),
+            BaseShaderRegister: u32::from(bootleg_shader::emit::SLOT_TABLES),
             RegisterSpace: ROOT_CBV_SPACE,
             Flags: D3D12_DESCRIPTOR_RANGE_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE,
             OffsetInDescriptorsFromTableStart: 0,
@@ -2066,7 +2066,7 @@ mod tests {
                 ParameterType: D3D12_ROOT_PARAMETER_TYPE_SRV,
                 Anonymous: D3D12_ROOT_PARAMETER1_0 {
                     Descriptor: D3D12_ROOT_DESCRIPTOR1 {
-                        ShaderRegister: u32::from(kovak_shader::emit::SLOT_SHIFTS),
+                        ShaderRegister: u32::from(bootleg_shader::emit::SLOT_SHIFTS),
                         RegisterSpace: ROOT_CBV_SPACE,
                         Flags: D3D12_ROOT_DESCRIPTOR_FLAG_DATA_VOLATILE,
                     },

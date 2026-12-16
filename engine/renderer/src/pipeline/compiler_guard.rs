@@ -1,7 +1,7 @@
-//! Narrow port of iceboerg00/kovak-amd fdfe2bd (GPL-3.0) via
+//! Narrow port of iceboerg00/bootleg-amd fdfe2bd (GPL-3.0) via
 //! upstream GPU fork bbd26617 (v1.2.3). Only the D3D12 call is in SEH.
 
-use kovak_shader::emit::host::{PipelineDesc, create_pipeline};
+use bootleg_shader::emit::host::{PipelineDesc, create_pipeline};
 use windows::Win32::Graphics::Direct3D12::ID3D12PipelineState;
 use windows::core::Result;
 
@@ -49,13 +49,13 @@ mod native {
     pub(super) fn enabled() -> bool {
         // Check the hardware selected by the host, never the console's
         // synthetic adapter. Even an explicit "on" cannot opt other GPUs in.
-        let amd = kovak_shader::emit::host_is_amd();
+        let amd = bootleg_shader::emit::host_is_amd();
         if !amd {
             return false;
         }
         static ENABLED: OnceLock<bool> = OnceLock::new();
         *ENABLED.get_or_init(|| {
-            let value = std::env::var("KOVAK_COMPILER_GUARD").ok();
+            let value = std::env::var("BOOTLEG_COMPILER_GUARD").ok();
             policy(amd, crate::host::on_wine(), value.as_deref())
         })
     }
@@ -69,21 +69,21 @@ mod native {
     }
 
     unsafe extern "C" {
-        fn kovak_guard_compute(
+        fn bootleg_guard_compute(
             device: *mut c_void,
             desc: *const D3D12_COMPUTE_PIPELINE_STATE_DESC,
             iid: *const GUID,
             out: *mut *mut c_void,
             fault: *mut Fault,
         ) -> HRESULT;
-        fn kovak_guard_graphics(
+        fn bootleg_guard_graphics(
             device: *mut c_void,
             desc: *const D3D12_GRAPHICS_PIPELINE_STATE_DESC,
             iid: *const GUID,
             out: *mut *mut c_void,
             fault: *mut Fault,
         ) -> HRESULT;
-        fn kovak_guard_stream(
+        fn bootleg_guard_stream(
             device: *mut c_void,
             desc: *const D3D12_PIPELINE_STATE_STREAM_DESC,
             iid: *const GUID,
@@ -105,13 +105,13 @@ mod native {
         let hr = unsafe {
             match desc {
                 PipelineDesc::Compute(device, d) => {
-                    kovak_guard_compute(device.as_raw(), d, iid, &mut out, &mut fault)
+                    bootleg_guard_compute(device.as_raw(), d, iid, &mut out, &mut fault)
                 }
                 PipelineDesc::Graphics(device, d) => {
-                    kovak_guard_graphics(device.as_raw(), d, iid, &mut out, &mut fault)
+                    bootleg_guard_graphics(device.as_raw(), d, iid, &mut out, &mut fault)
                 }
                 PipelineDesc::Stream(device, d) => {
-                    kovak_guard_stream(device.as_raw(), d, iid, &mut out, &mut fault)
+                    bootleg_guard_stream(device.as_raw(), d, iid, &mut out, &mut fault)
                 }
             }
         };
@@ -122,7 +122,7 @@ mod native {
                 shaders = %crate::pipeline::blobs::label_now(),
                 at = %format_args!("amdxc64.dll+{:#x}", fault.instruction - fault.module_base),
                 read = %format_args!("{:#x}", fault.read_address),
-                "host pipeline: driver shader compiler fault caught by KOVAK_COMPILER_GUARD (0xc0000005)"
+                "host pipeline: driver shader compiler fault caught by BOOTLEG_COMPILER_GUARD (0xc0000005)"
             );
         }
         // SAFETY: this call requested ID3D12PipelineState.
@@ -170,7 +170,7 @@ mod native {
         #[test]
         fn compiler_guard_only_accepts_near_null_reads_in_the_compiler_image() {
             unsafe extern "C" {
-                fn kovak_compiler_filter(
+                fn bootleg_compiler_filter(
                     record: *const EXCEPTION_RECORD,
                     compiler: HMODULE,
                     fault: *mut Fault,
@@ -183,7 +183,7 @@ mod native {
             let accepts = |r: &EXCEPTION_RECORD, module| {
                 let mut fault = Fault::default();
                 // SAFETY: the filter inspects a live synthetic record only.
-                unsafe { kovak_compiler_filter(r, module, &mut fault) == 1 }
+                unsafe { bootleg_compiler_filter(r, module, &mut fault) == 1 }
             };
             // SAFETY: the record contains only integral fields and pointers.
             let mut r: EXCEPTION_RECORD = unsafe { std::mem::zeroed() };

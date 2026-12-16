@@ -1,6 +1,6 @@
 [package]
-name = "kovak-deflate"
-description = "libdeflate (Eric Biggers, MIT), its whole-buffer zlib decompression, built from its source folder, for the storage emulation (KOVAK_INFLATE=libdeflate)."
+name = "bootleg-deflate"
+description = "libdeflate (Eric Biggers, MIT), its whole-buffer zlib decompression, built from its source folder, for the storage emulation (BOOTLEG_INFLATE=libdeflate)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

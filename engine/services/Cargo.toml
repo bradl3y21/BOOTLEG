@@ -1,5 +1,5 @@
 [package]
-name = "kovak-hle"
+name = "bootleg-hle"
 description = "Our implementation of the Xbox system API surface the title imports."
 version.workspace = true
 edition.workspace = true
@@ -8,20 +8,20 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-kovak-core.workspace = true
-kovak-gpu.workspace = true
-kovak-loader.workspace = true
-kovak-pe.workspace = true
-kovak-formats.workspace = true
-kovak-game.workspace = true
-kovak-deflate.workspace = true
-kovak-opus.workspace = true
+bootleg-core.workspace = true
+bootleg-gpu.workspace = true
+bootleg-loader.workspace = true
+bootleg-pe.workspace = true
+bootleg-formats.workspace = true
+bootleg-game.workspace = true
+bootleg-deflate.workspace = true
+bootleg-opus.workspace = true
 opus-pure.workspace = true
 zlib-rs.workspace = true
 blake3.workspace = true
 tracing.workspace = true
-kovak-tracy.workspace = true
-# DualSense audio haptics (`gameinput/haptics.rs`, from kovak/kovak).
+bootleg-tracy.workspace = true
+# DualSense audio haptics (`gameinput/haptics.rs`, from bootleg/bootleg).
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Media_Audio",
@@ -59,9 +59,9 @@ windows-sys = { workspace = true, features = [
 
 [features]
 # Debugging switches (scripted keys and the like).
-diagnostics = ["kovak-gpu/diagnostics", "kovak-loader/diagnostics"]
-# NVIDIA's Aftermath (`kovak-gpu` `aftermath.rs`).
-aftermath = ["kovak-gpu/aftermath"]
+diagnostics = ["bootleg-gpu/diagnostics", "bootleg-loader/diagnostics"]
+# NVIDIA's Aftermath (`bootleg-gpu` `aftermath.rs`).
+aftermath = ["bootleg-gpu/aftermath"]
 
 [lints]
 workspace = true

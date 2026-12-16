@@ -271,7 +271,7 @@ impl Drop for FenceRef {
 }
 /// The title's call: the value.
 extern "system" fn completed(this: This) -> u64 {
-    let _zone = kovak_tracy::zone_fine!("fence: completed value");
+    let _zone = bootleg_tracy::zone_fine!("fence: completed value");
     fence(this).value.load(Ordering::Acquire)
 }
 /// The value, for the layer's own looks.
@@ -317,7 +317,7 @@ impl Fence {
 }
 
 extern "system" fn set_event_on_completion(this: This, value: u64, event: *mut c_void) -> HRESULT {
-    let _zone = kovak_tracy::zone!("fence: SetEventOnCompletion");
+    let _zone = bootleg_tracy::zone!("fence: SetEventOnCompletion");
     let fence = fence(this);
     if event.is_null() {
         return fence.wait_null_event_with(value, || {

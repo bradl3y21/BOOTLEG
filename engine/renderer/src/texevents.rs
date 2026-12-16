@@ -132,7 +132,7 @@ pub(crate) fn takes(view: &View) -> bool {
 /// go from title memory to the host.
 pub(crate) struct Shape {
     /// The console layout of the full description, plane 0.
-    layout: kovak_formats::texture::Layout,
+    layout: bootleg_formats::texture::Layout,
     /// The title level that is the host texture's level 0.
     base: u32,
     /// The first title level uploaded: the view's first level, or 0 where
@@ -164,7 +164,7 @@ struct Footprints {
 
 impl Shape {
     /// The console layout of the full description.
-    pub(crate) fn layout(&self) -> &kovak_formats::texture::Layout {
+    pub(crate) fn layout(&self) -> &bootleg_formats::texture::Layout {
         &self.layout
     }
 
@@ -249,7 +249,7 @@ fn footprints(d: &D3D12_RESOURCE_DESC, first: u32, base: u32) -> Option<Footprin
 /// `first` a prefix of it: `tex_mip_commit_levels_q` 0x1443C4850 reads and
 /// maps them so per slice). `None` where the layout's slices are not the
 /// title's (3D, thick blocks, several samples) and `first` is not 0.
-fn runs(layout: &kovak_formats::texture::Layout, first: u32) -> Option<Vec<(u64, u64)>> {
+fn runs(layout: &bootleg_formats::texture::Layout, first: u32) -> Option<Vec<(u64, u64)>> {
     let d = &layout.desc;
     if first == 0 || first >= d.mips {
         return Some(vec![(0, layout.size)]);
@@ -257,7 +257,7 @@ fn runs(layout: &kovak_formats::texture::Layout, first: u32) -> Option<Vec<(u64,
     if layout.slices == 1 {
         return Some(vec![(0, layout.bytes_from(first))]);
     }
-    if layout.thick || d.dimension == kovak_formats::texture::Dimension::Tex3d || d.samples != 1 {
+    if layout.thick || d.dimension == bootleg_formats::texture::Dimension::Tex3d || d.samples != 1 {
         return None;
     }
     let end = layout.mips[first as usize..]
@@ -469,7 +469,7 @@ pub(crate) struct Hosted {
     heap: AtomicU64,
     /// The first title level from which every level's bytes were there at
     /// its last read that went into a copy (`NEVER_READ`,
-    /// `NONE_THERE`): its views start there (`KOVAK_FILLED_LEVELS`, [`find`]);
+    /// `NONE_THERE`): its views start there (`BOOTLEG_FILLED_LEVELS`, [`find`]);
     /// for `crate::texlevels` too.
     present: std::sync::atomic::AtomicU32,
 }
@@ -839,7 +839,7 @@ impl Hosted {
     }
 
     fn make_texture(&self, by: Maker) -> Option<(ID3D12Resource, u64)> {
-        let _zone = kovak_tracy::zone!("texture events: a host texture for the placement");
+        let _zone = bootleg_tracy::zone!("texture events: a host texture for the placement");
         let (texture, bytes) = crate::resource::placed_host_texture(&self.title)?;
         // SAFETY: a live resource. Its allocation size was already returned by the allocator.
         let made = unsafe { texture.GetDesc() };
@@ -1197,7 +1197,7 @@ fn read_late(late: &Late, by_drain: bool) {
 }
 
 fn read_bytes(late: &Late, by_drain: bool) -> Bytes {
-    let _zone = kovak_tracy::zone!("texture events: detile");
+    let _zone = bootleg_tracy::zone!("texture events: detile");
     #[cfg(feature = "diagnostics")]
     let began = std::time::Instant::now();
     // The host texture, if no slot needed it yet: here, on the texture
@@ -1321,7 +1321,7 @@ impl Shard {
 /// the optional E-core affinity. A failed placement must not strand work.
 pub(crate) fn start_texture_worker(name: &str) {
     if std::panic::catch_unwind(|| {
-        kovak_tracy::thread_name(name);
+        bootleg_tracy::thread_name(name);
         crate::host::background_thread(true);
     }).is_err() {
         tracing::warn!("{name}: background worker setup panicked, continuing");
@@ -1345,7 +1345,7 @@ fn texture_shards() -> &'static [Arc<Shard>] {
     static POOL: OnceLock<Vec<Arc<Shard>>> = OnceLock::new();
     POOL.get_or_init(|| {
         let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let count = texture_threads(logical, std::env::var("KOVAK_TEXEVENT_THREADS").ok().as_deref());
+        let count = texture_threads(logical, std::env::var("BOOTLEG_TEXEVENT_THREADS").ok().as_deref());
         let mut shards = Vec::with_capacity(count);
         for i in 0..count {
             let shard = Arc::new(Shard::default());
@@ -1377,7 +1377,7 @@ struct Queue {
     /// Title slots the events wrote, to make at the drain.
     mirrors: Vec<u64>,
     /// Title slots showing a texture whose levels with bytes changed, made
-    /// again at the drain after its copy (`KOVAK_FILLED_LEVELS`).
+    /// again at the drain after its copy (`BOOTLEG_FILLED_LEVELS`).
     remakes: Vec<u64>,
     /// Title slots to make null at the drain if their host slot still shows
     /// that texture (its memory was released).
@@ -1386,7 +1386,7 @@ struct Queue {
     bytes: u64,
     arena: Option<Arena>,
     /// Arenas made and not cut from yet, for the next that is short of room
-    /// (`KOVAK_UPLOAD_ARENA_SHARED`, [`upload_then`]).
+    /// (`BOOTLEG_UPLOAD_ARENA_SHARED`, [`upload_then`]).
     spares: Vec<Arena>,
     /// A thread (or the arena thread, [`make_ahead`]) is making an arena:
     /// a cut short of room waits for it rather than making one of its own.
@@ -1765,7 +1765,7 @@ fn complete_from(address: u64, shape: &Shape) -> u32 {
         .unwrap_or(NONE_THERE)
 }
 
-/// `KOVAK_FILLED_LEVELS` (on; `=0` or `=off` disables it), ported from DILIH's
+/// `BOOTLEG_FILLED_LEVELS` (on; `=0` or `=off` disables it), ported from DILIH's
 /// `DILIH_FILLED_LEVELS` and `DILIH_FILLED_WATCH`: a placed texture whose read
 /// found pages of its finer levels not there (zeros, black) is shown from the
 /// first level whose bytes were all there ([`find`], [`shown_from`]); its slots
@@ -1775,8 +1775,8 @@ fn complete_from(address: u64, shape: &Shape) -> u32 {
 fn filled_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = crate::enabled_by_default("KOVAK_FILLED_LEVELS");
-        tracing::info!(on, "textures: views start at the first level whose bytes are there (KOVAK_FILLED_LEVELS)");
+        let on = crate::enabled_by_default("BOOTLEG_FILLED_LEVELS");
+        tracing::info!(on, "textures: views start at the first level whose bytes are there (BOOTLEG_FILLED_LEVELS)");
         on
     })
 }
@@ -1833,7 +1833,7 @@ fn filled_read(late: &Late, before: u32) {
                 address = format_args!("{:#x}", late.address),
                 held,
                 first_with_bytes = now,
-                "textures: a read found levels without bytes; its views start at the first level with bytes (KOVAK_FILLED_LEVELS; said at powers of two)"
+                "textures: a read found levels without bytes; its views start at the first level with bytes (BOOTLEG_FILLED_LEVELS; said at powers of two)"
             );
         }
     }
@@ -1970,7 +1970,7 @@ pub(crate) fn placed(view: &View) {
     let View::Placed(false, resource, desc) = view else { return };
     // (Thousands a second while the title streams: the profile's long
     // frames are runs of these.)
-    let _zone = kovak_tracy::zone!("texture events: a view placed");
+    let _zone = bootleg_tracy::zone!("texture events: a view placed");
     let _one = EVENT.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(feature = "diagnostics")]
     let began = std::time::Instant::now();
@@ -2089,7 +2089,7 @@ pub(crate) fn placed(view: &View) {
         }
         // Under the registry's lock: the queue's order is the registry's.
         let late = Late::new(hosted, shape, address, ReadBy::Either);
-        let _zone = kovak_tracy::zone!("texture events: the placement handed to the reader");
+        let _zone = bootleg_tracy::zone!("texture events: the placement handed to the reader");
         let shards = texture_shards();
         with_queue(|q| q.enqueue(late, frame, shards));
     });
@@ -3514,7 +3514,7 @@ struct Filled {
 /// was worked out for.
 struct Fed {
     host: std::sync::Weak<crate::resource::HostTexture>,
-    layout: kovak_formats::texture::Layout,
+    layout: bootleg_formats::texture::Layout,
     /// By the first level uploaded (0: all).
     footprints: Vec<(u32, Arc<Footprints>)>,
 }
@@ -4153,7 +4153,7 @@ fn stated(address: u64, fill: Fill, from: u32) {
 /// views of its memory show); the copies go ahead of the next submission's
 /// lists ([`take_objects`]). No event is skipped as a repeat.
 pub fn video_written(windows: crate::streamed::Windows, player: usize, set: u32, planes: &[(u32, usize)]) {
-    let _zone = kovak_tracy::zone!("texture events: video planes written back");
+    let _zone = bootleg_tracy::zone!("texture events: video planes written back");
     #[cfg(feature = "diagnostics")]
     let began = std::time::Instant::now();
     add(VIDEO_WRITEBACKS, 1);
@@ -4388,7 +4388,7 @@ pub(crate) struct Drained {
     pub(crate) unbind: Vec<(u64, Arc<Hosted>)>,
     pub(crate) uploads: Vec<Upload>,
     pub(crate) mirrors: Vec<u64>,
-    /// Slots made again whatever their record (`KOVAK_FILLED_LEVELS`).
+    /// Slots made again whatever their record (`BOOTLEG_FILLED_LEVELS`).
     pub(crate) remakes: Vec<u64>,
 }
 
@@ -4396,7 +4396,7 @@ pub(crate) struct Drained {
 /// the uploads in event order, those that waited without bytes read and
 /// detiled now. None if nothing waits.
 pub(crate) fn take() -> Option<Drained> {
-    let _zone = kovak_tracy::zone!("texture events: take for a submission");
+    let _zone = bootleg_tracy::zone!("texture events: take for a submission");
     #[cfg(feature = "diagnostics")]
     {
         static FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
@@ -4492,7 +4492,7 @@ const fn check_on() -> bool {
 /// supersedes); one with none is a class with no event.
 #[cfg(feature = "diagnostics")]
 fn check(frame: u64) {
-    let _zone = kovak_tracy::zone!("texture events: check");
+    let _zone = bootleg_tracy::zone!("texture events: check");
     const CHECK_BYTES_A_FRAME: usize = 64 << 20;
     if !check_on() {
         return;
@@ -4657,7 +4657,7 @@ fn described(r: &Registry, address: u64, frame: u64) -> String {
 /// first that stood for [`WAIT`] frames.
 #[cfg(feature = "diagnostics")]
 fn settle(frame: u64) {
-    let _zone = kovak_tracy::zone!("texture events: settle");
+    let _zone = bootleg_tracy::zone!("texture events: settle");
     const SAID_BOUND: u64 = 32;
     static SAID: [AtomicU64; DOUBTS] = [const { AtomicU64::new(0) }; DOUBTS];
     let open = {

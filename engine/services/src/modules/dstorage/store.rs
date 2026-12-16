@@ -24,7 +24,7 @@
 //!
 //! Entries are written by one thread from a queue of at most 256 MiB of
 //! decoded bytes; a result that does not fit is not stored (counted). The
-//! store stops taking entries at `KOVAK_DSTORAGE_CACHE_GB` of data
+//! store stops taking entries at `BOOTLEG_DSTORAGE_CACHE_GB` of data
 //! (256 by default).
 
 use std::cell::RefCell;
@@ -39,12 +39,12 @@ use std::sync::{Condvar, Mutex, OnceLock, RwLock};
 use super::scratch::{RETAIN_CAP, Scratch};
 use super::{BCPACK, MEMORY_SOURCE, Request, ZLIB};
 
-/// `KOVAK_DSTORAGE_CACHE_CHECK=1`, diagnostics builds: a hit is decoded
+/// `BOOTLEG_DSTORAGE_CACHE_CHECK=1`, diagnostics builds: a hit is decoded
 /// as well and the two compared.
 pub(crate) fn check() -> bool {
     static CHECK: OnceLock<bool> = OnceLock::new();
     cfg!(feature = "diagnostics")
-        && *CHECK.get_or_init(|| std::env::var_os("KOVAK_DSTORAGE_CACHE_CHECK").is_some_and(|v| v == "1"))
+        && *CHECK.get_or_init(|| std::env::var_os("BOOTLEG_DSTORAGE_CACHE_CHECK").is_some_and(|v| v == "1"))
 }
 
 const MAGIC: &[u8; 16] = b"larp dstorage\0\0\0";
@@ -238,7 +238,7 @@ fn parse_cap_bytes(raw: Option<&str>) -> u64 {
 /// Keeps decoded results in `dir` (a folder of the cache) across runs. The
 /// store is read on a thread of its own; until it is, nothing is served.
 pub(crate) fn open(dir: PathBuf) {
-    let cap = parse_cap_bytes(std::env::var("KOVAK_DSTORAGE_CACHE_GB").ok().as_deref());
+    let cap = parse_cap_bytes(std::env::var("BOOTLEG_DSTORAGE_CACHE_GB").ok().as_deref());
     let store = Store::new(&dir, cap);
     if STORE.set(store).is_err() {
         return;
@@ -268,12 +268,12 @@ pub(crate) fn open(dir: PathBuf) {
 fn identity() -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
     hash.update(&FORMAT.to_le_bytes());
-    for part in kovak_formats::bcpack::IDENTITY {
+    for part in bootleg_formats::bcpack::IDENTITY {
         hash.update(&(part.len() as u64).to_le_bytes());
         hash.update(part);
     }
     // the A/B switch changes what the decoder writes for BC7
-    hash.update(&[u8::from(kovak_formats::bcpack::old_bc7_reading())]);
+    hash.update(&[u8::from(bootleg_formats::bcpack::old_bc7_reading())]);
     *hash.finalize().as_bytes()
 }
 
@@ -540,7 +540,7 @@ fn append_batch(
         if !store.full.swap(true, Relaxed) {
             tracing::debug!(
                 cap_gb = store.cap >> 30,
-                "dstorage store: full (KOVAK_DSTORAGE_CACHE_GB); nothing more is stored"
+                "dstorage store: full (BOOTLEG_DSTORAGE_CACHE_GB); nothing more is stored"
             );
         }
         store.over_cap.fetch_add(over_cap, Relaxed);
@@ -1310,11 +1310,11 @@ mod tests {
         assert_eq!(FORMAT, 1);
         let mut hash = blake3::Hasher::new();
         hash.update(&1u32.to_le_bytes());
-        for part in kovak_formats::bcpack::IDENTITY {
+        for part in bootleg_formats::bcpack::IDENTITY {
             hash.update(&(part.len() as u64).to_le_bytes());
             hash.update(part);
         }
-        hash.update(&[kovak_formats::bcpack::old_bc7_reading() as u8]);
+        hash.update(&[bootleg_formats::bcpack::old_bc7_reading() as u8]);
         let decoder = hash.finalize();
         assert_eq!(&identity(), decoder.as_bytes());
 

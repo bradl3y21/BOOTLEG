@@ -85,7 +85,7 @@ const SUN_TILE_PACK: &[Code] = &[
 // Only the matching program's feed_code digest depends on this experiment.
 fn sun_tile_pack() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| sun_tile_requested(std::env::var("KOVAK_SUN_TILE_PACK").ok().as_deref()))
+    *ON.get_or_init(|| sun_tile_requested(std::env::var("BOOTLEG_SUN_TILE_PACK").ok().as_deref()))
 }
 
 fn sun_tile_requested(value: Option<&str>) -> bool {
@@ -119,7 +119,7 @@ const WATER_TAPS: &[Code] = &[
 
 fn water_taps_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("KOVAK_WATER_TAPS").ok().as_deref() == Some("1"))
+    *ON.get_or_init(|| std::env::var("BOOTLEG_WATER_TAPS").ok().as_deref() == Some("1"))
 }
 
 fn water_tap_rules(
@@ -356,7 +356,7 @@ pub(super) enum Rule {
 const WHOLE: &[(u64, Rule)] = include!("by_hash/whole.rs");
 
 /// Optimization profile selected for a single program by hash (`PROFILES` or
-/// `KOVAK_SHADER_PROFILES`), trading cross-block CSE, hoisting, and
+/// `BOOTLEG_SHADER_PROFILES`), trading cross-block CSE, hoisting, and
 /// rematerialization against Wave32 register pressure and occupancy.
 /// Adapted from @frizzynero (nerofrizzy/Whiskey v0.1.1).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -519,7 +519,7 @@ fn parse_profile_spec(spec: &str) -> EnvProfiles {
 fn env_profiles() -> &'static EnvProfiles {
     static ENV: std::sync::OnceLock<EnvProfiles> = std::sync::OnceLock::new();
     ENV.get_or_init(|| {
-        let Some(val) = std::env::var("KOVAK_SHADER_PROFILES").ok() else {
+        let Some(val) = std::env::var("BOOTLEG_SHADER_PROFILES").ok() else {
             return EnvProfiles {
                 map: std::collections::HashMap::new(),
                 wildcard: None,
@@ -700,7 +700,7 @@ fn lowering_of(h: u64) -> Lowering {
 pub fn classifier_uint() -> bool {
     static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     let asked = ASKED.get_or_init(|| {
-        super::lighting_override(std::env::var("KOVAK_CLASSIFIER_UINT").ok().as_deref())
+        super::lighting_override(std::env::var("BOOTLEG_CLASSIFIER_UINT").ok().as_deref())
     });
     asked.unwrap_or_else(super::host_is_amd)
 }
@@ -975,7 +975,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
     any |= feed_water_fallback(&mut f, h);
     // (tag 7)
     any |= super::sites::feed(h, &mut f);
-    // (tag 12) per-shader optimization profile (`PROFILES` / `KOVAK_SHADER_PROFILES`)
+    // (tag 12) per-shader optimization profile (`PROFILES` / `BOOTLEG_SHADER_PROFILES`)
     let prof = opt_profile_of(h);
     if prof != OptProfile::Auto {
         f.u64(12);

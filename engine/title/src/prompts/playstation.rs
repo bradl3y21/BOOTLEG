@@ -17,8 +17,8 @@
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_1_SQRT_2, TAU};
 
-use kovak_core::pad::PadControl;
-use kovak_formats::gfx::{self, Contour, Edge, Movie, Point, ShapeBody};
+use bootleg_core::pad::PadControl;
+use bootleg_formats::gfx::{self, Contour, Edge, Movie, Point, ShapeBody};
 
 use super::{CELL_TWIPS, EmPoint, Glyph, Icons, Refusal, controls, read_icons};
 
@@ -782,8 +782,8 @@ pub(crate) fn playstation(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use kovak_core::pad::PadControl;
-    use kovak_formats::gfx::{self, Contour, Edge, Movie, Point, ShapeLook};
+    use bootleg_core::pad::PadControl;
+    use bootleg_formats::gfx::{self, Contour, Edge, Movie, Point, ShapeLook};
 
     use super::super::fixtures::{icon_movie, known_icons};
     use super::super::{Glyph, ICONS, Refusal, controls};

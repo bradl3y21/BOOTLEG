@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Adapted from jfm1894, larpcity/larp #6330, 5cd31811882b24fa6d38fa0741f84838d44297f3.
 // Upstream base 4998f25be09d3a62ad91848c7ee2d7393e5dab29. Concurrency scenario only.
-// https://github.com/jfm1894/larp/blob/5cd31811882b24fa6d38fa0741f84838d44297f3/crates/kovak-hle/src/modules/xmem.rs#L2658-L2740
+// https://github.com/jfm1894/larp/blob/5cd31811882b24fa6d38fa0741f84838d44297f3/crates/bootleg-hle/src/modules/xmem.rs#L2658-L2740
 
 use std::process::{Command, Stdio};
 use std::sync::atomic::{
@@ -106,7 +106,7 @@ fn map_and_check_handler(base: usize, pages: &[usize; PAGES]) {
 #[test]
 #[ignore = "native Windows x64 remapping control"]
 fn retained_pages_survive_remapping() {
-    const CHILD: &str = "KOVAK_TEST_XMEM_REMAP_CHILD";
+    const CHILD: &str = "BOOTLEG_TEST_XMEM_REMAP_CHILD";
     const PASS: &str = "XMem remapping control completed";
     let test = concat!(module_path!(), "::retained_pages_survive_remapping")
         .split_once("::")

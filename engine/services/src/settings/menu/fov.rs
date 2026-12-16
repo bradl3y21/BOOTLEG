@@ -191,7 +191,7 @@ mod tests {
     use super::*;
     use crate::settings::menu::{Menu, act_on, close, show};
     use crate::settings::{file, first_person_fov, parse};
-    use kovak_game::settings::{SETTINGS, Target};
+    use bootleg_game::settings::{SETTINGS, Target};
 
     #[test]
     fn fov_previews_cancel_save_and_reset_without_changing_camera_mode() {
@@ -199,7 +199,7 @@ mod tests {
             .iter()
             .find(|d| d.target == Target::FirstPersonFov)
             .unwrap();
-        let path = std::env::temp_dir().join(format!("kovak-fov-menu-{}.ini", std::process::id()));
+        let path = std::env::temp_dir().join(format!("bootleg-fov-menu-{}.ini", std::process::id()));
         let text = "[picture]\nfirst_person = off\n; preserve this\nfirst_person_fov = 91\n";
         let saved = parse(def, "91").unwrap();
         let mut s = State {

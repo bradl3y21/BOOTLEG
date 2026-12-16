@@ -21,8 +21,8 @@ pub(crate) mod stage;
 /// heap (`host::probe_view_limit`), the heap's null slot and the end of the
 /// title's slots.
 pub fn translate_as_host(null_slot: u32) {
-    kovak_shader::emit::set_view_heap_limit(null_slot);
-    kovak_shader::emit::set_view_title_limit(host::title_end(null_slot.saturating_add(1)));
+    bootleg_shader::emit::set_view_heap_limit(null_slot);
+    bootleg_shader::emit::set_view_title_limit(host::title_end(null_slot.saturating_add(1)));
 }
 
 const HEAP_IIDS: [Iid; 4] = [
@@ -1725,7 +1725,7 @@ fn words<const N: usize>(desc: *const [u32; N]) -> Option<[u32; N]> {
 
 /// Device method.
 pub(crate) extern "system" fn create_cbv(_: This, desc: *const [u32; 4], handle: u64) {
-    let _zone = kovak_tracy::zone_fine!("views: the title creates a view");
+    let _zone = bootleg_tracy::zone_fine!("views: the title creates a view");
     if let Some([lo, hi, size, _]) = words(desc) {
         let address = u64::from(lo) | u64::from(hi) << 32;
         record(handle, View::Constant(address, size));
@@ -1739,7 +1739,7 @@ pub(crate) extern "system" fn create_srv(
     desc: *const [u32; 10],
     handle: u64,
 ) {
-    let _zone = kovak_tracy::zone_fine!("views: the title creates a view");
+    let _zone = bootleg_tracy::zone_fine!("views: the title creates a view");
     record(handle, View::Shader(resource as usize, words(desc)));
 }
 
@@ -1751,7 +1751,7 @@ pub(crate) extern "system" fn create_uav(
     desc: *const [u32; 10],
     handle: u64,
 ) {
-    let _zone = kovak_tracy::zone_fine!("views: the title creates a view");
+    let _zone = bootleg_tracy::zone_fine!("views: the title creates a view");
     let view = View::Unordered(resource as usize, counter as usize, words(desc));
     record(handle, view);
 }
@@ -1765,7 +1765,7 @@ pub(crate) extern "system" fn create_placed_srv(
     desc: *const [u32; 16],
     handle: u64,
 ) {
-    let _zone = kovak_tracy::zone_fine!("views: the title creates a view");
+    let _zone = bootleg_tracy::zone_fine!("views: the title creates a view");
     if let (Some(resource), Some(desc)) = (words(resource), words(desc)) {
         // A mip handle where the address was: the view of the handle's
         // texture (`crate::mips`; the title's view writers call it directly).
@@ -1856,7 +1856,7 @@ pub(crate) extern "system" fn create_placed_uav(
     desc: *const [u32; 16],
     handle: u64,
 ) {
-    let _zone = kovak_tracy::zone_fine!("views: the title creates a view");
+    let _zone = bootleg_tracy::zone_fine!("views: the title creates a view");
     if let (Some(resource), Some(desc)) = (words(resource), words(desc)) {
         placed_record(handle, View::Placed(true, resource, normalize_placed_desc(true, &desc)));
     }
@@ -1899,7 +1899,7 @@ pub(crate) extern "system" fn create_sampler_x(_: This, desc: *const [u32; 27], 
 
 /// Device method: `count` descriptors of `kind` from `src` to `dst`.
 pub(crate) extern "system" fn copy_simple(_: This, count: u32, dst: u64, src: u64, kind: u32) {
-    let _zone = kovak_tracy::zone_fine!("views: the title copies views");
+    let _zone = bootleg_tracy::zone_fine!("views: the title copies views");
     let step = u64::from(increment(kind).unwrap_or(0));
     let len = u64::from(count) * step;
     if dst != 0 && src != 0 {
@@ -1940,7 +1940,7 @@ pub(crate) extern "system" fn copy(
     src_sizes: *const u32,
     kind: u32,
 ) {
-    let _zone = kovak_tracy::zone_fine!("views: the title copies views");
+    let _zone = bootleg_tracy::zone_fine!("views: the title copies views");
     let Some(step) = increment(kind) else {
         return;
     };

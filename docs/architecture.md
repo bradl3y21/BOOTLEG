@@ -1,11 +1,11 @@
-# Kovak source layout
+# BOOTLEG source layout
 
-Kovak separates executable entry points, desktop integration, runtime components, and build resources. The Rust package names remain stable so moving source files does not change the public crate interfaces.
+BOOTLEG separates executable entry points, desktop integration, runtime components, and build resources. The Rust package names remain stable so moving source files does not change the public crate interfaces.
 
 ```text
 desktop/             Desktop launcher UI and native Tauri integration
 engine/              Runtime libraries, grouped by responsibility
-runtime/             kovak.exe entry point, commands, and title patches
+runtime/             bootleg.exe entry point, commands, and title patches
 resources/shaders/   Shader replacements and shared shader headers
 vendor/              Third-party source, with original license notices
 linux/               Linux and Proton launch helpers
@@ -15,14 +15,14 @@ docs/                Runtime, architecture, and branding documentation
 
 | Engine component | Responsibility | Rust package |
 | --- | --- | --- |
-| `foundation` | Configuration, input definitions, and storage policy | `kovak-core` |
-| `executable`, `loader` | Executable formats, loading, and host execution | `kovak-pe`, `kovak-loader` |
-| `services` | Console service implementations | `kovak-hle` |
-| `renderer`, `pipelines` | Graphics translation, memory, and pipeline caching | `kovak-gpu`, `kovak-pipeline` |
-| `translation` | Shader decoding and translation | `kovak-shader` |
-| `assets`, `compression`, `audio` | Asset formats and media decoding | `kovak-formats`, `kovak-deflate`, `kovak-opus` |
-| `title`, `viewport` | Title integration, controls, and display patches | `kovak-game`, `kovak-ultrawide` |
-| `telemetry` | Profiling integration | `kovak-tracy` |
+| `foundation` | Configuration, input definitions, and storage policy | `bootleg-core` |
+| `executable`, `loader` | Executable formats, loading, and host execution | `bootleg-pe`, `bootleg-loader` |
+| `services` | Console service implementations | `bootleg-hle` |
+| `renderer`, `pipelines` | Graphics translation, memory, and pipeline caching | `bootleg-gpu`, `bootleg-pipeline` |
+| `translation` | Shader decoding and translation | `bootleg-shader` |
+| `assets`, `compression`, `audio` | Asset formats and media decoding | `bootleg-formats`, `bootleg-deflate`, `bootleg-opus` |
+| `title`, `viewport` | Title integration, controls, and display patches | `bootleg-game`, `bootleg-ultrawide` |
+| `telemetry` | Profiling integration | `bootleg-tracy` |
 
 The executable keeps inspection commands in `runtime/src/commands/` and title patches in `runtime/src/patches/`. Renderer diagnostics live in `engine/renderer/src/diagnostics/`; desktop hardware detection lives in `desktop/src-tauri/src/system/`.
 

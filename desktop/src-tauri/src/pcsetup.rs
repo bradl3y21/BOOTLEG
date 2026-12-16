@@ -414,7 +414,7 @@ fn check_nvprofile(facts: &Facts, exe: &Path, root: &Path) -> Option<Check> {
     let title = "NVIDIA shader cache profile";
     let code = command(exe).current_dir(root).arg("nvprofile").status().ok()?.code();
     Some(match code {
-        Some(0) => Check::new("nvprofile", title, Status::Ok, "The driver's shader heap is raised for kovak.exe (fewer 0x887A0005 device resets)."),
+        Some(0) => Check::new("nvprofile", title, Status::Ok, "The driver's shader heap is raised for bootleg.exe (fewer 0x887A0005 device resets)."),
         Some(2) => Check::new("nvprofile", title, Status::Warn, "The driver's shader heap is at its default 512 MB: 8 GB cards can hit 0x887A0005 device resets.")
             .fix("Apply NVIDIA profile", true, false),
         _ => Check::new("nvprofile", title, Status::Info, "Could not be checked."),
@@ -521,7 +521,7 @@ fn check_gpu_preference(facts: &Facts, exe: &Path) -> Option<Check> {
 }
 
 fn gpu_pref_check(value: Option<&str>) -> Check {
-    let title = "GPU used by kovak.exe";
+    let title = "GPU used by bootleg.exe";
     let Some(value) = value else {
         return Check::new("gpupref", title, Status::Info, "Could not be checked.");
     };
@@ -613,12 +613,12 @@ fn check_game_files(game_dir: &Path) -> Check {
     }
 }
 
-/// Summary of files inside `shader-replace/` compared against Project Kovak's own shipped list.
+/// Summary of files inside `shader-replace/` compared against BOOTLEG's own shipped list.
 #[derive(Debug, Default)]
 pub struct ShaderPackAudit {
-    pub kovak_files: usize,
+    pub bootleg_files: usize,
     release_files: usize,
-    /// Shader files and pack markers that are not Project Kovak's (see [`release_shader_name`]).
+    /// Shader files and pack markers that are not BOOTLEG's (see [`release_shader_name`]).
     pub foreign_files: Vec<PathBuf>,
     pub foreign_dxil: usize,
     pub has_victory_marker: bool,
@@ -648,7 +648,7 @@ pub(crate) fn release_shader_name(name: &str) -> bool {
 }
 
 /// Audits `dir` for foreign shader-pack files (e.g. Victory/ReVictory or upstream project packs
-/// mixed into Project Kovak's `shader-replace/`).
+/// mixed into BOOTLEG's `shader-replace/`).
 pub fn audit_shader_replace(dir: &Path) -> ShaderPackAudit {
     let mut audit = ShaderPackAudit::default();
     let Ok(entries) = fs::read_dir(dir) else {
@@ -662,7 +662,7 @@ pub fn audit_shader_replace(dir: &Path) -> ShaderPackAudit {
     // Dev checkouts pointing directly at `resources/shaders/replace` contain `.hlsl` sources.
     if files.iter().any(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("hlsl"))) {
         audit.is_source_tree = true;
-        audit.kovak_files = files.len();
+        audit.bootleg_files = files.len();
         return audit;
     }
     for path in files {
@@ -671,7 +671,7 @@ pub fn audit_shader_replace(dir: &Path) -> ShaderPackAudit {
         };
         let lower = name.to_ascii_lowercase();
         if SHIPPED_SHADERS.binary_search(&lower.as_str()).is_ok() {
-            audit.kovak_files += 1;
+            audit.bootleg_files += 1;
             if RELEASE_SHADERS.binary_search(&name).is_ok() {
                 audit.release_files += 1;
             }
@@ -696,7 +696,7 @@ fn check_shader_replace(config: &Config, root: &Path) -> Check {
             "shaders",
             title,
             Status::Bad,
-            "Missing shader-replace folder next to kovak.exe. Extract the full kovak-win64.zip archive (including shader-replace) into one folder.",
+            "Missing shader-replace folder next to bootleg.exe. Extract the full bootleg-win64.zip archive (including shader-replace) into one folder.",
         );
     };
     let audit = audit_shader_replace(&dir);
@@ -713,7 +713,7 @@ fn check_shader_replace(config: &Config, root: &Path) -> Check {
             )
         } else {
             format!(
-                "Found {n} unrecognized extra file(s) in shader-replace. Clean them so only Project Kovak's shipped shaders remain."
+                "Found {n} unrecognized extra file(s) in shader-replace. Clean them so only BOOTLEG's shipped shaders remain."
             )
         };
         let status = if audit.has_victory_marker || audit.foreign_dxil > 0 {
@@ -723,12 +723,12 @@ fn check_shader_replace(config: &Config, root: &Path) -> Check {
         };
         return Check::new("shaders", title, status, detail).fix("Remove foreign shaders", false, false);
     }
-    if audit.kovak_files == 0 && !audit.is_source_tree {
+    if audit.bootleg_files == 0 && !audit.is_source_tree {
         return Check::new(
             "shaders",
             title,
             Status::Bad,
-            "The shader-replace folder has no Project Kovak shader files. Re-extract shader-replace from kovak-win64.zip.",
+            "The shader-replace folder has no BOOTLEG shader files. Re-extract shader-replace from bootleg-win64.zip.",
         );
     }
     if config.paths.shader_replace.as_os_str().is_empty() && !audit.is_source_tree
@@ -739,14 +739,14 @@ fn check_shader_replace(config: &Config, root: &Path) -> Check {
             "shaders",
             title,
             Status::Warn,
-            format!("Incomplete bundled shader pack ({missing} missing). Restore shader-replace from the matching Project Kovak release."),
+            format!("Incomplete bundled shader pack ({missing} missing). Restore shader-replace from the matching BOOTLEG release."),
         );
     }
     Check::new(
         "shaders",
         title,
         Status::Ok,
-        format!("Clean ({} Project Kovak shader files, no foreign shader packs).", audit.kovak_files),
+        format!("Clean ({} BOOTLEG shader files, no foreign shader packs).", audit.bootleg_files),
     )
 }
 
@@ -777,7 +777,7 @@ fn check_controllers(procs: &[String]) -> Check {
             "remappers",
             title,
             Status::Ok,
-            "None running. If buttons still feel swapped, turn off Steam Input for Project Kovak (when added to Steam) and the controller's own remap app (e.g. SCUF).",
+            "None running. If buttons still feel swapped, turn off Steam Input for BOOTLEG (when added to Steam) and the controller's own remap app (e.g. SCUF).",
         )
     } else {
         Check::new(
@@ -785,7 +785,7 @@ fn check_controllers(procs: &[String]) -> Check {
             title,
             Status::Warn,
             format!(
-                "{} running: it can swap triggers and bumpers or send each button twice. Close it while playing (Project Kovak reads Xbox, PlayStation and most pads directly).",
+                "{} running: it can swap triggers and bumpers or send each button twice. Close it while playing (BOOTLEG reads Xbox, PlayStation and most pads directly).",
                 found.join(", ")
             ),
         )
@@ -843,7 +843,7 @@ fn check_memory(facts: &Facts, cache_dir: &Path) -> Check {
 pub fn run_checks(config: &Config, root: &Path, console: &str, texture: &str) -> Vec<Check> {
     let facts = facts();
     let procs = processes();
-    let exe = &config.paths.kovak_exe;
+    let exe = &config.paths.bootleg_exe;
     let mut checks = vec![check_gpu(&facts)];
     checks.extend(check_driver(&facts));
     checks.extend(check_preset(&facts, console, texture));
@@ -865,7 +865,7 @@ pub fn run_checks(config: &Config, root: &Path, console: &str, texture: &str) ->
 
 /// Applies the system fix of check `id` (the preset is the frontend's).
 pub fn apply(id: &str, config: &Config, root: &Path) -> Result<String> {
-    let exe = &config.paths.kovak_exe;
+    let exe = &config.paths.bootleg_exe;
     match id {
         "pagefile" => {
             let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
@@ -892,7 +892,7 @@ pub fn apply(id: &str, config: &Config, root: &Path) -> Result<String> {
         }
         "gpupref" => {
             set_gpu_pref_high(exe).context("Windows refused the GPU preference.")?;
-            Ok("kovak.exe now runs on the High performance GPU.".into())
+            Ok("bootleg.exe now runs on the High performance GPU.".into())
         }
         "shaders" => {
             let dir = resolve_shader_replace_dir(config, root)
@@ -935,16 +935,16 @@ pub struct SaveSource {
     pub newest: u64,
 }
 
-/// Searches `%LOCALAPPDATA%\kovak\data`, folders with runtime data under
+/// Searches `%LOCALAPPDATA%\bootleg\data`, folders with runtime data under
 /// `%LOCALAPPDATA%` (two levels), and
-/// `extra` (a folder the user picked). Project Kovak's own `current` is left out.
+/// `extra` (a folder the user picked). BOOTLEG's own `current` is left out.
 pub fn find_saves(current: &Path, extra: Option<&Path>) -> Vec<SaveSource> {
     let mut candidates: Vec<(PathBuf, String)> = Vec::new();
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        candidates.push((local.join("kovak").join("data"), "Saved data (AppData)".into()));
+        candidates.push((local.join("bootleg").join("data"), "Saved data (AppData)".into()));
         for entry in fs::read_dir(&local).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if !(name.contains("kovak") || name.contains("americas") || name.contains("gta")) {
+            if !(name.contains("bootleg") || name.contains("americas") || name.contains("gta")) {
                 continue;
             }
             for sub in fs::read_dir(entry.path()).into_iter().flatten().flatten() {
@@ -1323,19 +1323,19 @@ mod tests {
         fs::create_dir_all(&slot).unwrap();
         fs::write(slot.join("0"), b"save").unwrap();
         fs::write(slot.join("manifest"), save_layout::manifest("SARC0001", "", &["story"])).unwrap();
-        let kovak = temp.path().join("kovak");
-        let own = kovak.join(TITLE).join("saves").join("old");
+        let bootleg = temp.path().join("bootleg");
+        let own = bootleg.join(TITLE).join("saves").join("old");
         fs::create_dir_all(&own).unwrap();
 
         // Keep the test independent of any real saves under LOCALAPPDATA.
-        let found = collect_sources(&kovak, vec![(source.clone(), "fixture".into())], None);
+        let found = collect_sources(&bootleg, vec![(source.clone(), "fixture".into())], None);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].slots, 1);
 
-        let message = crate::save_import::import_saves(&source, &kovak).unwrap();
+        let message = crate::save_import::import_saves(&source, &bootleg).unwrap();
         assert!(message.contains("Imported 2"), "{message}");
-        assert!(kovak.join(TITLE).join("saves").join("0009000000000001").is_dir());
-        let backups = fs::read_dir(kovak.join(TITLE)).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("saves-backup-")).count();
+        assert!(bootleg.join(TITLE).join("saves").join("0009000000000001").is_dir());
+        let backups = fs::read_dir(bootleg.join(TITLE)).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("saves-backup-")).count();
         assert_eq!(backups, 1);
     }
 
@@ -1379,8 +1379,8 @@ mod tests {
         let dir = temp.path().join("shader-replace");
         fs::create_dir_all(&dir).unwrap();
         let shipped = SHIPPED_SHADERS[0];
-        fs::write(dir.join(shipped), b"kovak").unwrap();
-        let unrelated = ["kovak.exe", "launcher-config.json", "readme.txt", "custom.dxil", "user.views", "my.interface", "a53a7977fe762268.compute.dxil.bak"];
+        fs::write(dir.join(shipped), b"bootleg").unwrap();
+        let unrelated = ["bootleg.exe", "launcher-config.json", "readme.txt", "custom.dxil", "user.views", "my.interface", "a53a7977fe762268.compute.dxil.bak"];
         for other in unrelated {
             fs::write(dir.join(other), b"keep").unwrap();
         }
@@ -1400,7 +1400,7 @@ mod tests {
 
         let msg = apply("shaders", &cfg, temp.path()).unwrap();
         assert!(msg.contains("Removed 2"), "{msg}");
-        assert!(dir.join(shipped).is_file(), "Project Kovak's shipped file must remain");
+        assert!(dir.join(shipped).is_file(), "BOOTLEG's shipped file must remain");
         assert!(!dir.join(".shader-pack-version").exists());
         assert!(!dir.join("a53a7977fe762268.compute.dxil").exists());
         for other in unrelated {

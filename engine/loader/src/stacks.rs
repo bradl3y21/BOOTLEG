@@ -1,4 +1,4 @@
-//! Where every thread is: `KOVAK_STACKS=<seconds>[,<seconds>...]` prints
+//! Where every thread is: `BOOTLEG_STACKS=<seconds>[,<seconds>...]` prints
 //! each thread's unwound stack as `module+rva` that many seconds after
 //! [`dump_stacks_on_schedule`], to find what a title waits on.
 
@@ -22,10 +22,10 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::crash::{MAX_FRAMES, locate, unwind_into};
 
-/// Reads `KOVAK_STACKS` and, if set, starts a thread that prints every
+/// Reads `BOOTLEG_STACKS` and, if set, starts a thread that prints every
 /// thread's stack at each listed time (seconds from now).
 pub fn dump_stacks_on_schedule() {
-    let Ok(list) = std::env::var("KOVAK_STACKS") else {
+    let Ok(list) = std::env::var("BOOTLEG_STACKS") else {
         return;
     };
     let mut times: Vec<f64> = list
@@ -89,7 +89,7 @@ pub fn dump_stacks() {
     // SAFETY: we opened it.
     unsafe { CloseHandle(snapshot) };
     let mut stderr = std::io::stderr();
-    let _ = writeln!(stderr, "kovak: stacks of {} threads", ids.len());
+    let _ = writeln!(stderr, "bootleg: stacks of {} threads", ids.len());
     for id in ids {
         // SAFETY: opens a thread of our own process.
         let thread = unsafe {

@@ -1,4 +1,4 @@
-//! `KOVAK_DEFER_LISTS=auto`: whether threads of ours translate the lists
+//! `BOOTLEG_DEFER_LISTS=auto`: whether threads of ours translate the lists
 //! written down, chosen by trying both while the title runs.
 //!
 //! Why: testers' A/Bs of the deferral (upstream project#2837) split by machine.

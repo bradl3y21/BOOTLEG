@@ -1,5 +1,5 @@
 // The layer's use of D3D12 Memory Allocator (D3D12MemAlloc.h, D3D12MemAlloc.cpp: AMD's, v3.3.0, as
-// released; LICENSE.txt, NOTICES.txt), as C functions for `kovak_gpu::texheap`.
+// released; LICENSE.txt, NOTICES.txt), as C functions for `bootleg_gpu::texheap`.
 //
 // A texture is placed in a piece of a heap in one of the allocator's pools. Render and depth
 // targets have a separate pool for the lowest resource heap tier. The non-target pools are
@@ -22,8 +22,8 @@
 // The piece is the texture's private data, so it goes back to the allocator when the host destroys
 // the texture, whoever held it last. It is held through a `Piece` of this file's, which counts what
 // each heap of the pools holds: a heap goes back to the system only once it is empty, so the layer
-// moves the textures out of the heaps that hold little (`kovak_d3d12ma_sparse`,
-// `kovak_d3d12ma_relocate`, `crate::mips` `compact`), and those heaps empty. (LarpCity PR #5691.)
+// moves the textures out of the heaps that hold little (`bootleg_d3d12ma_sparse`,
+// `bootleg_d3d12ma_relocate`, `crate::mips` `compact`), and those heaps empty. (LarpCity PR #5691.)
 //
 // No exception leaves this file: its functions are called from Rust, and an exception unwound
 // across that boundary ends the process. The counts of the heaps grow a map and a vector, which may
@@ -46,7 +46,7 @@
 // allocation that fails would. Zero otherwise. (LarpCity PR #5691.)
 static std::atomic<int> fail_growths{0};
 
-extern "C" void kovak_d3d12ma_fail_growths(int count) { fail_growths = count; }
+extern "C" void bootleg_d3d12ma_fail_growths(int count) { fail_growths = count; }
 
 // Before each growth of the heaps' counts: throws where the tests asked it to.
 static void growth() {
@@ -73,12 +73,12 @@ static const GUID PIECE = { 0x5c2e8e1b, 0x93f4, 0x4b0c, { 0xa6, 0xd1, 0x3e, 0x7f
 
 namespace D3D12MA {
 // D3D12MemAlloc.cpp: the TLSF worst-case search narrowed to the lists that can hold the allocation.
-extern std::atomic<bool> g_KovakTlsfNarrowSearch;
+extern std::atomic<bool> g_BOOTLEGTlsfNarrowSearch;
 }
 
-// `kovak_d3d12ma_create`'s flags.
-static const UINT32 KOVAK_D3D12MA_INFO_CACHE = 1;
-static const UINT32 KOVAK_D3D12MA_NARROW_SEARCH = 2;
+// `bootleg_d3d12ma_create`'s flags.
+static const UINT32 BOOTLEG_D3D12MA_INFO_CACHE = 1;
+static const UINT32 BOOTLEG_D3D12MA_NARROW_SEARCH = 2;
 
 // A description as a key: every field, no padding.
 struct InfoKey {
@@ -252,8 +252,8 @@ static HRESULT create(ID3D12Device* device, IDXGIAdapter* adapter, UINT64 block,
     made->allocator = nullptr;
     for (D3D12MA::Pool*& pool : made->pools) pool = nullptr;
     made->block = block;
-    made->cache = (flags & KOVAK_D3D12MA_INFO_CACHE) != 0;
-    D3D12MA::g_KovakTlsfNarrowSearch.store((flags & KOVAK_D3D12MA_NARROW_SEARCH) != 0, std::memory_order_relaxed);
+    made->cache = (flags & BOOTLEG_D3D12MA_INFO_CACHE) != 0;
+    D3D12MA::g_BOOTLEGTlsfNarrowSearch.store((flags & BOOTLEG_D3D12MA_NARROW_SEARCH) != 0, std::memory_order_relaxed);
     for (int i = 0; i < 5; ++i) made->sizes[i] = block_for_pool(block, i);
     HRESULT hr = D3D12MA::CreateAllocator(&desc, &made->allocator);
     for (int i = 0; SUCCEEDED(hr) && i < 5; ++i) {
@@ -275,7 +275,7 @@ static HRESULT create(ID3D12Device* device, IDXGIAdapter* adapter, UINT64 block,
     return S_OK;
 }
 
-extern "C" HRESULT kovak_d3d12ma_create(ID3D12Device* device, IDXGIAdapter* adapter, UINT64 block, UINT32 flags, Heaps** heaps) {
+extern "C" HRESULT bootleg_d3d12ma_create(ID3D12Device* device, IDXGIAdapter* adapter, UINT64 block, UINT32 flags, Heaps** heaps) {
     *heaps = nullptr;
     return guarded([&] { return create(device, adapter, block, flags, heaps); });
 }
@@ -318,7 +318,7 @@ static D3D12_RESOURCE_ALLOCATION_INFO allocation_info(Heaps* heaps, ID3D12Device
 }
 
 // The cache's answer for `desc` against the device's: for the layer's tests.
-extern "C" int kovak_d3d12ma_info_key_equal(const D3D12_RESOURCE_DESC* a, const D3D12_RESOURCE_DESC* b) {
+extern "C" int bootleg_d3d12ma_info_key_equal(const D3D12_RESOURCE_DESC* a, const D3D12_RESOURCE_DESC* b) {
     return key_of(a) == key_of(b) ? 1 : 0;
 }
 
@@ -364,7 +364,7 @@ static HRESULT made_at(Heaps* heaps, ID3D12Device* device, Piece* piece, const D
 
 // A texture of `desc` in `state`, placed in a piece of `info`'s size and alignment (what the device
 // answered for `desc`) of a heap, of the pool of the textures on 4 KiB with `on_small`; `how` as
-// `kovak_d3d12ma_texture`'s, without the 4.
+// `bootleg_d3d12ma_texture`'s, without the 4.
 static HRESULT place(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DESC* desc,
                      const D3D12_RESOURCE_ALLOCATION_INFO* info, bool on_small, D3D12_RESOURCE_STATES state, BOOL grow,
                      ID3D12Resource** texture, UINT32* how) {
@@ -428,7 +428,7 @@ static HRESULT texture_placed(Heaps* heaps, ID3D12Device* device, const D3D12_RE
     return place(heaps, device, &desc, &whole, false, state, grow, texture, how);
 }
 
-extern "C" HRESULT kovak_d3d12ma_texture(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DESC* asked,
+extern "C" HRESULT bootleg_d3d12ma_texture(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DESC* asked,
                                            D3D12_RESOURCE_STATES state, BOOL grow, ID3D12Resource** texture,
                                            UINT64* bytes, UINT32* how, UINT64* saved) {
     *texture = nullptr;
@@ -440,7 +440,7 @@ extern "C" HRESULT kovak_d3d12ma_texture(Heaps* heaps, ID3D12Device* device, con
 
 // The bytes of the allocator's heaps of the card's own memory, and those of them in pieces taken (the
 // allocator's own counts; no pass over its heaps).
-extern "C" void kovak_d3d12ma_bytes(Heaps* heaps, UINT64* all, UINT64* taken) {
+extern "C" void bootleg_d3d12ma_bytes(Heaps* heaps, UINT64* all, UINT64* taken) {
     D3D12MA::Budget own = {};
     heaps->allocator->GetBudget(&own, nullptr);
     *all = own.Stats.BlockBytes;
@@ -449,7 +449,7 @@ extern "C" void kovak_d3d12ma_bytes(Heaps* heaps, UINT64* all, UINT64* taken) {
 
 // Where `texture`'s piece lies: its heap (as a number; 0 for a texture with a heap of its own or not
 // placed here), the bytes taken in that heap, and the heap's size. (LarpCity PR #5691.)
-extern "C" void kovak_d3d12ma_where(Heaps* heaps, ID3D12Resource* texture, UINT64* heap, UINT64* taken, UINT64* size) {
+extern "C" void bootleg_d3d12ma_where(Heaps* heaps, ID3D12Resource* texture, UINT64* heap, UINT64* taken, UINT64* size) {
     *heap = 0;
     *taken = 0;
     *size = 0;
@@ -477,7 +477,7 @@ struct SparseStats {
     UINT64 revisions[64]; // one per returned heap, up to mips::COMPACT_HEAPS
 };
 static thread_local SparseStats last_sparse;
-extern "C" BOOL kovak_d3d12ma_sparse_stats(UINT64* pooled, UINT64* taken, UINT64* page, UINT64* revisions, UINT64 count) noexcept {
+extern "C" BOOL bootleg_d3d12ma_sparse_stats(UINT64* pooled, UINT64* taken, UINT64* page, UINT64* revisions, UINT64 count) noexcept {
     if (count > 64) return FALSE;
     *pooled = last_sparse.pooled;
     *taken = last_sparse.taken;
@@ -497,7 +497,7 @@ static_assert(PoolSpace{200, 100, 20, 0, true}.movable());
 
 // The last page can be short. Keep it separate so a permanently blocked
 // prefix cannot consume the refusal budget again before the tail is tried.
-extern "C" UINT64 kovak_d3d12ma_sparse_page(UINT64 scan, UINT64 count, UINT64 cap) noexcept {
+extern "C" UINT64 bootleg_d3d12ma_sparse_page(UINT64 scan, UINT64 count, UINT64 cap) noexcept {
     if (!cap || count <= cap) return 0;
     return scan % (1 + (count - 1) / cap);
 }
@@ -505,7 +505,7 @@ extern "C" UINT64 kovak_d3d12ma_sparse_page(UINT64 scan, UINT64 count, UINT64 ca
 // JamesCicada #1675 and hodenbaer #1580. Only a pool with both a sparse
 // source and space in a fuller heap can contribute to the fragmentation
 // gate. Empty retained heaps are absent from taken and cannot absorb moves.
-extern "C" void kovak_d3d12ma_sparse(Heaps* heaps, UINT64 most, UINT64* sparse, UINT64 cap, UINT64* count, UINT64* free) {
+extern "C" void bootleg_d3d12ma_sparse(Heaps* heaps, UINT64 most, UINT64* sparse, UINT64 cap, UINT64* count, UINT64* free) {
     *count = 0;
     *free = 0;
     last_sparse = {};
@@ -549,7 +549,7 @@ extern "C" void kovak_d3d12ma_sparse(Heaps* heaps, UINT64 most, UINT64* sparse, 
         }
         if (cap && found.size() > cap) {
             const auto scan = heaps->sparse_scan.fetch_add(1, std::memory_order_relaxed);
-            last_sparse.page = kovak_d3d12ma_sparse_page(scan, found.size(), cap);
+            last_sparse.page = bootleg_d3d12ma_sparse_page(scan, found.size(), cap);
         }
         for (UINT64 i = last_sparse.page * cap; i < found.size() && *count < cap; ++i) {
             const auto& c = found[i];
@@ -564,7 +564,7 @@ extern "C" void kovak_d3d12ma_sparse(Heaps* heaps, UINT64 most, UINT64* sparse, 
 // Everything else (including driver OOM during resource creation) retries.
 enum class Refusal : UINT32 { Other = 0, NoFit = 1, Rejected = 2 };
 static thread_local Refusal last_refusal;
-extern "C" UINT32 kovak_d3d12ma_last_refusal() noexcept {
+extern "C" UINT32 bootleg_d3d12ma_last_refusal() noexcept {
     return static_cast<UINT32>(last_refusal);
 }
 
@@ -630,7 +630,7 @@ static HRESULT relocate(Heaps* heaps, ID3D12Device* device, ID3D12Resource* old,
     return made_at(heaps, device, piece, &desc, state, texture);
 }
 
-extern "C" HRESULT kovak_d3d12ma_relocate(Heaps* heaps, ID3D12Device* device, ID3D12Resource* old,
+extern "C" HRESULT bootleg_d3d12ma_relocate(Heaps* heaps, ID3D12Device* device, ID3D12Resource* old,
                                          D3D12_RESOURCE_STATES state, ID3D12Resource** texture, UINT64* bytes) {
     *texture = nullptr;
     *bytes = 0;
@@ -642,8 +642,8 @@ extern "C" HRESULT kovak_d3d12ma_relocate(Heaps* heaps, ID3D12Device* device, ID
 }
 
 // The pools' heaps: their count and bytes (a pass over them, for a line said now and then). What
-// `kovak_d3d12ma_bytes` counts beyond these bytes is in heaps of one texture.
-extern "C" void kovak_d3d12ma_blocks(Heaps* heaps, UINT64* count, UINT64* bytes) {
+// `bootleg_d3d12ma_bytes` counts beyond these bytes is in heaps of one texture.
+extern "C" void bootleg_d3d12ma_blocks(Heaps* heaps, UINT64* count, UINT64* bytes) {
     *count = 0;
     *bytes = 0;
     for (D3D12MA::Pool* pool : heaps->pools) {

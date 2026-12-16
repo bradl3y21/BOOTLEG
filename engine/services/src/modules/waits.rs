@@ -1,5 +1,5 @@
 //! The title's `Sleep`, passed to the host with the call's place in the
-//! title noted for the frame's waits (`kovak_gpu::framewaits`): its
+//! title noted for the frame's waits (`bootleg_gpu::framewaits`): its
 //! polls sleep where its render thread ends a frame and where one of its
 //! pools has run out, and only the place tells those apart.
 #![allow(non_snake_case)]
@@ -19,7 +19,7 @@ extern "system" fn sleep_from(ms: u32, caller: usize) {
     // reads as one.
     let place = runtime::main_image().and_then(|base| caller.checked_sub(base)).unwrap_or(0);
     // SAFETY: plain wait.
-    kovak_gpu::framewaits::title_sleep(place, ms, || unsafe { windows_sys::Win32::System::Threading::Sleep(ms) });
+    bootleg_gpu::framewaits::title_sleep(place, ms, || unsafe { windows_sys::Win32::System::Threading::Sleep(ms) });
 }
 
 pub(crate) fn module() -> HleModule {

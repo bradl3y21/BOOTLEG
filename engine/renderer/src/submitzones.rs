@@ -1,5 +1,5 @@
 //! The submit path's zones in the profiler (builds that are its client,
-//! `kovak_tracy::ON`; nothing otherwise): the title's queue calls and
+//! `bootleg_tracy::ON`; nothing otherwise): the title's queue calls and
 //! present, the frame event wait, the layer's places around a submission
 //! ([`enter`]), the stages of a submission one after another inside it
 //! ([`submission`], [`to`]), and the waits and host calls inside those
@@ -13,7 +13,7 @@
 //! A reader of the trace finds the frames by "the title's present".
 
 use std::cell::RefCell;
-use kovak_tracy::Zone;
+use bootleg_tracy::Zone;
 
 /// A place or stage that has a zone.
 #[derive(Clone, Copy)]
@@ -90,8 +90,8 @@ thread_local! {
 }
 
 fn of(place: Place) -> Zone {
-    use kovak_tracy::location as at;
-    if !kovak_tracy::connected() {
+    use bootleg_tracy::location as at;
+    if !bootleg_tracy::connected() {
         return Zone::off();
     }
     Zone::at(match place {
@@ -133,7 +133,7 @@ pub(crate) struct Opened {
 
 /// In `place` until the guard goes.
 pub(crate) fn enter(place: Place) -> Opened {
-    if !kovak_tracy::ON {
+    if !bootleg_tracy::ON {
         return Opened { zone: None, outer: None };
     }
     let zone = of(place);
@@ -143,17 +143,17 @@ pub(crate) fn enter(place: Place) -> Opened {
 
 /// `Host::submit` until the guard goes: its first stage is the lock.
 pub(crate) fn submission() -> Opened {
-    if !kovak_tracy::ON {
+    if !bootleg_tracy::ON {
         return Opened { zone: None, outer: None };
     }
-    let zone = kovak_tracy::zone!("submission");
+    let zone = bootleg_tracy::zone!("submission");
     let outer = STAGE.with(|s| s.replace(Some(of(Place::Lock))));
     Opened { zone: Some(zone), outer }
 }
 
 impl Drop for Opened {
     fn drop(&mut self) {
-        if !kovak_tracy::ON {
+        if !bootleg_tracy::ON {
             return;
         }
         // Its last stage, then itself, then the stage it interrupted
@@ -167,7 +167,7 @@ impl Drop for Opened {
 
 /// The next stage of a submission (or the next part of a place).
 pub(crate) fn to(place: Place) {
-    if !kovak_tracy::ON {
+    if !bootleg_tracy::ON {
         return;
     }
     drop(STAGE.with(|s| s.take()));
@@ -177,8 +177,8 @@ pub(crate) fn to(place: Place) {
 
 /// A wait or host call, a zone until it goes.
 pub(crate) fn within(kind: Kind) -> Zone {
-    use kovak_tracy::location as at;
-    if !kovak_tracy::connected() {
+    use bootleg_tracy::location as at;
+    if !bootleg_tracy::connected() {
         return Zone::off();
     }
     Zone::at(match kind {

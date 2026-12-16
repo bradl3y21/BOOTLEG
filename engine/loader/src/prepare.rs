@@ -1,8 +1,8 @@
 //! Turns a title's image into something the Windows loader maps but does
 //! not run. Pure byte manipulation, so it is testable on any host.
 
-use kovak_pe::layout::{self, dir, dll_flags, file_flags};
-use kovak_pe::{ImageInfo, PeError};
+use bootleg_pe::layout::{self, dir, dll_flags, file_flags};
+use bootleg_pe::{ImageInfo, PeError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PrepareError {
@@ -27,7 +27,7 @@ pub struct PreparedImage {
 impl PreparedImage {
     /// File name for the patched copy, unique per original build.
     pub fn file_name(&self) -> String {
-        format!("kovak-image-{}.dll", &self.original_hash.to_hex()[..16])
+        format!("bootleg-image-{}.dll", &self.original_hash.to_hex()[..16])
     }
 }
 

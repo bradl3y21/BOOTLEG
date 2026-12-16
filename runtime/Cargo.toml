@@ -1,5 +1,5 @@
 [package]
-name = "kovak"
+name = "bootleg"
 description = "Command-line front end: inspect, census, convert, run."
 version.workspace = true
 edition.workspace = true
@@ -8,45 +8,45 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "kovak"
+name = "bootleg"
 path = "src/main.rs"
 
 [dependencies]
-kovak-core.workspace = true
-kovak-pe.workspace = true
-kovak-loader.workspace = true
-kovak-hle.workspace = true
-kovak-shader = { workspace = true, features = ["host"] }
-kovak-game.workspace = true
+bootleg-core.workspace = true
+bootleg-pe.workspace = true
+bootleg-loader.workspace = true
+bootleg-hle.workspace = true
+bootleg-shader = { workspace = true, features = ["host"] }
+bootleg-game.workspace = true
 # Only for the diagnostics build's counting allocator (`main.rs` `HEAP`).
-kovak-gpu.workspace = true
+bootleg-gpu.workspace = true
 mimalloc.workspace = true
 anyhow.workspace = true
 blake3.workspace = true
 memchr.workspace = true
 clap.workspace = true
 walkdir.workspace = true
-kovak-tracy.workspace = true
-kovak-ultrawide.workspace = true
+bootleg-tracy.workspace = true
+bootleg-ultrawide.workspace = true
 tracing.workspace = true
 
 [features]
 # Debug-level logs and the debugging switches (frame capture, stack dumps,
 # the host debug layer, scripted keys). Off in a plain release build.
 diagnostics = [
-    "kovak-core/diagnostics",
-    "kovak-gpu/diagnostics",
-    "kovak-hle/diagnostics",
-    "kovak-loader/diagnostics",
-    "kovak-shader/diagnostics",
+    "bootleg-core/diagnostics",
+    "bootleg-gpu/diagnostics",
+    "bootleg-hle/diagnostics",
+    "bootleg-loader/diagnostics",
+    "bootleg-shader/diagnostics",
 ]
-# A Tracy profiler client (`kovak-tracy`): zones, frame marks, plots and
+# A Tracy profiler client (`bootleg-tracy`): zones, frame marks, plots and
 # thread names for `tracy-profiler` or `tracy-capture` to read. Off in the
 # release and diag builds.
-tracy = ["kovak-tracy/tracy"]
-# NVIDIA's Aftermath on Windows (`kovak-gpu` `aftermath.rs`, `KOVAK_AFTERMATH`): built only
+tracy = ["bootleg-tracy/tracy"]
+# NVIDIA's Aftermath on Windows (`bootleg-gpu` `aftermath.rs`, `BOOTLEG_AFTERMATH`): built only
 # when asked for (`--features aftermath`).
-aftermath = ["kovak-hle/aftermath"]
+aftermath = ["bootleg-hle/aftermath"]
 
 [lints]
 workspace = true

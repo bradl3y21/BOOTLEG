@@ -1,4 +1,4 @@
-//! `kovak`: the command-line front end.
+//! `bootleg`: the command-line front end.
 //!
 //! Every command reads the user's own files and writes only to stdout or to
 //! the user's cache directory (outside the repository).
@@ -42,7 +42,7 @@ static HEAP: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[cfg(feature = "diagnostics")]
 #[global_allocator]
-static HEAP: kovak_gpu::Counting<mimalloc::MiMalloc> = kovak_gpu::Counting(mimalloc::MiMalloc);
+static HEAP: bootleg_gpu::Counting<mimalloc::MiMalloc> = bootleg_gpu::Counting(mimalloc::MiMalloc);
 
 /// mimalloc commit tuning, from DarlingLucia `03ad2d8` (on the MiniXS
 /// v2.1 base): purge freed pages after 200 ms instead of v3's 1000 ms and
@@ -78,15 +78,15 @@ fn tune_allocator() {
 }
 
 /// The build's identity (`build.rs` `build_id`), kept in the executable as
-/// `KOVAK-BUILD-ID:<id>;` for the release script to check and logged at start.
+/// `BOOTLEG-BUILD-ID:<id>;` for the release script to check and logged at start.
 #[used]
-static BUILD_ID: &str = concat!("KOVAK-BUILD-ID:", env!("KOVAK_BUILD_ID"), ";");
+static BUILD_ID: &str = concat!("BOOTLEG-BUILD-ID:", env!("BOOTLEG_BUILD_ID"), ";");
 
 #[derive(Parser)]
 #[command(
-    name = "kovak",
+    name = "bootleg",
     version,
-    about = "Project Kovak — Run an Xbox Series title natively on Windows"
+    about = "BOOTLEG — Run an Xbox Series title natively on Windows"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -107,7 +107,7 @@ enum Command {
     },
     /// Aggregate the imports of every PE image under the given paths and
     /// show which ones our runtime covers. Defaults to the game directory
-    /// (`KOVAK_GAME_DIR`).
+    /// (`BOOTLEG_GAME_DIR`).
     Census {
         paths: Vec<PathBuf>,
         /// Do not count host pass-through as covered.
@@ -139,7 +139,7 @@ enum Command {
     /// translator and report what it cannot handle yet.
     Translate {
         paths: Vec<PathBuf>,
-        /// Check emitted DXIL with dxil.dll's validator (`KOVAK_DXIL`,
+        /// Check emitted DXIL with dxil.dll's validator (`BOOTLEG_DXIL`,
         /// else the newest Windows SDK's).
         #[arg(long)]
         validate: bool,
@@ -154,8 +154,8 @@ enum Command {
         #[arg(long)]
         jobs: Option<usize>,
     },
-    /// Pre-warm the gameplay disk shader cache (`KOVAK_CACHE_DIR/shaders`)
-    /// using the exact same host device limits and cache key as `kovak run`.
+    /// Pre-warm the gameplay disk shader cache (`BOOTLEG_CACHE_DIR/shaders`)
+    /// using the exact same host device limits and cache key as `bootleg run`.
     PrepareShaders {
         paths: Vec<PathBuf>,
         /// Also warm host D3D12 pipelines for each translated shader (alias for full).
@@ -200,11 +200,11 @@ enum Command {
         #[arg(last = true)]
         title_args: Vec<String>,
     },
-    /// Show the paths the environment gives (`KOVAK_GAME_DIR`,
-    /// `KOVAK_CACHE_DIR`, `KOVAK_DATA_DIR`) and check them.
+    /// Show the paths the environment gives (`BOOTLEG_GAME_DIR`,
+    /// `BOOTLEG_CACHE_DIR`, `BOOTLEG_DATA_DIR`) and check them.
     Config,
     /// Put NVIDIA's shader heap setting into this program's driver profile
-    /// (`kovak-gpu` `nvprofile.rs`). Exit code 0 set, 1 failed, 2 needs
+    /// (`bootleg-gpu` `nvprofile.rs`). Exit code 0 set, 1 failed, 2 needs
     /// administrator rights, 3 nothing to do here.
     // VILauncher reports the hyphenated spelling (#668).
     #[command(visible_alias = "nv-profile")]
@@ -226,11 +226,11 @@ enum Console {
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
-    kovak_core::logging::init();
+    bootleg_core::logging::init();
     struct LogFlushGuard;
     impl Drop for LogFlushGuard {
         fn drop(&mut self) {
-            kovak_core::logging::flush();
+            bootleg_core::logging::flush();
         }
     }
     let _log_flush = LogFlushGuard;
@@ -249,11 +249,11 @@ fn main() -> Result<()> {
         target_feature = "sse4.2",
         target_feature = "cmpxchg16b",
     ))]
-    std::hint::black_box("KOVAK-CPU:x86-64-v3;");
+    std::hint::black_box("BOOTLEG-CPU:x86-64-v3;");
     // Logs the whole marker so link-time optimisation cannot drop its text.
-    tracing::info!(build = std::hint::black_box(BUILD_ID), "kovak build");
-    kovak_tracy::thread_name("kovak-main");
-    kovak_tracy::wait_for_profiler();
+    tracing::info!(build = std::hint::black_box(BUILD_ID), "bootleg build");
+    bootleg_tracy::thread_name("bootleg-main");
+    bootleg_tracy::wait_for_profiler();
     let cli = Cli::parse();
     match cli.command {
         Command::Inspect {
@@ -279,13 +279,13 @@ fn main() -> Result<()> {
             list,
             jobs,
         } => {
-            // `KOVAK_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
+            // `BOOTLEG_VIEW_LIMIT=<null slot>`: translate as on a host whose view heap is capped
             // there, with the end of the title's slots that follows from it.
-            if let Some(n) = std::env::var("KOVAK_VIEW_LIMIT").ok().and_then(|v| v.parse().ok()) {
-                kovak_hle::translate_as_host(n);
+            if let Some(n) = std::env::var("BOOTLEG_VIEW_LIMIT").ok().and_then(|v| v.parse().ok()) {
+                bootleg_hle::translate_as_host(n);
             }
             if pipelines {
-                kovak_loader::report_unhandled_crashes();
+                bootleg_loader::report_unhandled_crashes();
             }
             translate::run(paths, validate, pipelines, list, jobs)
         }
@@ -297,7 +297,7 @@ fn main() -> Result<()> {
         } => {
             use translate::PrepareMode;
             // Include the faulting module in the launcher's current-run diagnostics.
-            kovak_loader::report_unhandled_crashes();
+            bootleg_loader::report_unhandled_crashes();
             let mode = prepare_mode.unwrap_or(if pipelines { PrepareMode::Full } else { PrepareMode::Fast });
             translate::prepare_shaders(paths, mode, jobs)
         }
@@ -320,15 +320,15 @@ fn main() -> Result<()> {
         }
         Command::Config => show_config(),
         Command::Nvprofile => {
-            let status = kovak_hle::nvprofile::command();
-            kovak_core::logging::flush();
+            let status = bootleg_hle::nvprofile::command();
+            bootleg_core::logging::flush();
             std::process::exit(status)
         }
     }
 }
 
 fn show_config() -> Result<()> {
-    let cfg = kovak_core::Config::load()?;
+    let cfg = bootleg_core::Config::load()?;
     let game = match &cfg.game_dir {
         Some(p) if p.exists() => format!("{}", p.display()),
         Some(p) => format!("{}  (does not exist)", p.display()),
@@ -338,20 +338,20 @@ fn show_config() -> Result<()> {
     println!("cache_dir   : {}", cfg.cache_dir.display());
     println!("data_dir    : {}", cfg.data_dir.display());
     for p in cfg.game_dir.iter().chain([&cfg.cache_dir, &cfg.data_dir]) {
-        if let Err(e) = kovak_core::ensure_outside_repo(p) {
+        if let Err(e) = bootleg_core::ensure_outside_repo(p) {
             println!("POLICY VIOLATION: {e}");
         }
     }
     Ok(())
 }
 
-/// Paths given on the command line, or the game directory (`KOVAK_GAME_DIR`).
+/// Paths given on the command line, or the game directory (`BOOTLEG_GAME_DIR`).
 pub(crate) fn default_paths(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     if !paths.is_empty() {
         return Ok(paths);
     }
-    let game = kovak_core::Config::load()?.game_dir;
-    anyhow::ensure!(game.is_some(), "no paths given and KOVAK_GAME_DIR is not set");
+    let game = bootleg_core::Config::load()?.game_dir;
+    anyhow::ensure!(game.is_some(), "no paths given and BOOTLEG_GAME_DIR is not set");
     Ok(game.into_iter().collect())
 }
 
@@ -363,17 +363,17 @@ mod tests {
     #[test]
     fn nvprofile_answers_to_nv_profile_too() {
         for name in ["nvprofile", "nv-profile"] {
-            let cli = Cli::try_parse_from(["kovak", name]).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let cli = Cli::try_parse_from(["bootleg", name]).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(matches!(cli.command, Command::Nvprofile), "{name}");
-            let help = Cli::try_parse_from(["kovak", name, "--help"]).err().expect("subcommand help");
+            let help = Cli::try_parse_from(["bootleg", name, "--help"]).err().expect("subcommand help");
             assert_eq!(help.kind(), ErrorKind::DisplayHelp, "{name}");
         }
-        assert!(Cli::try_parse_from(["kovak", "nv_profile"]).is_err());
+        assert!(Cli::try_parse_from(["bootleg", "nv_profile"]).is_err());
     }
 
     #[test]
     fn nvprofile_alias_is_visible_in_help() {
-        let help = Cli::try_parse_from(["kovak", "--help"]).err().expect("top-level help");
+        let help = Cli::try_parse_from(["bootleg", "--help"]).err().expect("top-level help");
         assert_eq!(help.kind(), ErrorKind::DisplayHelp);
         let text = help.to_string();
         assert!(text.split_whitespace().any(|word| word == "nvprofile"), "{text}");

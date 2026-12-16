@@ -4,7 +4,7 @@
 //! visibility. The translated writers' rules store the value above the class,
 //! and no replacement of the atlas keeps the console's `class << 6 | value`.
 //!
-//! Here, not in `src/`: `emit/by_hash.rs` is among `kovak_shader::sources`, and
+//! Here, not in `src/`: `emit/by_hash.rs` is among `bootleg_shader::sources`, and
 //! a test added to it would change the key of every kept translation. The rules
 //! are read from the text of `emit/by_hash/code.rs`, whose table is the
 //! crate's own.
@@ -44,7 +44,7 @@ fn rule_words(fnv: &str) -> Vec<u32> {
 fn text(words: &[u32]) -> Vec<String> {
     let mut bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
     bytes.extend(0xBF81_0000u32.to_le_bytes()); // s_endpgm, so the decoder ends there
-    let insts = kovak_shader::gfx10::decode(&bytes).unwrap();
+    let insts = bootleg_shader::gfx10::decode(&bytes).unwrap();
     insts[..insts.len() - 1]
         .iter()
         .map(|i| i.text(false))
@@ -96,7 +96,7 @@ fn translated_writers_keep_the_visibility_in_the_high_bits() {
 fn replacements_keep_the_visibility_in_the_high_bits() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/shaders/replace");
     if !dir.is_dir() {
-        // upstream GPU fork keeps no replacement shader sources (they come from Project Kovak's release).
+        // upstream GPU fork keeps no replacement shader sources (they come from BOOTLEG's release).
         return;
     }
     for hash in [

@@ -15,7 +15,7 @@ node_modules/
 *.p12
 *.pfx
 launcher-config.json
-kovak-portable.txt
+bootleg-portable.txt
 .vs/
 *.user
 .DS_Store

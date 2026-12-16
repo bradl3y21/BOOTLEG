@@ -11,19 +11,19 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates
-kovak-core = { path = "engine/foundation" }
-kovak-pe = { path = "engine/executable" }
-kovak-loader = { path = "engine/loader" }
-kovak-hle = { path = "engine/services" }
-kovak-gpu = { path = "engine/renderer" }
-kovak-shader = { path = "engine/translation" }
-kovak-formats = { path = "engine/assets" }
-kovak-pipeline = { path = "engine/pipelines" }
-kovak-game = { path = "engine/title" }
-kovak-tracy = { path = "engine/telemetry" }
-kovak-ultrawide = { path = "engine/viewport" }
-kovak-deflate = { path = "engine/compression" }
-kovak-opus = { path = "engine/audio" }
+bootleg-core = { path = "engine/foundation" }
+bootleg-pe = { path = "engine/executable" }
+bootleg-loader = { path = "engine/loader" }
+bootleg-hle = { path = "engine/services" }
+bootleg-gpu = { path = "engine/renderer" }
+bootleg-shader = { path = "engine/translation" }
+bootleg-formats = { path = "engine/assets" }
+bootleg-pipeline = { path = "engine/pipelines" }
+bootleg-game = { path = "engine/title" }
+bootleg-tracy = { path = "engine/telemetry" }
+bootleg-ultrawide = { path = "engine/viewport" }
+bootleg-deflate = { path = "engine/compression" }
+bootleg-opus = { path = "engine/audio" }
 
 # External crates
 anyhow = "1.0.104"
@@ -44,7 +44,7 @@ zlib-rs = { version = "0.6.8", default-features = false, features = ["std"] }
 walkdir = "2.5.1"
 # Opus decoding for the console's audio decoder (BSD-3-Clause, pure Rust).
 opus-pure = "0.2.4"
-# The `kovak` binary's global allocator (MIT; Microsoft's mimalloc, built
+# The `bootleg` binary's global allocator (MIT; Microsoft's mimalloc, built
 # from C++ source with the host compiler, no malloc override).
 mimalloc = { version = "0.1.52", default-features = false }
 
@@ -71,17 +71,17 @@ opt-level = 2
 
 [profile.release]
 debug = "line-tables-only"
-# Whole-program Fat LTO across crates (`kovak-hle` <-> `kovak-gpu` hot path).
+# Whole-program Fat LTO across crates (`bootleg-hle` <-> `bootleg-gpu` hot path).
 lto = "fat"
 
 # The development build: release code generation plus the `diagnostics`
-# feature (`cargo build --profile diag -p kovak --features diagnostics`),
+# feature (`cargo build --profile diag -p bootleg --features diagnostics`),
 # kept in its own folder so it does not evict the plain release build.
 [profile.diag]
 inherits = "release"
 
 # The profiling build: release code generation plus the `tracy` feature
-# (`cargo build --profile tracy -p kovak --features tracy`), in its own
+# (`cargo build --profile tracy -p bootleg --features tracy`), in its own
 # folder beside release and diag.
 [profile.tracy]
 inherits = "release"

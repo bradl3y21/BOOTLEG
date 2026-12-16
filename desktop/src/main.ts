@@ -166,7 +166,7 @@ let saveFlashTimer: number | undefined
 let ready = false
 let pathStates: Record<keyof Paths, PathCheckState> = {
   gameDir: { state: 'missing', detail: 'Checking…' },
-  kovakExe: { state: 'missing', detail: 'Checking…' },
+  bootlegExe: { state: 'missing', detail: 'Checking…' },
   dataDir: { state: 'missing', detail: 'Checking…' },
   cacheDir: { state: 'missing', detail: 'Checking…' },
   bindings: { state: 'optional', detail: 'Optional' },
@@ -279,8 +279,8 @@ function frameGenerationOptions(): SegmentedOption[] {
   )
 }
 
-function kovakRootDir(): string {
-  return config.paths.kovakExe.replace(/[\\/][^\\/]+$/, '')
+function bootlegRootDir(): string {
+  return config.paths.bootlegExe.replace(/[\\/][^\\/]+$/, '')
 }
 
 let mods: ModList | undefined
@@ -293,11 +293,11 @@ function modsLocked(): boolean {
 
 async function refreshMods(): Promise<void> {
   const id = ++modsRequest
-  const root = config.paths.kovakExe
+  const root = config.paths.bootlegExe
   const extra = config.paths.modsDir
   try {
     const next = await invoke<ModList>('list_mods', { config })
-    if (id !== modsRequest || root !== config.paths.kovakExe || extra !== config.paths.modsDir) return
+    if (id !== modsRequest || root !== config.paths.bootlegExe || extra !== config.paths.modsDir) return
     mods = next
     if (tab === 'Mods') renderPane()
   } catch (error) {
@@ -472,7 +472,7 @@ function refineFailureNotice({ message: raw, startupError }: ProcessStatus): { t
   const isPagefileOom = /^Windows ran out of virtual memory \/ pagefile/i.test(raw)
   const gpuCode = /^GPU (?:failure|Driver Reset \/ Device Removed) \(0x(887a000[567])\)/i.exec(raw)?.[1]
   const isVramOom = /^Out of VRAM\b/i.test(raw)
-  if (/internal Project Kovak error|0xc0000409/i.test(raw) && !isVramOom) {
+  if (/internal BOOTLEG error|0xc0000409/i.test(raw) && !isVramOom) {
     return { text: raw, actions: [logs] }
   }
   const missingFixes = setupChecks.filter(isBulkSetupFix)
@@ -726,7 +726,7 @@ function getPageTitleHtml(): string {
   if (tab !== 'Play') return esc(t(tab))
   if (process?.active && process.kind === 'play') return tx('Playing')
   if (process?.active && process.kind === 'shaders') return esc(t('Prepare Shaders'))
-  if (!ready) return tx('Set up Project Kovak')
+  if (!ready) return tx('Set up BOOTLEG')
   return esc(t('Play'))
 }
 
@@ -735,7 +735,7 @@ function getTopbarSubtitle(): string {
     case 'Play':
       return ready
         ? ''
-        : t('Select the game folder and kovak.exe.')
+        : t('Select the game folder and bootleg.exe.')
     case 'Setup':
       return t('Check your PC for common problems.')
     case 'Settings':
@@ -904,7 +904,7 @@ function updateChrome(): void {
     btn.disabled = isBusyProcess() || runtimeBusy || updateInstalling || btn.dataset.unavailable === 'true'
   }
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-action="install-dlss-fg"]')) {
-    btn.disabled = isBusyProcess() || runtimeBusy || updateInstalling || !config.paths.kovakExe
+    btn.disabled = isBusyProcess() || runtimeBusy || updateInstalling || !config.paths.bootlegExe
   }
 }
 
@@ -1207,7 +1207,7 @@ function renderXessBannerOnPlay(): string {
   if (!wantsXess) return ''
   const missing = packages.some(pkg => pkg.id === 'xess' && pkg.status === 'Missing')
   if (!missing) return ''
-  const unavailable = !config.paths.kovakExe
+  const unavailable = !config.paths.bootlegExe
   const disabled = unavailable || runtimeBusy || isBusyProcess() || updateInstalling
   return `
     <div class="mfg-inline-bar is-missing">
@@ -1453,7 +1453,7 @@ function renderLaunchFieldRow(field: LaunchFieldMeta): string {
   }
   if (field.key === 'dsInput' && val === 'sdl') {
     desc = t('SDL requires SDL3.dll. Trigger and light bar settings are saved for Auto or Native. USB haptics remain available.')
-    // Runtime checks cover the executable folder only. A custom KOVAK_SDL_PATH
+    // Runtime checks cover the executable folder only. A custom BOOTLEG_SDL_PATH
     // can still work, and a missing license alone does not prevent SDL loading.
     const sdl = runtimesChecked && packages.find(pkg => pkg.id === 'sdl')
     if (sdl && (sdl.missing.includes('SDL3.dll') || sdl.mismatched.includes('SDL3.dll'))) {
@@ -1652,7 +1652,7 @@ function renderDlssRuntimeCallouts(): string {
     { enabled: dlssAvailable && settingValue('ray_reconstruction') === 'on', id: 'dlss-rr', label: t('DLSS Ray Reconstruction') },
     { enabled: dlssAvailable && config.launch.dlssInt8 !== 'off', id: 'dlss-int8', label: t('DLSS INT8 Accelerator') },
   ]
-  const unavailable = !config.paths.kovakExe
+  const unavailable = !config.paths.bootlegExe
   const disabled = unavailable || runtimeBusy || isBusyProcess() || updateInstalling
   return features
     .filter(({ enabled, id }) => enabled && packages.some(pkg => pkg.id === id && pkg.status === 'Missing'))
@@ -2270,7 +2270,7 @@ function drawSettingsTabContent(): void {
       <div class="flat-rows">
         <div class="setting-row">
           <div class="setting-info">
-            <span class="setting-label">${tx('Project Kovak version')}</span>
+            <span class="setting-label">${tx('BOOTLEG version')}</span>
             <p class="setting-desc"><bdi dir="ltr">v${esc(boot.appVersion)}</bdi></p>
           </div>
           <div class="setting-control-cell"></div>
@@ -2284,7 +2284,7 @@ function drawSettingsTabContent(): void {
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-label">${tx('Import saves')}</span>
-              <p class="setting-desc">${tx('Bring your story saves over. Your current Project Kovak saves are backed up first, never deleted.')}</p>
+              <p class="setting-desc">${tx('Bring your story saves over. Your current BOOTLEG saves are backed up first, never deleted.')}</p>
             </div>
             <div class="setting-control-cell">
               <button type="button" class="btn sm" data-action="show-saves">
@@ -2460,7 +2460,7 @@ function refreshSettingsViewPreservingFocus(): void {
 /* Runtimes */
 
 function runtimeFolderFor(pkg: Package): string {
-  const root = kovakRootDir()
+  const root = bootlegRootDir()
   if (!root) return ''
   return pkg.folder ? `${root}\\${pkg.folder}` : root
 }
@@ -2473,7 +2473,7 @@ function renderRuntimeBadgeHtml(status: string): string {
 }
 
 function renderRuntimes(): string {
-  const root = kovakRootDir()
+  const root = bootlegRootDir()
   const { recommended, optional, pending, verified: verifiedCount } = selectedRuntimes()
   const canInstallAll = pending.length > 0 && !!root && runtimesChecked && !runtimeLoading
 
@@ -2514,10 +2514,10 @@ function renderRuntimes(): string {
                 <span class="verify-badge" id="badge-${esc(pkg.id)}" data-status="${esc(status)}">${renderRuntimeBadgeHtml(status)}</span>
                 ${
                   pkg.status !== 'Verified'
-                    ? `<button type="button" class="btn sm primary" data-runtime="${esc(pkg.id)}" data-unavailable="${!config.paths.kovakExe}">${icons.download}<span>${installLabel}</span></button>`
+                    ? `<button type="button" class="btn sm primary" data-runtime="${esc(pkg.id)}" data-unavailable="${!config.paths.bootlegExe}">${icons.download}<span>${installLabel}</span></button>`
                     : ''
                 }
-                <button type="button" class="btn sm" data-runtime="import" data-package="${esc(pkg.id)}" data-unavailable="${!config.paths.kovakExe}" title="${tx('Import local verified files')}">
+                <button type="button" class="btn sm" data-runtime="import" data-package="${esc(pkg.id)}" data-unavailable="${!config.paths.bootlegExe}" title="${tx('Import local verified files')}">
                   ${icons.upload}<span>${tx('Import')}</span>
                 </button>
                 <button type="button" class="btn sm ghost" id="folder-${esc(pkg.id)}" data-open-runtime-folder="${esc(pkg.id)}" ${!root ? 'disabled' : ''} title="${tx('Open {0}', runtimeFolderFor(pkg) || t('runtime folder'))}">
@@ -2536,7 +2536,7 @@ function renderRuntimes(): string {
             </article>`
         })
         .join('')
-    : `<div class="empty-state">${runtimeLoading ? t('Verifying local runtime SHA-256 digests…') : t('Configure kovak.exe first to inspect runtimes.')}</div>`
+    : `<div class="empty-state">${runtimeLoading ? t('Verifying local runtime SHA-256 digests…') : t('Configure bootleg.exe first to inspect runtimes.')}</div>`
 
   return `
     <div class="runtimes-stack">
@@ -2550,7 +2550,7 @@ function renderRuntimes(): string {
             </span>
           </div>
           <div class="runtimes-dir">
-            <span class="runtimes-dir-text" title="${esc(root || t('Not configured'))}">${esc(root || t('Configure kovak.exe to set runtime directory'))}</span>
+            <span class="runtimes-dir-text" title="${esc(root || t('Not configured'))}">${esc(root || t('Configure bootleg.exe to set runtime directory'))}</span>
             ${root ? `<button type="button" class="btn sm icon-only ghost" data-action="copy-runtime-dir" title="${tx('Copy runtime folder path')}" aria-label="${tx('Copy runtime folder path')}">${icons.copy}</button>` : ''}
           </div>
         </div>
@@ -2947,7 +2947,7 @@ function wireConsoleScroll(): void {
 /* Native requests */
 
 async function refreshReady(): Promise<void> {
-  const allKeys: (keyof Paths)[] = ['gameDir', 'kovakExe', 'dataDir', 'cacheDir', 'bindings', 'shaderReplace']
+  const allKeys: (keyof Paths)[] = ['gameDir', 'bootlegExe', 'dataDir', 'cacheDir', 'bindings', 'shaderReplace']
   const snapshot = allKeys.map(k => config.paths[k])
 
   const results = await Promise.allSettled(
@@ -3113,7 +3113,7 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
       }
     }
     if (key === 'bindings' || key === 'gameDir') await refreshBindings()
-    if (key === 'kovakExe') {
+    if (key === 'bootlegExe') {
       packages = []
       runtimesChecked = false
       runtimeRequest++
@@ -3199,7 +3199,7 @@ async function refreshRuntimes(rerender = true): Promise<void> {
   runtimeLoading = true
   if (rerender && tab === 'Runtimes') renderPane()
   try {
-    const next = await invoke<Package[]>('runtime_status', { kovakExe: config.paths.kovakExe })
+    const next = await invoke<Package[]>('runtime_status', { bootlegExe: config.paths.bootlegExe })
     if (request === runtimeRequest) {
       packages = next
       runtimesChecked = true
@@ -3225,7 +3225,7 @@ async function refreshRuntimes(rerender = true): Promise<void> {
 }
 
 async function installRuntimeIds(ids: string[]): Promise<boolean> {
-  if (runtimeBusy || isBusyProcess() || !config.paths.kovakExe || !ids.length) return false
+  if (runtimeBusy || isBusyProcess() || !config.paths.bootlegExe || !ids.length) return false
   runtimeBusy = true
   runtimeRequest++
   runtimeLoading = false
@@ -3234,12 +3234,12 @@ async function installRuntimeIds(ids: string[]): Promise<boolean> {
 
   let installed = false
   try {
-    const kovakExe = config.paths.kovakExe
+    const bootlegExe = config.paths.bootlegExe
     for (const id of ids) {
       runtimeProgress = { id, message: t('Installing {0}…', id), bytes: 0, total: null }
       updateChrome()
       drawRuntimeProgress()
-      packages = await invoke<Package[]>('install_runtimes', { kovakExe, id })
+      packages = await invoke<Package[]>('install_runtimes', { bootlegExe, id })
     }
     runtimesChecked = true
     installed = true
@@ -3265,7 +3265,7 @@ async function installRuntimeIds(ids: string[]): Promise<boolean> {
 }
 
 async function runRuntimeAction(act: string, id?: string): Promise<void> {
-  if (runtimeBusy || isBusyProcess() || !config.paths.kovakExe) return
+  if (runtimeBusy || isBusyProcess() || !config.paths.bootlegExe) return
   if (act === 'all') {
     await installRuntimeIds(selectedRuntimes().pending.map(pkg => pkg.id))
     return
@@ -3295,11 +3295,11 @@ async function runRuntimeAction(act: string, id?: string): Promise<void> {
   setNotice()
 
   try {
-    const kovakExe = config.paths.kovakExe
+    const bootlegExe = config.paths.bootlegExe
     packages =
       act === 'import'
-        ? await invoke<Package[]>('import_runtime', { kovakExe, id, files })
-        : await invoke<Package[]>('install_runtimes', { kovakExe, id: act })
+        ? await invoke<Package[]>('import_runtime', { bootlegExe, id, files })
+        : await invoke<Package[]>('install_runtimes', { bootlegExe, id: act })
     runtimesChecked = true
     setNotice(act === 'import' ? t('Verified and imported runtime files.') : t('Runtime installation complete.'))
   } catch (error) {
@@ -3322,7 +3322,7 @@ async function runRuntimeAction(act: string, id?: string): Promise<void> {
 }
 
 async function openRuntimeFolderDialog(pkgId: string): Promise<void> {
-  const root = kovakRootDir()
+  const root = bootlegRootDir()
   if (!root) return
   const pkg = packages.find(p => p.id === pkgId)
   const targetDir = pkg && pkg.status !== 'Missing' && pkg.folder ? `${root}\\${pkg.folder}` : root
@@ -3657,7 +3657,7 @@ function renderSaves(): string {
           <h2 class="card-title" id="saves-heading" tabindex="-1">${tx('Import saves')}</h2>
         </div>
         <p class="runtime-detail">${tx('Save destination')} <bdi dir="ltr" class="mod-path">${esc(dataDir)}</bdi></p>
-        <p class="runtime-detail">${tx('Bring your story saves over. Your current Project Kovak saves are backed up first, never deleted.')}</p>
+        <p class="runtime-detail">${tx('Bring your story saves over. Your current BOOTLEG saves are backed up first, never deleted.')}</p>
       </div>
       <div class="runtimes-top-actions">
         <button type="button" class="btn sm" id="saves-browse" data-action="saves-browse">${icons.folder}<span>${tx('Pick folder')}</span></button>
@@ -3856,7 +3856,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       await refreshRuntimes()
       break
     case 'copy-runtime-dir': {
-      const dir = kovakRootDir()
+      const dir = bootlegRootDir()
       if (!dir) break
       await navigator.clipboard.writeText(dir)
       setNotice(t('Copied runtime directory path.'))
@@ -4017,10 +4017,10 @@ function drawUpdateUi(): void {
       railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">${tx('Checking…')}</span>`
     } else if (updateInfo?.updateAvailable) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">${tx('Update v{0}', updateInfo.latestVersion)}</span>`
-      railBtn.title = t('Project Kovak v{0} is available — click to install', updateInfo.latestVersion)
+      railBtn.title = t('BOOTLEG v{0} is available — click to install', updateInfo.latestVersion)
     } else {
       railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">${tx('Check updates')}</span>`
-      railBtn.title = t('Project Kovak v{0} — check for updates (GitHub, mirror git.gtahub.st)', version)
+      railBtn.title = t('BOOTLEG v{0} — check for updates (GitHub, mirror git.gtahub.st)', version)
     }
   }
 
@@ -4060,7 +4060,7 @@ function drawUpdateUi(): void {
     banner.innerHTML = `
       <div class="update-banner-head">
         <div class="update-banner-copy">
-          <strong>${tx('Project Kovak v{0} is available', updateInfo.latestVersion)}</strong>
+          <strong>${tx('BOOTLEG v{0} is available', updateInfo.latestVersion)}</strong>
           <small>${tx('Installed v{0}{1} · Verified with SHA-256 from {2}', updateInfo.currentVersion, sizeText, updateInfo.source ?? 'GitHub')}</small>
         </div>
         <div class="update-banner-actions">
@@ -4088,7 +4088,7 @@ async function checkForUpdates(manual: boolean): Promise<void> {
     if (info.updateAvailable) {
       updateDismissed = false
     } else if (manual) {
-      setNotice(t('Project Kovak v{0} is up to date.', info.currentVersion))
+      setNotice(t('BOOTLEG v{0} is up to date.', info.currentVersion))
     }
   } catch (error) {
     if (manual) setNotice(error, true)
@@ -4148,8 +4148,8 @@ async function showPreviousVersions(): Promise<void> {
     next.onclick = () => {
       const version = picker.value
       if (!versions.some(v => v.latestVersion === version)) return
-      title.textContent = t('Install Project Kovak v{0}?', version)
-      status.textContent = t('This replaces Project Kovak and its launcher. Your game and saves stay in place. Older versions may ignore newer settings.')
+      title.textContent = t('Install BOOTLEG v{0}?', version)
+      status.textContent = t('This replaces BOOTLEG and its launcher. Your game and saves stay in place. Older versions may ignore newer settings.')
       picker.parentElement!.hidden = true
       next.textContent = t('Install and restart')
       cancel.focus()
@@ -4168,7 +4168,7 @@ async function showPreviousVersions(): Promise<void> {
 async function installUpdate(version?: string): Promise<void> {
   if (updateInstalling || modsBusy || setupBusy) return
   if (isBusyProcess()) {
-    setNotice(t('Stop Project Kovak before installing an update.'), true)
+    setNotice(t('Stop BOOTLEG before installing an update.'), true)
     return
   }
   if (runtimeBusy) {
@@ -4181,7 +4181,7 @@ async function installUpdate(version?: string): Promise<void> {
   updateChrome()
   try {
     await flushPendingWrites()
-    await invoke<UpdateInfo>('install_update', { kovakExe: config.paths.kovakExe, version: version ?? null })
+    await invoke<UpdateInfo>('install_update', { bootlegExe: config.paths.bootlegExe, version: version ?? null })
   } catch (error) {
     setUpdateEditingLocked(false)
     updateProgress = undefined
@@ -4716,7 +4716,7 @@ async function main(): Promise<void> {
   void refreshReady()
   void refreshSettings()
   void refreshBindings()
-  if (config.paths.kovakExe) {
+  if (config.paths.bootlegExe) {
     void refreshRuntimes(false)
   }
   drawUpdateUi()

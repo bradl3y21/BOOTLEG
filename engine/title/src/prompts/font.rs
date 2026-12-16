@@ -11,7 +11,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     GetGlyphOutlineW, GetTextFaceW, HDC, HFONT, MAT2, SelectObject, TT_PRIM_LINE, TT_PRIM_QSPLINE,
 };
 
-use kovak_formats::gfx::{Contour, Edge};
+use bootleg_formats::gfx::{Contour, Edge};
 
 use super::{EmPoint, Glyph};
 
@@ -268,10 +268,10 @@ fn contours(bytes: &[u8]) -> Option<Vec<Contour<EmPoint>>> {
 
 #[cfg(test)]
 mod tests {
-    use kovak_core::pad::fallback_key;
+    use bootleg_core::pad::fallback_key;
 
     use super::super::{ICONS, key_label};
-    use kovak_formats::gfx::{Contour, Edge};
+    use bootleg_formats::gfx::{Contour, Edge};
 
     use super::{EM_PIXELS, Fonts, contours};
 

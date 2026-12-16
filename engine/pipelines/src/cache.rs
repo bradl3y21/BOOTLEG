@@ -34,7 +34,7 @@ impl Cache {
     /// Opens (creating) a cache at `root`. Refuses locations inside the repo.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
-        kovak_core::ensure_outside_repo(&root)?;
+        bootleg_core::ensure_outside_repo(&root)?;
         std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
         Ok(Cache { root })
     }
@@ -46,7 +46,7 @@ impl Cache {
 
     /// Returns the cached output for `input`, converting it first if needed.
     pub fn get_or_convert(&self, converter: &dyn Converter, input: &[u8]) -> Result<PathBuf> {
-        let looking = kovak_tracy::zone!("cache: look up");
+        let looking = bootleg_tracy::zone!("cache: look up");
         let key = CacheKey::new(converter, input);
         let path = self.path_for(&key);
         let found = path.is_file();
@@ -58,7 +58,7 @@ impl Cache {
         let output = converter
             .convert(input)
             .with_context(|| format!("converter {} v{}", converter.id(), converter.version()))?;
-        let _zone = kovak_tracy::zone!("cache: write");
+        let _zone = bootleg_tracy::zone!("cache: write");
         let dir = path.parent().expect("hashed path has a parent");
         std::fs::create_dir_all(dir)?;
         // Write-then-rename so readers never see partial output.
@@ -135,7 +135,7 @@ mod tests {
     impl Scratch {
         fn new(name: &str) -> Self {
             let dir =
-                std::env::temp_dir().join(format!("kovak-cache-{name}-{}", std::process::id()));
+                std::env::temp_dir().join(format!("bootleg-cache-{name}-{}", std::process::id()));
             std::fs::create_dir(&dir).unwrap();
             Scratch(dir)
         }
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_cache_inside_the_source_tree_is_refused_and_not_created() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("kovak-cache-test-refused");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("bootleg-cache-test-refused");
         assert!(Cache::open(&root).is_err());
         assert!(!root.exists());
     }

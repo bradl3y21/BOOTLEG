@@ -16,7 +16,7 @@ const script = new Script(ts.transpileModule(handlers.map(node => node.getText(s
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
 }).outputText, { filename: 'main.ts:updater' })
 const releases = [{ latestVersion: '0.6.2', assetSize: 123 }, { latestVersion: '0.5.5' }]
-const core = 'F:\\fixture\\kovak.exe'
+const core = 'F:\\fixture\\bootleg.exe'
 
 function fixture() {
   const requests = [], notices = []
@@ -25,7 +25,7 @@ function fixture() {
     modsBusy: false, setupBusy: null, updateRevision: 0, capturingBind: null, regions,
     pathFields: [], cacheEdit: undefined, el: () => null,
     starting: false, process: undefined, runtimeBusy: false, updateInstalling: false, updateChecking: false,
-    config: { paths: { kovakExe: core } }, notices, requests, icons: { chevron: '' },
+    config: { paths: { bootlegExe: core } }, notices, requests, icons: { chevron: '' },
     t: (text, arg) => text.replace('{0}', arg), tx: text => text, formatBytes: String,
     setNotice: error => notices.push(String(error)),
     updateChrome() {}, drawUpdateUi() {}, colorSaveTimer: undefined, bindingsSaveTimer: undefined,
@@ -137,7 +137,7 @@ test('approval pins the selected tag across a concurrent latest check and waits 
   const request = s.requests[2]
   assert.equal(request.command, 'install_update')
   assert.equal(request.args.version, 'v0.5.5')
-  assert.equal(request.args.kovakExe, core)
+  assert.equal(request.args.bootlegExe, core)
   assert.equal(s.updateInfo.latestVersion, '0.7.0')
   request.reject('fixture install failed')
   await tick()
@@ -195,8 +195,8 @@ test('user close stays available until files are being installed and returns on 
 test('rollback drains nested writes and ignores late path validation and stale picker replies', async () => {
   const s = fixture(), picker = Promise.withResolvers(), pendingConfig = Promise.withResolvers()
   s.open = () => picker.promise
-  const choosing = s.pickPath('kovakExe')
-  const validating = s.changePath('kovakExe', 'F:/other/kovak.exe')
+  const choosing = s.pickPath('bootlegExe')
+  const validating = s.changePath('bootlegExe', 'F:/other/bootleg.exe')
   assert.equal(s.requests[0].command, 'check_path')
   const bindings = Promise.withResolvers()
   s.bindingsQueue = bindings.promise.then(() => { s.configQueue = pendingConfig.promise })
@@ -208,16 +208,16 @@ test('rollback drains nested writes and ignores late path validation and stale p
   pendingConfig.resolve()
   await tick()
   assert.equal(s.requests[1].command, 'install_update')
-  assert.equal(s.requests[1].args.kovakExe, core)
-  await s.changePath('kovakExe', 'F:/changed/kovak.exe')
+  assert.equal(s.requests[1].args.bootlegExe, core)
+  await s.changePath('bootlegExe', 'F:/changed/bootleg.exe')
   s.requests[0].resolve()
   await validating
-  assert.equal(s.config.paths.kovakExe, core)
+  assert.equal(s.config.paths.bootlegExe, core)
   s.requests[1].reject('download failed')
   await install
   assert.ok(s.regions.every(region => !region.inert))
-  picker.resolve('F:/stale/kovak.exe')
+  picker.resolve('F:/stale/bootleg.exe')
   await choosing
   assert.equal(s.requests.length, 2)
-  assert.equal(s.config.paths.kovakExe, core)
+  assert.equal(s.config.paths.bootlegExe, core)
 })

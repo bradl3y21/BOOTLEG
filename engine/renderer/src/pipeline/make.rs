@@ -48,7 +48,7 @@ const TIER_NO_DEPTH_SHADOW: u8 = 2;
 /// Remaining non-depth-tested graphics pipelines (lighting, post-FX, UI, decals).
 const TIER_NO_DEPTH_OTHER: u8 = 3;
 
-/// `KOVAK_PRELOAD_NO_DEPTH` policy for keeping non-async graphics pipelines
+/// `BOOTLEG_PRELOAD_NO_DEPTH` policy for keeping non-async graphics pipelines
 /// resident in RAM during startup to eliminate mid-gameplay draw stalls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PreloadNoDepthMode {
@@ -92,7 +92,7 @@ fn parse_preload_no_depth_mode(val: Option<&str>, on_wine: bool) -> PreloadNoDep
         _ => {
             tracing::warn!(
                 value = raw,
-                "KOVAK_PRELOAD_NO_DEPTH: unrecognized value (expected auto, shadows, all, force, drawn, or off); using default"
+                "BOOTLEG_PRELOAD_NO_DEPTH: unrecognized value (expected auto, shadows, all, force, drawn, or off); using default"
             );
             default
         }
@@ -102,7 +102,7 @@ fn parse_preload_no_depth_mode(val: Option<&str>, on_wine: bool) -> PreloadNoDep
 fn preload_no_depth_mode() -> PreloadNoDepthMode {
     static MODE: OnceLock<PreloadNoDepthMode> = OnceLock::new();
     *MODE.get_or_init(|| {
-        let env = std::env::var("KOVAK_PRELOAD_NO_DEPTH").ok();
+        let env = std::env::var("BOOTLEG_PRELOAD_NO_DEPTH").ok();
         let mode = parse_preload_no_depth_mode(env.as_deref(), crate::host::on_wine());
         tracing::info!(?mode, "pipelines: graphics_no_depth startup preload mode");
         mode
@@ -203,12 +203,12 @@ impl RetentionChecks {
 
 fn extra_retention(variant: bool) -> bool {
     static MODE: OnceLock<Retention> = OnceLock::new();
-    let mode = *MODE.get_or_init(|| retention(&std::env::var("KOVAK_KEEP_GRAPHICS_PIPELINES").unwrap_or_default()));
+    let mode = *MODE.get_or_init(|| retention(&std::env::var("BOOTLEG_KEEP_GRAPHICS_PIPELINES").unwrap_or_default()));
     if mode == Retention::Default || (variant && mode != Retention::All) {
         return false;
     }
     static FLOOR: OnceLock<u64> = OnceLock::new();
-    let floor = *FLOOR.get_or_init(|| retention_floor(std::env::var("KOVAK_KEEP_MIN_FREE_MB").ok().as_deref()));
+    let floor = *FLOOR.get_or_init(|| retention_floor(std::env::var("BOOTLEG_KEEP_MIN_FREE_MB").ok().as_deref()));
     // Serialize the sample with the admission count so a slow worker cannot
     // overwrite a newer low-memory decision. PSO creation stays outside.
     static CHECKS: Mutex<RetentionChecks> = Mutex::new(RetentionChecks { paused: false, remaining: 0 });
@@ -402,7 +402,7 @@ impl Pending {
         }
         let host = || match &self.base {
             _ if self.shaders.iter().any(|shader| left_out_on_amd(&shader.hash)) => {
-                tracing::info!(pipeline = %self.key, "skipping AMD glass prepass (KOVAK_AMD_GLASS_PREPASS=1 forces compilation)");
+                tracing::info!(pipeline = %self.key, "skipping AMD glass prepass (BOOTLEG_AMD_GLASS_PREPASS=1 forces compilation)");
                 None
             }
             None => HostPipeline::new(&self.shaders, self.graphics.as_deref(), false),
@@ -828,22 +828,22 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     p.made.get()?.as_ref()
 }
 
-/// `KOVAK_WAIT_PIPELINES=1` forces synchronous waits even on depth-tested world
+/// `BOOTLEG_WAIT_PIPELINES=1` forces synchronous waits even on depth-tested world
 /// geometry and shadow PSOs (useful for deterministic benchmarks or debugging).
 fn wait_all_graphics() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("KOVAK_WAIT_PIPELINES").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("BOOTLEG_WAIT_PIPELINES").is_some_and(|v| v == "1"))
 }
 
-/// `KOVAK_QUAD_VARIANT_WAIT=1` restores synchronous waiting on non-lasting quad
+/// `BOOTLEG_QUAD_VARIANT_WAIT=1` restores synchronous waiting on non-lasting quad
 /// mask PSO variants (#1640). Off by default so draws fall back to the base PSO
 /// while background workers compile unseen variants.
 fn quad_variant_waits() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var_os("KOVAK_QUAD_VARIANT_WAIT").is_some_and(|v| v == "1");
+        let on = std::env::var_os("BOOTLEG_QUAD_VARIANT_WAIT").is_some_and(|v| v == "1");
         if on {
-            tracing::info!("pipelines: draws wait for their quad mask variant being made (KOVAK_QUAD_VARIANT_WAIT)");
+            tracing::info!("pipelines: draws wait for their quad mask variant being made (BOOTLEG_QUAD_VARIANT_WAIT)");
         }
         on
     })
@@ -879,7 +879,7 @@ fn waits_for_all() -> bool {
 /// The title's watchdog heartbeat (0: not known for this build).
 static HEARTBEAT: AtomicUsize = AtomicUsize::new(0);
 
-/// The title's watchdog heartbeat is at `at` (`kovak_loader::watchdog_heartbeat`).
+/// The title's watchdog heartbeat is at `at` (`bootleg_loader::watchdog_heartbeat`).
 pub(crate) fn feed_watchdog_at(at: usize) {
     HEARTBEAT.store(at, Ordering::Relaxed);
     feeder();
@@ -887,7 +887,7 @@ pub(crate) fn feed_watchdog_at(at: usize) {
 
 /// Whether the watchdog is fed for the whole run and not only while a title
 /// thread waits for a pipeline: with GPU-based validation on
-/// (`KOVAK_D3D12_GBV` with the debug layer; `crate::host`). Validation
+/// (`BOOTLEG_D3D12_GBV` with the debug layer; `crate::host`). Validation
 /// patches every shader, a pipeline's first use then takes a third of a
 /// second to a second with no title thread in [`wait_for`], and the
 /// world's first frame outlasts the watchdog's 30 seconds (one run
@@ -896,8 +896,8 @@ pub(crate) fn feed_watchdog_at(at: usize) {
 fn feeds_always() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var_os("KOVAK_D3D12_DEBUG").is_some()
-            && std::env::var_os("KOVAK_D3D12_GBV").is_some()
+        std::env::var_os("BOOTLEG_D3D12_DEBUG").is_some()
+            && std::env::var_os("BOOTLEG_D3D12_GBV").is_some()
     })
 }
 
@@ -947,7 +947,7 @@ static SHORT: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 /// workers. (The budgeted waits leave compute to the workers: a compile
 /// can take many seconds, and those waits can end.)
 fn wait_for(p: &Arc<Pending>, frame: u64) {
-    let _zone = kovak_tracy::zone!("pipeline: wait until made");
+    let _zone = bootleg_tracy::zone!("pipeline: wait until made");
     feeder();
     if IN_WAIT.fetch_add(1, Ordering::Relaxed) == 0 {
         let mut episode = EPISODE.lock().unwrap_or_else(|e| e.into_inner());
@@ -1107,7 +1107,7 @@ fn tell_episode() {
 fn feeder() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        let spawned = std::thread::Builder::new().name("kovak-watchdog-feed".into()).spawn(|| {
+        let spawned = std::thread::Builder::new().name("bootleg-watchdog-feed".into()).spawn(|| {
             let mut fed = false;
             loop {
                 std::thread::sleep(Duration::from_millis(500));
@@ -1119,7 +1119,7 @@ fn feeder() {
                         || feeds_always())
                 {
                     // SAFETY: the heartbeat of this build of the title
-                    // (`kovak_loader::watchdog_heartbeat`), an aligned
+                    // (`bootleg_loader::watchdog_heartbeat`), an aligned
                     // 8-byte value in its mapped data; the title only
                     // stores times there and compares them.
                     unsafe { (*(at as *const AtomicU64)).fetch_add(1, Ordering::Relaxed) };
@@ -1235,11 +1235,11 @@ const LASTING_FRAME: Duration = Duration::from_secs(4);
 /// or dispatch writes would be lost for good: up to [`LASTING_FRAME`] for
 /// all of a frame's such waits together, and what is banked
 /// ([`LASTING_BANK`]), so no frame is held anywhere near the title's watchdog (about 30 s
-/// without its main thread advancing, `kovak-loader` `hooks`). A compute
+/// without its main thread advancing, `bootleg-loader` `hooks`). A compute
 /// pipeline is waited for, not made here: one can take a driver many
 /// seconds, and a wait can end.
 fn wait_lasting(p: &Arc<Pending>, frame: u64) {
-    let _zone = kovak_tracy::zone!("pipeline: wait past the frame's budget");
+    let _zone = bootleg_tracy::zone!("pipeline: wait past the frame's budget");
     /// The frame `frame_spent` is of; what was taken of it; what is
     /// banked ([`LASTING_BANK`]) and when that was last counted.
     struct Spent {
@@ -1342,7 +1342,7 @@ pub(crate) fn shared(p: Pending) -> Arc<Pending> {
 }
 
 /// Hands `p` to the workers unless it is queued or made, or one of its
-/// shaders is skipped (`KOVAK_SKIP_PIPELINES`).
+/// shaders is skipped (`BOOTLEG_SKIP_PIPELINES`).
 fn queue(p: &Arc<Pending>) {
     // One made and released already has its blob: its first draw makes it.
     if p.warmed.load(Ordering::Relaxed) {
@@ -1358,7 +1358,7 @@ fn queue(p: &Arc<Pending>) {
 fn lazy_pipelines() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("KOVAK_LAZY_PIPELINES")
+        std::env::var("BOOTLEG_LAZY_PIPELINES")
             .is_ok_and(|v| matches!(v.trim(), "1" | "on" | "true"))
     })
 }
@@ -1429,7 +1429,7 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
 /// creations do.
 fn listed() {
     set_worker_phase(&HOLD, true);
-    let spawned = std::thread::Builder::new().name("kovak-pipelines-listed".into()).spawn(|| {
+    let spawned = std::thread::Builder::new().name("bootleg-pipelines-listed".into()).spawn(|| {
         let began = Instant::now();
         // Before any listed pipeline is queued: those it names with a blob on
         // disk are passed over undescribed (`Pending::make`).
@@ -1560,12 +1560,12 @@ fn finished() {
     }
 }
 
-/// `KOVAK_HIDE_PIPELINE_BANNER`: hides the top-of-screen "Compiling pipelines"
+/// `BOOTLEG_HIDE_PIPELINE_BANNER`: hides the top-of-screen "Compiling pipelines"
 /// progress banner while keeping startup holding and background compilation intact.
 fn hide_pipeline_banner() -> bool {
     static HIDE: OnceLock<bool> = OnceLock::new();
     *HIDE.get_or_init(|| {
-        std::env::var("KOVAK_HIDE_PIPELINE_BANNER").ok().is_some_and(|v| {
+        std::env::var("BOOTLEG_HIDE_PIPELINE_BANNER").ok().is_some_and(|v| {
             matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")
         })
     })
@@ -1579,10 +1579,10 @@ fn progress() {
     /// A batch smaller than this after the hold is not shown: a handful
     /// made in play would flash the bar.
     const SHOWN_FROM: u64 = 10;
-    let banner = std::env::var("KOVAK_PIPELINE_BANNER").unwrap_or_default().trim().to_ascii_lowercase();
+    let banner = std::env::var("BOOTLEG_PIPELINE_BANNER").unwrap_or_default().trim().to_ascii_lowercase();
     let hide_banner = hide_pipeline_banner() || matches!(banner.as_str(), "off" | "0");
     let startup_only = banner == "startup";
-    let spawned = std::thread::Builder::new().name("kovak-pipelines-progress".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("bootleg-pipelines-progress".into()).spawn(move || {
         // What was finished when the batch began, and since when the queue is empty.
         let mut batch_from = FINISHED.load(Ordering::Relaxed);
         let mut empty_since: Option<Instant> = None;
@@ -1671,7 +1671,7 @@ static CREATED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 /// waiting in every frame in which pipelines were being made (several runs:
 /// "2504 ms waiting for pipelines" in each such frame).
 fn wait(p: &Pending, frame: u64) {
-    let _zone = kovak_tracy::zone!("pipeline: wait in the frame's budget");
+    let _zone = bootleg_tracy::zone!("pipeline: wait in the frame's budget");
     // The frame the budget belongs to, and what was waited of it (or is
     // taken by a thread waiting now).
     static SPENT: Mutex<(u64, Duration)> = Mutex::new((u64::MAX, Duration::ZERO));
@@ -1972,13 +1972,13 @@ fn start(p: &Arc<Pending>, priority: u8) {
 
 /// How many pipeline workers may run concurrently during active gameplay
 /// (`!bulk_building()`): `(logical / 6).clamp(1, 3)` (MiniXS #501 — 2 on 6C/12T),
-/// overrideable via `KOVAK_IN_WORLD_PIPELINE_WORKERS`.
+/// overrideable via `BOOTLEG_IN_WORLD_PIPELINE_WORKERS`.
 fn in_world_worker_cap() -> usize {
     static CAP: OnceLock<usize> = OnceLock::new();
     *CAP.get_or_init(|| {
         let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
         let default = (logical / 6).clamp(1, 3);
-        let cap = std::env::var("KOVAK_IN_WORLD_PIPELINE_WORKERS")
+        let cap = std::env::var("BOOTLEG_IN_WORLD_PIPELINE_WORKERS")
             .ok()
             .and_then(|s| s.trim().parse::<usize>().ok())
             .map(|n| n.max(1))
@@ -2111,9 +2111,9 @@ pub(crate) fn left_out_on_amd(hash: &str) -> bool {
     static ASKED: OnceLock<Option<bool>> = OnceLock::new();
     skip_glass(
         hash,
-        kovak_shader::emit::host_is_amd(),
+        bootleg_shader::emit::host_is_amd(),
         GLASS_SAFE.load(Ordering::Relaxed),
-        *ASKED.get_or_init(|| glass_override(std::env::var("KOVAK_AMD_GLASS_PREPASS").ok().as_deref())),
+        *ASKED.get_or_init(|| glass_override(std::env::var("BOOTLEG_AMD_GLASS_PREPASS").ok().as_deref())),
     )
 }
 
@@ -2148,7 +2148,7 @@ fn hold_workers_for(logical: usize, ram_gib: Option<u64>) -> usize {
 }
 
 // AMD's driver compiler can crash with more than eight jobs in flight
-// (kovak #208). Keep explicit overrides and the lower memory caps.
+// (bootleg #208). Keep explicit overrides and the lower memory caps.
 fn worker_limits(logical: usize, ram_gib: Option<u64>, asked: Option<usize>, amd: bool) -> (usize, usize) {
     if let Some(n) = asked {
         return (n, n);
@@ -2177,14 +2177,14 @@ fn fit_to_free_ram(counts: (usize, usize), avail_phys: Option<u64>) -> (usize, u
 }
 
 /// How many workers make pipelines: returns `(steady, while_held)`.
-/// `KOVAK_PIPELINE_WORKERS` (or `KOVAK_PRELOAD_THREADS` / `KOVAK_PRELOAD_CPU`:
+/// `BOOTLEG_PIPELINE_WORKERS` (or `BOOTLEG_PRELOAD_THREADS` / `BOOTLEG_PRELOAD_CPU`:
 /// `low`, `medium`, `high`, `max`, or a number) overrides both counts.
 fn worker_count() -> (usize, usize) {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
     let ram_gib = total_ram_gib();
-    let env_val = std::env::var("KOVAK_PIPELINE_WORKERS")
-        .or_else(|_| std::env::var("KOVAK_PRELOAD_THREADS"))
-        .or_else(|_| std::env::var("KOVAK_PRELOAD_CPU"))
+    let env_val = std::env::var("BOOTLEG_PIPELINE_WORKERS")
+        .or_else(|_| std::env::var("BOOTLEG_PRELOAD_THREADS"))
+        .or_else(|_| std::env::var("BOOTLEG_PRELOAD_CPU"))
         .ok();
     let asked = match env_val.as_deref().map(|s| s.trim().to_ascii_lowercase()).as_deref() {
         Some("low") => Some((logical / 4).max(1)),
@@ -2194,10 +2194,10 @@ fn worker_count() -> (usize, usize) {
         Some(n) => n.parse::<usize>().ok().map(|v| v.clamp(1, 32)),
         None => None,
     };
-    let limits = worker_limits(logical, ram_gib, asked, kovak_shader::emit::host_is_amd());
+    let limits = worker_limits(logical, ram_gib, asked, bootleg_shader::emit::host_is_amd());
     let avail_phys = memory_status().map(|m| m.ull_avail_phys);
     let (steady, while_held) = if asked.is_some() { limits } else { fit_to_free_ram(limits, avail_phys) };
-    let workers = std::env::var("KOVAK_IN_WORLD_PIPELINE_WORKERS")
+    let workers = std::env::var("BOOTLEG_IN_WORLD_PIPELINE_WORKERS")
         .ok().and_then(|n| n.trim().parse::<usize>().ok())
         .map_or(steady, |n| n.clamp(1, while_held.max(1)));
     tracing::info!(
@@ -2285,14 +2285,14 @@ pub(super) fn sync_worker_priority(bulk: bool, current_bulk: &mut Option<bool>) 
     crate::host::background_thread(!bulk);
 }
 
-/// Opt-in driver shader compiler thread throttling (`KOVAK_THROTTLE_NV_COMPILER=1`).
+/// Opt-in driver shader compiler thread throttling (`BOOTLEG_THROTTLE_NV_COMPILER=1`).
 /// Disabled by default: lowering `"D3D Background Thread 0..N"` below `NORMAL`
-/// causes multi-second priority-inversion stalls whenever `kovak-list-*` waits
+/// causes multi-second priority-inversion stalls whenever `bootleg-list-*` waits
 /// synchronously inside `CreateGraphicsPipelineState`.
 fn sync_driver_compiler_priority(bulk: bool) {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     if !*ENABLED.get_or_init(|| {
-        std::env::var("KOVAK_THROTTLE_NV_COMPILER")
+        std::env::var("BOOTLEG_THROTTLE_NV_COMPILER")
             .is_ok_and(|v| v.trim() == "1" || v.trim().eq_ignore_ascii_case("on"))
     }) {
         return;
@@ -2467,7 +2467,7 @@ fn sync_driver_compiler_priority(bulk: bool) {
         }
         static IN_WORLD_PRIO: OnceLock<i32> = OnceLock::new();
         let in_world_prio = *IN_WORLD_PRIO.get_or_init(|| {
-            std::env::var("KOVAK_NV_COMPILER_PRIO")
+            std::env::var("BOOTLEG_NV_COMPILER_PRIO")
                 .ok()
                 .and_then(|s| s.trim().parse::<i32>().ok())
                 .map(|p| p.clamp(-15, 0))
@@ -2513,7 +2513,7 @@ fn workers() -> bool {
             let i = started;
             WORKERS.fetch_add(1, Ordering::Relaxed);
             let spawned = super::worker_builder()
-                .name(format!("kovak-pipelines-{i}"))
+                .name(format!("bootleg-pipelines-{i}"))
                 .spawn(move || {
                     crate::host::disable_thread_power_throttling();
                     // Its blobs wait for room in the writers' queue; a

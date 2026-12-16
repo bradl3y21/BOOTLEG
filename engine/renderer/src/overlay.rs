@@ -1,5 +1,5 @@
 //! Panels of text the layer draws over the frame it presents: the settings
-//! menu (`kovak_hle::settings`) in the middle, the performance panel
+//! menu (`bootleg_hle::settings`) in the middle, the performance panel
 //! ([`perf`]) in the top left corner, the pipelines' progress
 //! (`crate::pipeline`) in the middle of the top, and the performance
 //! advisor's alert or limiter bar ([`advisor`]) under it, each shown and
@@ -254,9 +254,9 @@ impl Look {
 }
 
 /// Theme palette for all in-game overlays (F9 performance HUD, F10 settings
-/// menu, and pipeline compilation banner). Mirrors the Project Kovak launcher's CSS
-/// design tokens (`desktop/src/styles/theme.css`), defaulting to Project Kovak's
-/// navy and mint palette and overridable via `KOVAK_OVERLAY_THEME`.
+/// menu, and pipeline compilation banner). Mirrors the BOOTLEG launcher's CSS
+/// design tokens (`desktop/src/styles/theme.css`), defaulting to BOOTLEG's
+/// navy and mint palette and overridable via `BOOTLEG_OVERLAY_THEME`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct OverlayPalette {
     bg: [u8; 3],
@@ -444,7 +444,7 @@ impl OverlayPalette {
 fn palette() -> &'static OverlayPalette {
     static PALETTE: OnceLock<OverlayPalette> = OnceLock::new();
     PALETTE.get_or_init(|| {
-        std::env::var("KOVAK_OVERLAY_THEME")
+        std::env::var("BOOTLEG_OVERLAY_THEME")
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(|s| OverlayPalette::parse(&s))

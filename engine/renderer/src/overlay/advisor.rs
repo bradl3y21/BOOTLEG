@@ -34,7 +34,7 @@
 //! pipelines are problems whatever the frame rate. Ordinary CPU-bound,
 //! GPU-bound or capped frames never raise an alert.
 //!
-//! [`DISMISS_KEY`] (`kovak_hle`'s gameinput) dismisses the alerts for the
+//! [`DISMISS_KEY`] (`bootleg_hle`'s gameinput) dismisses the alerts for the
 //! rest of the session, or with `perf_alerts = always` hides and shows the
 //! top bar ([`hotkey`]).
 
@@ -46,7 +46,7 @@ use super::{Band, Panel, Row, Span, Tone};
 use crate::console::Console;
 
 /// The key that dismisses an alert, as its text says. F8 is taken by the
-/// vehicle auto-center cycle (`kovak_hle` mnk) and, in diagnostics builds,
+/// vehicle auto-center cycle (`bootleg_hle` mnk) and, in diagnostics builds,
 /// by the pass recorder; F5, F6, F7, F9 and F10 are VODKA's too.
 pub const DISMISS_KEY: &str = "F11";
 
@@ -88,7 +88,7 @@ const CAP_SHARE: f32 = 0.95;
 const CAP_IMPAIRED: f32 = 0.90;
 /// Frames a second under which frames without a cap suffer.
 pub const UNCAPPED_IMPAIRED: f32 = 45.0;
-/// The highest cap F10's `Frame-rate cap` offers (`kovak_game` settings'
+/// The highest cap F10's `Frame-rate cap` offers (`bootleg_game` settings'
 /// `frame_rate` choices): at it, raising the cap is no advice.
 pub const HIGHEST_CAP: u32 = 60;
 
@@ -113,7 +113,7 @@ pub enum Mode {
 }
 
 impl Mode {
-    /// The mode for the `perf_alerts` setting's value (`kovak_game`
+    /// The mode for the `perf_alerts` setting's value (`bootleg_game`
     /// settings: `off` 0, `auto` 1, `always` 2; `None` its default).
     pub fn from_setting(value: Option<f64>) -> Mode {
         match value {
@@ -884,7 +884,7 @@ struct Shared {
 
 static STATE: Mutex<Shared> = Mutex::new(Shared { alerts: Alerts::new(), drawn: None });
 
-/// [`DISMISS_KEY`] was pressed (`kovak_hle`'s gameinput). Whether it did
+/// [`DISMISS_KEY`] was pressed (`bootleg_hle`'s gameinput). Whether it did
 /// anything; if not the title keeps the key.
 pub fn hotkey() -> bool {
     let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());

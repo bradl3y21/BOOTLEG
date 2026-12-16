@@ -194,9 +194,9 @@ fn stop_process(state: State<'_, Launcher>) -> Reply<()> {
 }
 
 #[tauri::command]
-async fn runtime_status(kovak_exe: PathBuf) -> Reply<Vec<runtimes::Status>> {
+async fn runtime_status(bootleg_exe: PathBuf) -> Reply<Vec<runtimes::Status>> {
     async_runtime::spawn_blocking(move || {
-        let root = process::runtime_dir(&kovak_exe).ok();
+        let root = process::runtime_dir(&bootleg_exe).ok();
         runtimes::list(root.as_deref())
     })
     .await
@@ -214,7 +214,7 @@ fn runtime_operation(
         .map_err(|_| anyhow::anyhow!("An installation is already in progress"))?;
     ensure!(
         !state.runner.busy(),
-        "Stop the current KOVAK operation before installing runtimes"
+        "Stop the current BOOTLEG operation before installing runtimes"
     );
     let root = process::runtime_dir(exe)?;
     action(&root)?;
@@ -225,12 +225,12 @@ fn runtime_operation(
 async fn install_runtimes(
     app: AppHandle,
     state: State<'_, Launcher>,
-    kovak_exe: PathBuf,
+    bootleg_exe: PathBuf,
     id: Option<String>,
 ) -> Reply<Vec<runtimes::Status>> {
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || {
-        reply(runtime_operation(&state, &kovak_exe, |root| {
+        reply(runtime_operation(&state, &bootleg_exe, |root| {
             runtimes::install(&app, root, id.as_deref())
         }))
     })
@@ -242,13 +242,13 @@ async fn install_runtimes(
 async fn import_runtime(
     app: AppHandle,
     state: State<'_, Launcher>,
-    kovak_exe: PathBuf,
+    bootleg_exe: PathBuf,
     id: String,
     files: Vec<PathBuf>,
 ) -> Reply<Vec<runtimes::Status>> {
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || {
-        reply(runtime_operation(&state, &kovak_exe, |root| {
+        reply(runtime_operation(&state, &bootleg_exe, |root| {
             runtimes::import(&app, root, &id, &files)
         }))
     })
@@ -258,22 +258,22 @@ async fn import_runtime(
 
 #[tauri::command]
 async fn check_update() -> Reply<updater::UpdateInfo> {
-    Err("Updates are unavailable until a Project Kovak release source is configured.".into())
+    Err("Updates are unavailable until a BOOTLEG release source is configured.".into())
 }
 
 #[tauri::command]
 async fn previous_releases() -> Reply<Vec<updater::UpdateInfo>> {
-    Err("Previous releases are unavailable until a Project Kovak release source is configured.".into())
+    Err("Previous releases are unavailable until a BOOTLEG release source is configured.".into())
 }
 
 #[tauri::command]
 async fn install_update(
     _app: AppHandle,
     _state: State<'_, Launcher>,
-    _kovak_exe: PathBuf,
+    _bootleg_exe: PathBuf,
     _version: Option<String>,
 ) -> Reply<updater::UpdateInfo> {
-    Err("Updates are unavailable until a Project Kovak release source is configured.".into())
+    Err("Updates are unavailable until a BOOTLEG release source is configured.".into())
 }
 
 /// Community links the launcher may open. Only these fixed URLs are accepted.
@@ -281,10 +281,10 @@ const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
 ];
 
-/// The folder `kovak.exe` runs from (its runtimes, the MFG ini), or the
-/// launcher's own folder when kovak.exe is not chosen yet.
+/// The folder `bootleg.exe` runs from (its runtimes, the MFG ini), or the
+/// launcher's own folder when bootleg.exe is not chosen yet.
 fn runtime_root(state: &Launcher, config: &Config) -> PathBuf {
-    process::runtime_dir(&config.paths.kovak_exe).unwrap_or_else(|_| state.base.clone())
+    process::runtime_dir(&config.paths.bootleg_exe).unwrap_or_else(|_| state.base.clone())
 }
 
 #[tauri::command]
@@ -423,13 +423,13 @@ fn open_cache_rejects_missing_or_relative_paths_without_creating_them() {
 }
 
 /// The build's identity (`build.rs`), kept in the executable as
-/// `KOVAK-BUILD-ID:<id>;` for scripts/build-release.ps1 to check.
+/// `BOOTLEG-BUILD-ID:<id>;` for scripts/build-release.ps1 to check.
 #[used]
-static BUILD_ID: &str = concat!("KOVAK-BUILD-ID:", env!("KOVAK_BUILD_ID"), ";");
+static BUILD_ID: &str = concat!("BOOTLEG-BUILD-ID:", env!("BOOTLEG_BUILD_ID"), ";");
 
 #[cfg(windows)]
 fn window_error_message(error: &str, runtime_available: bool) -> String {
-    let mut message = format!("Project Kovak could not open the launcher window.\n\n{error}");
+    let mut message = format!("BOOTLEG could not open the launcher window.\n\n{error}");
     if !runtime_available {
         message.push_str(
             "\n\nThe launcher uses Microsoft Edge WebView2 to display its interface. \
@@ -448,7 +448,7 @@ fn show_window_error(error: &tauri::Error) {
     let message = window_error_message(&error.to_string(), tauri::webview_version().is_ok());
     // The webview failed to open, so there is no parent window or web UI to show this error.
     unsafe {
-        let _ = MessageBoxW(None, &HSTRING::from(message), w!("Project Kovak Launcher"), MB_OK | MB_ICONERROR);
+        let _ = MessageBoxW(None, &HSTRING::from(message), w!("BOOTLEG Launcher"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -539,12 +539,12 @@ fn main() {
             import_saves,
         ])
         .run(tauri::generate_context!())
-        .expect("Project Kovak Launcher failed to start");
+        .expect("BOOTLEG Launcher failed to start");
 }
 
 fn portable_directory(dir: &Path) -> bool {
     dir.join("launcher-config.json").is_file()
-        || dir.join("kovak-portable.txt").is_file()
+        || dir.join("bootleg-portable.txt").is_file()
 }
 
 #[test]
@@ -552,7 +552,7 @@ fn portable_mode_accepts_a_marker_or_an_existing_configuration() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     assert!(!portable_directory(dir));
-    let marker = dir.join("kovak-portable.txt");
+    let marker = dir.join("bootleg-portable.txt");
     fs::write(&marker, b"").unwrap();
     assert!(portable_directory(dir));
     assert!(!dir.join("launcher-config.json").exists());

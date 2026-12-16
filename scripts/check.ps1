@@ -39,11 +39,11 @@ try {
     if ($Scope -ne 'Launcher') {
         Invoke-Check $cargo @(
             'test', '--locked', '--lib',
-            '-p', 'kovak-core', '-p', 'kovak-loader', '-p', 'kovak-pipeline', '-p', 'kovak-formats',
-            '-p', 'kovak-deflate', '-p', 'kovak-opus',
-            '-p', 'kovak-gpu', '-p', 'kovak-shader', '-p', 'kovak-hle', '-p', 'kovak-game', '-p', 'kovak-ultrawide'
+            '-p', 'bootleg-core', '-p', 'bootleg-loader', '-p', 'bootleg-pipeline', '-p', 'bootleg-formats',
+            '-p', 'bootleg-deflate', '-p', 'bootleg-opus',
+            '-p', 'bootleg-gpu', '-p', 'bootleg-shader', '-p', 'bootleg-hle', '-p', 'bootleg-game', '-p', 'bootleg-ultrawide'
         )
-        Invoke-Check $cargo @('test', '--locked', '-p', 'kovak')
+        Invoke-Check $cargo @('test', '--locked', '-p', 'bootleg')
     }
 
     if ($Scope -ne 'Runtime') {

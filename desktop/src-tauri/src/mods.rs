@@ -152,8 +152,8 @@ fn check_dir(dir: &Path) -> Result<bool> {
 }
 
 fn runner(config: &Config) -> Result<&Path> {
-    let exe = &config.paths.kovak_exe;
-    let dir = exe.parent().context("Select kovak.exe first")?;
+    let exe = &config.paths.bootleg_exe;
+    let dir = exe.parent().context("Select bootleg.exe first")?;
     ensure!(
         check_dir(dir)?
             && exe
@@ -213,7 +213,7 @@ pub fn validate_extra_dir(config: &Config, path: &Path) -> Result<PathBuf> {
     ensure!(check_dir(path)?, "Choose an existing mods folder");
     let resolved = path.canonicalize()?;
     let paths = &config.paths;
-    let runner_dir = paths.kovak_exe.parent().filter(|p| p.is_absolute());
+    let runner_dir = paths.bootleg_exe.parent().filter(|p| p.is_absolute());
     let is_default = runner_dir.is_some_and(|dir| {
         let default = dir.join("mods");
         check_dir(&default).is_ok_and(|exists| exists)
@@ -292,7 +292,7 @@ fn resolve_extra(config: &Config, inherited: Option<PathBuf>) -> Result<Option<P
 }
 
 pub fn extra_dir(config: &Config) -> Result<Option<PathBuf>> {
-    resolve_extra(config, env::var_os("KOVAK_MODS_DIR").map(PathBuf::from))
+    resolve_extra(config, env::var_os("BOOTLEG_MODS_DIR").map(PathBuf::from))
 }
 
 fn loaded_name(name: &str) -> (&str, bool) {
@@ -385,7 +385,7 @@ fn native_folders(
         Err(e) => warnings.push(format!("Extra mods folder: {e:#}")),
         Ok(None) => (),
     }
-    if !config.paths.kovak_exe.as_os_str().is_empty() {
+    if !config.paths.bootleg_exe.as_os_str().is_empty() {
         let default = runner(config).and_then(|dir| {
             let path = dir.join("mods");
             let exists = check_dir(&path)?;
@@ -677,7 +677,7 @@ pub fn list(config: &Config) -> ModList {
         mods,
         vise,
         warnings,
-        no_mods: env::var("KOVAK_NO_MODS").is_ok_and(|s| s.trim() == "1"),
+        no_mods: env::var("BOOTLEG_NO_MODS").is_ok_and(|s| s.trim() == "1"),
     }
 }
 
@@ -866,13 +866,13 @@ mod tests {
             let temp = tempfile::tempdir().unwrap();
             let root = temp.path().join("runner");
             let mut config = Config::default();
-            config.paths.kovak_exe = root.join("kovak.exe");
+            config.paths.bootleg_exe = root.join("bootleg.exe");
             config.paths.mods_dir = temp.path().join("user mods");
             config.paths.game_dir = temp.path().join("game");
             for dir in [&root, &config.paths.mods_dir, &config.paths.game_dir] {
                 fs::create_dir(dir).unwrap();
             }
-            fs::write(&config.paths.kovak_exe, []).unwrap();
+            fs::write(&config.paths.bootleg_exe, []).unwrap();
             Self {
                 _temp: temp,
                 root,

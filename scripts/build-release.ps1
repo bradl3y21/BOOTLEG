@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-Builds and packages the portable Windows x64 release (kovak.exe and kovak-launcher.exe).
+Builds and packages the portable Windows x64 release (bootleg.exe and bootleg-launcher.exe).
 .DESCRIPTION
 Both programs are built from the current checkout with a fresh build ID (commit + time) that is
 compiled into them (runtime/build.rs, desktop/src-tauri/build.rs). Before and after zipping,
 the script checks that both executables carry that ID, so an executable left over from an
 earlier build or another target folder can never be packaged (v0.4.14 shipped a stale
-kovak.exe that way). It also refuses a checkout with uncommitted changes and versions that
+bootleg.exe that way). It also refuses a checkout with uncommitted changes and versions that
 disagree between the launcher manifests and CHANGELOG.md.
 .PARAMETER TargetDir
 Cargo output directory. Defaults to CARGO_TARGET_DIR, then the checkout's target directory.
@@ -19,7 +19,7 @@ Builds only the portable package and removes any previous installer from dist.
 .PARAMETER AllowDirty
 Packages a checkout with uncommitted changes, including untracked files (test builds only).
 .EXAMPLE
-.\scripts\build-release.ps1 -TargetDir F:\DevCaches\kovak-fat
+.\scripts\build-release.ps1 -TargetDir F:\DevCaches\bootleg-fat
 #>
 [CmdletBinding()]
 param(
@@ -92,10 +92,10 @@ function Find-Makensis {
     throw 'NSIS makensis.exe could not be found. Install NSIS, set MAKENSIS, or pass -SkipInstaller.'
 }
 
-# The build IDs (`KOVAK-BUILD-ID:<commit12>-<yyyyMMddHHmmss>;`) found in an executable's bytes.
+# The build IDs (`BOOTLEG-BUILD-ID:<commit12>-<yyyyMMddHHmmss>;`) found in an executable's bytes.
 function Get-BuildIds([byte[]]$Bytes) {
     $text = [Text.Encoding]::GetEncoding(28591).GetString($Bytes)
-    @([regex]::Matches($text, 'KOVAK-BUILD-ID:([0-9a-f]{12}-\d{14});') | ForEach-Object { $_.Groups[1].Value } |
+    @([regex]::Matches($text, 'BOOTLEG-BUILD-ID:([0-9a-f]{12}-\d{14});') | ForEach-Object { $_.Groups[1].Value } |
         Select-Object -Unique)
 }
 
@@ -111,9 +111,9 @@ function Assert-BuildId([string]$Name, [byte[]]$Bytes, [string]$Expected) {
 # Read only the launcher's [package] or [[package]] table, never a dependency's version.
 function Get-LauncherVersion([string]$Path) {
     $packages = @((Get-Content -LiteralPath $Path -Raw) -csplit '(?m)^(?=\[)' |
-        Where-Object { $_ -cmatch '^(?:\[package\]|\[\[package\]\])\s' -and $_ -cmatch '(?m)^name\s*=\s*"kovak-launcher"\s*$' })
+        Where-Object { $_ -cmatch '^(?:\[package\]|\[\[package\]\])\s' -and $_ -cmatch '(?m)^name\s*=\s*"bootleg-launcher"\s*$' })
     if ($packages.Count -ne 1 -or $packages[0] -cnotmatch '(?m)^version\s*=\s*"([^"]+)"\s*$') {
-        throw "Expected one kovak-launcher package with a version in '$Path'."
+        throw "Expected one bootleg-launcher package with a version in '$Path'."
     }
     $Matches[1]
 }
@@ -178,8 +178,8 @@ if ($version -notmatch '^\d+\.\d+\.\d+$' -or $mismatches.Count) {
 # not after the fat-LTO link and shader pass (the pnpm check below does the same).
 $makensis = if (-not $SkipInstaller) { Find-Makensis } else { $null }
 
-$exe = Join-Path $TargetDir "$targetTriple\release\kovak.exe"
-$launcherExe = Join-Path $launcherTargetDir 'release\kovak-launcher.exe'
+$exe = Join-Path $TargetDir "$targetTriple\release\bootleg.exe"
+$launcherExe = Join-Path $launcherTargetDir 'release\bootleg-launcher.exe'
 
 if ($SkipBuild) {
     foreach ($path in @($exe, $launcherExe)) {
@@ -223,7 +223,7 @@ if ($SkipBuild) {
     Invoke-Build $launcherDir @{ COREPACK_ENABLE_AUTO_PIN = '0' } { & $pnpm[0] @pnpmArgs install --frozen-lockfile }
     Invoke-Build $launcherDir @{ COREPACK_ENABLE_AUTO_PIN = '0' } { & $pnpm[0] @pnpmArgs run build }
 
-    # kovak.exe: fat LTO and one codegen unit, as the published builds are.
+    # bootleg.exe: fat LTO and one codegen unit, as the published builds are.
     Invoke-Build $repo @{
         DXC = $dxc
         RUSTFLAGS = '-C target-cpu=x86-64-v3'
@@ -231,20 +231,20 @@ if ($SkipBuild) {
         CARGO_TARGET_DIR = $TargetDir
         CARGO_PROFILE_RELEASE_LTO = 'fat'
         CARGO_PROFILE_RELEASE_CODEGEN_UNITS = '1'
-        KOVAK_BUILD_ID = $buildId
-    } { cargo build --release --locked -p kovak --target $targetTriple }
+        BOOTLEG_BUILD_ID = $buildId
+    } { cargo build --release --locked -p bootleg --target $targetTriple }
 
     # Embed the web UI built above.
     Invoke-Build (Join-Path $launcherDir 'src-tauri') @{
         RUSTFLAGS = $null
         CARGO_ENCODED_RUSTFLAGS = $null
         CARGO_TARGET_DIR = $launcherTargetDir
-        KOVAK_BUILD_ID = $buildId
+        BOOTLEG_BUILD_ID = $buildId
     } { cargo build --release --locked }
 }
 
-Assert-BuildId 'kovak.exe' ([IO.File]::ReadAllBytes($exe)) $buildId
-Assert-BuildId 'kovak-launcher.exe' ([IO.File]::ReadAllBytes($launcherExe)) $buildId
+Assert-BuildId 'bootleg.exe' ([IO.File]::ReadAllBytes($exe)) $buildId
+Assert-BuildId 'bootleg-launcher.exe' ([IO.File]::ReadAllBytes($launcherExe)) $buildId
 
 # build.rs writes shader output below the checkout, independent of CARGO_TARGET_DIR.
 $shaderSource = Join-Path $repo 'resources/shaders\replace'
@@ -311,16 +311,16 @@ foreach ($source in $sources) {
     }
 }
 
-$package = 'kovak-win64'
+$package = 'bootleg-win64'
 $zipName = "$package.zip"
-$setupName = 'KOVAK-Setup.exe'
+$setupName = 'BOOTLEG-Setup.exe'
 $dist = Join-Path $repo 'dist'
 $release = Join-Path $dist $package
 $stage = Join-Path $dist ('.release-' + [guid]::NewGuid().ToString('N') + '.part')
 $payload = Join-Path $stage $package
 $backup = Join-Path $stage 'previous'
 
-$rootFiles = @('kovak.exe', 'kovak-launcher.exe', 'LICENSE', 'README.md', 'CHANGELOG.md', 'CREDITS.md')
+$rootFiles = @('bootleg.exe', 'bootleg-launcher.exe', 'LICENSE', 'README.md', 'CHANGELOG.md', 'CREDITS.md')
 $subfolders = @{
     'linux' = '^((setup|run|common)\.sh|README\.md)$'
     'scripts' = '^get-runtimes\.ps1$'
@@ -383,8 +383,8 @@ try {
     foreach ($folder in $subfolders.Keys) {
         New-Item -ItemType Directory -Path (Join-Path $payload $folder) | Out-Null
     }
-    Copy-Item -LiteralPath $exe -Destination (Join-Path $payload 'kovak.exe')
-    Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $payload 'kovak-launcher.exe')
+    Copy-Item -LiteralPath $exe -Destination (Join-Path $payload 'bootleg.exe')
+    Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $payload 'bootleg-launcher.exe')
     foreach ($name in $copies.Keys) {
         Copy-Item -LiteralPath (Join-Path $repo $copies[$name]) -Destination (Join-Path $payload $name)
     }
@@ -398,7 +398,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = Join-Path $stage $zipName
-    $entryNames = @('kovak.exe', 'kovak-launcher.exe') + @($copies.Keys) +
+    $entryNames = @('bootleg.exe', 'bootleg-launcher.exe') + @($copies.Keys) +
         @($shaderFiles.Keys | ForEach-Object { "shader-replace/$_" })
     $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
     try {
@@ -417,7 +417,7 @@ try {
         foreach ($entry in $archive.Entries) { $entries[$entry.FullName] = $entry }
         $missing = @($entryNames | Where-Object { -not $entries.ContainsKey($_) })
         if ($missing) { throw "The zip is missing: $($missing -join ', ')." }
-        foreach ($name in @('kovak.exe', 'kovak-launcher.exe')) {
+        foreach ($name in @('bootleg.exe', 'bootleg-launcher.exe')) {
             $memory = New-Object IO.MemoryStream
             $stream = $entries[$name].Open()
             try { $stream.CopyTo($memory) } finally { $stream.Dispose() }
@@ -433,7 +433,7 @@ try {
 
     $setup = $null
     if ($makensis) {
-        $nsi = Join-Path $PSScriptRoot 'kovak-setup.nsi'
+        $nsi = Join-Path $PSScriptRoot 'bootleg-setup.nsi'
         $icon = Join-Path $launcherDir 'src-tauri\icons\icon.ico'
         $setup = Join-Path $stage $setupName
         # Derive the uninstaller from the ZIP allowlist. User scripts and

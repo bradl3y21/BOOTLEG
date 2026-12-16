@@ -77,7 +77,7 @@ fn validate(shader: &HostShader) {
         Ok(mut v) => v
             .validate(&mut shader.dxil.clone())
             .expect("DXIL validation"),
-        Err(e) if std::env::var_os("KOVAK_DXIL").is_some() => panic!("KOVAK_DXIL: {e}"),
+        Err(e) if std::env::var_os("BOOTLEG_DXIL").is_some() => panic!("BOOTLEG_DXIL: {e}"),
         Err(_) => {}
     }
 }

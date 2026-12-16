@@ -2,7 +2,7 @@
 # Shared by run.sh and setup.sh. Adapted from XiRIseven's #204 and upstream project.
 # shellcheck shell=bash
 
-die() { printf 'Project Kovak: %s\n' "$*" >&2; exit 1; }
+die() { printf 'BOOTLEG: %s\n' "$*" >&2; exit 1; }
 
 linux_path() {
     local path
@@ -23,7 +23,7 @@ state_path() {
     [[ $path != / ]] || die 'Use a dedicated directory, not /.'
     parent=$path
     while [[ -n $parent ]]; do
-        [[ ! -f $parent/.kovak-root ]] || die "Keep saves, prefix and caches outside the checkout: $path"
+        [[ ! -f $parent/.bootleg-root ]] || die "Keep saves, prefix and caches outside the checkout: $path"
         parent=${parent%/*}
     done
     printf '%s\n' "$path"
@@ -32,7 +32,7 @@ state_path() {
 layout() {
     local target candidate
     root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-    if [[ -f $root/kovak.exe ]]; then
+    if [[ -f $root/bootleg.exe ]]; then
         bin=$root
         shaders=$root/shader-replace
     else
@@ -43,13 +43,13 @@ layout() {
     fi
     bin=$(linux_path "$bin")
     shaders=$(linux_path "$shaders")
-    [[ -f $bin/kovak.exe && -r $bin/kovak.exe ]] ||
-        die "Missing $bin/kovak.exe. Extract the complete portable ZIP or build with bash linux/build.sh."
+    [[ -f $bin/bootleg.exe && -r $bin/bootleg.exe ]] ||
+        die "Missing $bin/bootleg.exe. Extract the complete portable ZIP or build with bash linux/build.sh."
     compiler=$bin/d3dcompiler_47.dll
     for candidate in "$bin"/[dD]3[dD][cC][oO][mM][pP][iI][lL][eE][rR]_47.[dD][lL][lL]; do
         [[ -e $candidate || -L $candidate ]] || continue
         [[ ! -e $compiler || $compiler -ef $candidate ]] ||
-            die "Multiple copies of d3dcompiler_47.dll in $bin. Use a clean Project Kovak folder."
+            die "Multiple copies of d3dcompiler_47.dll in $bin. Use a clean BOOTLEG folder."
         compiler=$candidate
     done
     compiler_sha=3e56c1a0867aa04cbca948b3664fcac5d51275865cd044a45a3fd6ce636ee914
@@ -100,16 +100,16 @@ check_wine_dll() {
     [[ -f $dll ]] || dll=$WINEPREFIX/drive_c/windows/system32/$1.dll
     if [[ ! -f $dll || ! -s $dll || ! -r $dll ]] || ! is_x64_pe "$dll" 2>/dev/null ||
         dd if="$dll" bs=16 skip=4 count=1 status=none | LC_ALL=C grep -aqFx 'Wine builtin DLL'; then
-        die "Missing native $1.dll. Configure x64 vkd3d-proton (D3D12) and DXVK (DXGI) in $WINEPREFIX or beside kovak.exe."
+        die "Missing native $1.dll. Configure x64 vkd3d-proton (D3D12) and DXVK (DXGI) in $WINEPREFIX or beside bootleg.exe."
     fi
 }
 
 runner_paths() {
     local base
-    base=${XDG_DATA_HOME:-$HOME/.local/share}/kovak
-    data=$(state_path "${KOVAK_LINUX_DATA:-${KOVAK_DATA_DIR:-$base/data}}")
-    cache=$(state_path "${KOVAK_LINUX_CACHE:-${KOVAK_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/kovak}}")
-    runner=${KOVAK_RUNNER:-proton}
+    base=${XDG_DATA_HOME:-$HOME/.local/share}/bootleg
+    data=$(state_path "${BOOTLEG_LINUX_DATA:-${BOOTLEG_DATA_DIR:-$base/data}}")
+    cache=$(state_path "${BOOTLEG_LINUX_CACHE:-${BOOTLEG_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/bootleg}}")
+    runner=${BOOTLEG_RUNNER:-proton}
     WINEPREFIX=$(state_path "${WINEPREFIX:-$base/$runner}")
     export WINEPREFIX
     [[ $data/ != "$cache/"* && $cache/ != "$data/"* ]] ||
@@ -131,7 +131,7 @@ runner_paths() {
             check_wine_dll d3d12core
             check_wine_dll dxgi
             ;;
-        *) die 'KOVAK_RUNNER must be proton or wine.' ;;
+        *) die 'BOOTLEG_RUNNER must be proton or wine.' ;;
     esac
     command_path=$(realpath -s -- "$command_path")
 }
@@ -148,7 +148,7 @@ preflight() {
     done
     runner_paths
     if ! matches_hash "$compiler" "$compiler_sha"; then
-        [[ ! -e $compiler && ! -L $compiler ]] || die "Unexpected compiler at $compiler. Use a clean Project Kovak folder."
+        [[ ! -e $compiler && ! -L $compiler ]] || die "Unexpected compiler at $compiler. Use a clean BOOTLEG folder."
         matches_hash "$WINEPREFIX/drive_c/windows/system32/d3dcompiler_47.dll" "$compiler_sha" ||
             matches_hash "$WINEPREFIX/pfx/drive_c/windows/system32/d3dcompiler_47.dll" "$compiler_sha" ||
             die 'Missing Microsoft shader compiler. Run bash linux/setup.sh --install-compiler.'

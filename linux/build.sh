@@ -36,5 +36,5 @@ if [[ ${1:-} == --check-deps ]]; then
 fi
 
 export RUSTFLAGS=${RUSTFLAGS:--C target-cpu=x86-64-v3}
-cargo xwin build --locked --release --target "$target" -p kovak
-printf 'Built %s/%s/release/kovak.exe and target/shader-replace/\n' "${CARGO_TARGET_DIR:-target}" "$target"
+cargo xwin build --locked --release --target "$target" -p bootleg
+printf 'Built %s/%s/release/bootleg.exe and target/shader-replace/\n' "${CARGO_TARGET_DIR:-target}" "$target"

@@ -6,7 +6,7 @@
     // local-light shadows per group, two console waves). Its stripped form (deep
     // `without_skips`, the two host waves exchanging) translates but stands on an RTX 5070 Ti
     // (driver 621.24) as 16 x 16-pixel blocks in every local-light shadow (issue #391: the
-    // "staircase" tiles); leaving the program out of the run (KOVAK_LEAVE_OUT) removes them,
+    // "staircase" tiles); leaving the program out of the run (BOOTLEG_LEAVE_OUT) removes them,
     // and the plain, PPPC and CBPPPC variants left out change nothing in the same scene.
     // As the console runs it, with each thread carrying two console lanes, the wave-wide
     // values (the first lane's tile word at 0x70-0xfc, `s_bcnt1` of VCC at 0x2adc and 0x4cf8
@@ -33,7 +33,7 @@
     // CS_ShadowRenderTiledCascadesAlphaCB and CS_ShadowRenderTiledCascadesCB, two of the six
     // #432 routes, moved to paired lanes like the ten above: the sun's tiled shadows. The
     // stripped form meets at 144 group barriers a pass (128 threads); paired lanes at 1
-    // (64 threads, two console lanes each). Reversed via KOVAK_PAIRED_SHADOWS=0.
+    // (64 threads, two console lanes each). Reversed via BOOTLEG_PAIRED_SHADOWS=0.
     (0x922e1d0ee1e19a85, Rule::LanePairs), // CS_ShadowRenderTiledCascadesAlphaCB
     (0xbe6ce5d849d51127, Rule::LanePairs), // CS_ShadowRenderTiledCascadesCB
 
@@ -254,7 +254,7 @@
     (0x1aa2_47ed_3653_b616, Rule::LocalWaves),
 
     // megafist-dragon, VODKA #468, via recompdev/tequila 94e3ef88; paired-lane route
-    // adapted from @frizzynero (nerofrizzy/Whiskey v0.1.1), reversible via KOVAK_PAIRED_SHADOWS=0.
+    // adapted from @frizzynero (nerofrizzy/Whiskey v0.1.1), reversible via BOOTLEG_PAIRED_SHADOWS=0.
     // CS_RTConstantCostShadowsTileClassificationNormalCones (8 x 8 threads, one console wave): the
     // classifier of the constant-cost RT local shadows (`rt_local_shadows` medium and above), one
     // thread per 2 x 2 tiles (16 x 16 render pixels). Without a rule it comes out in the per-half-wave

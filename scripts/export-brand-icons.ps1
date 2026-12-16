@@ -5,7 +5,7 @@ param()
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
-$sourcePath = Join-Path $root 'desktop\public\kovak-mark.png'
+$sourcePath = Join-Path $root 'desktop\public\bootleg-mark.png'
 $iconPath = Join-Path $root 'desktop\src-tauri\icons\icon.ico'
 $sizes = @(16, 20, 24, 32, 48, 64, 128, 256)
 $source = [Drawing.Bitmap]::new($sourcePath)

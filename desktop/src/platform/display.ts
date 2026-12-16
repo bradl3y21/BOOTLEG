@@ -1,7 +1,7 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
-const UI_SCALE_KEY = 'kovak.uiScale'
+const UI_SCALE_KEY = 'bootleg.uiScale'
 export const UI_SCALE_CHOICES: [string, string][] = [
   ['auto', 'Auto'],
   ['0.9', '90%'],

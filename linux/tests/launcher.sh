@@ -4,11 +4,11 @@ set -euo pipefail
 scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-package="$scratch/Kovak & Games"
+package="$scratch/BOOTLEG & Games"
 game="$scratch/Title %1/game/game_scarlett_master.exe"
 mkdir -p "$package"/{linux,shader-replace} "$(dirname -- "$game")" "$scratch/bin" "$scratch/Proton"
 cp "$scripts"/{common,run,setup,build}.sh "$package/linux/"
-touch "$package/kovak.exe" "$game" "$scratch/Proton/proton"
+touch "$package/bootleg.exe" "$game" "$scratch/Proton/proton"
 chmod +x "$scratch/Proton/proton"
 printf shader > "$package/shader-replace/0123456789abcdef.pixel.dxil"
 run=$package/linux/run.sh
@@ -37,18 +37,18 @@ cat > "$scratch/bin/umu-run" <<'STUB'
 #!/usr/bin/env bash
 set -eu
 printf '%s\0' "$@" > "$RECORD"
-printf '%s\n' "$PWD" "$WINEDLLOVERRIDES" "$KOVAK_DATA_DIR" "$KOVAK_CACHE_DIR" \
-    "$KOVAK_SHADER_REPLACE" "${PRESSURE_VESSEL_FILESYSTEMS_RW:-}" "${PROTONPATH:-}" > "$RECORD.env"
-printf '%s\n' "${KOVAK_FSR_PATH:-}" "${KOVAK_DLSS_PATH:-}" "${KOVAK_MNK_BINDINGS:-}" > "$RECORD.paths"
+printf '%s\n' "$PWD" "$WINEDLLOVERRIDES" "$BOOTLEG_DATA_DIR" "$BOOTLEG_CACHE_DIR" \
+    "$BOOTLEG_SHADER_REPLACE" "${PRESSURE_VESSEL_FILESYSTEMS_RW:-}" "${PROTONPATH:-}" > "$RECORD.env"
+printf '%s\n' "${BOOTLEG_FSR_PATH:-}" "${BOOTLEG_DLSS_PATH:-}" "${BOOTLEG_MNK_BINDINGS:-}" > "$RECORD.paths"
 exit "${STATUS:-0}"
 STUB
 cp "$scratch/bin/umu-run" "$scratch/bin/wine"
 chmod +x "$scratch/bin/"*
 export HOME="$scratch/home" PATH="$scratch/bin:/usr/bin:/bin" RECORD="$scratch/args"
-export PROTONPATH="$scratch/Proton" KOVAK_RUNNER=proton WINEPREFIX="$scratch/prefix"
-export KOVAK_LINUX_DATA="$scratch/saves" KOVAK_LINUX_CACHE="$scratch/cache"
+export PROTONPATH="$scratch/Proton" BOOTLEG_RUNNER=proton WINEPREFIX="$scratch/prefix"
+export BOOTLEG_LINUX_DATA="$scratch/saves" BOOTLEG_LINUX_CACHE="$scratch/cache"
 export WINEDLLOVERRIDES='test=n' PRESSURE_VESSEL_FILESYSTEMS_RW='/existing'
-unset CARGO_TARGET_DIR WINE KOVAK_GAME_EXE
+unset CARGO_TARGET_DIR WINE BOOTLEG_GAME_EXE
 cd -- "$scratch"
 
 reject() {
@@ -79,7 +79,7 @@ reject 'Compiler checksum mismatch' env DLL=bad bash "$setup" --install-compiler
 bash "$setup" --install-compiler
 bash "$setup" --install-compiler
 [[ $(cat "$compiler") == compiler && $(wc -l < "$RECORD.curl") == 3 ]]
-if compgen -G "$package/.kovak-compiler.*" >/dev/null; then exit 1; fi
+if compgen -G "$package/.bootleg-compiler.*" >/dev/null; then exit 1; fi
 
 bash "$setup" --check
 steam=$HOME/.local/share/Steam
@@ -90,55 +90,55 @@ done
 env -u PROTONPATH bash "$run" --print-env --config > "$scratch/discovered"
 grep -Fxq "PROTONPATH=$steam/compatibilitytools.d/GE-Proton11-17" "$scratch/discovered"
 bash "$run" --print-env "$game" > "$scratch/env"
-grep -Fq 'KOVAK_SHADER_REPLACE=Z:' "$scratch/env"
+grep -Fq 'BOOTLEG_SHADER_REPLACE=Z:' "$scratch/env"
 reject 'Do not forward --execute' bash "$run" --dry-run "$game" -- --console series-s --execute
 reject 'Do not forward --execute' bash "$run" --dry-run "$game" -- --execute=true
 reject 'missing or unreadable' bash "$run" "$scratch/absent"
 reject 'PROTONPATH' env PROTONPATH="$scratch/absent" bash "$run" --config
-reject 'separate directories' env KOVAK_LINUX_CACHE="$KOVAK_LINUX_DATA/cache" bash "$setup"
+reject 'separate directories' env BOOTLEG_LINUX_CACHE="$BOOTLEG_LINUX_DATA/cache" bash "$setup"
 reject 'absolute Linux path' env WINEPREFIX=relative bash "$setup"
 truncate -s 0 "$package"/shader-replace/*.dxil
 reject 'compiled shaders' bash "$setup"
 printf shader > "$package/shader-replace/0123456789abcdef.pixel.dxil"
-[[ ! -e $RECORD && ! -e $KOVAK_LINUX_DATA && ! -e $WINEPREFIX && ! -e $KOVAK_LINUX_CACHE ]]
+[[ ! -e $RECORD && ! -e $BOOTLEG_LINUX_DATA && ! -e $WINEPREFIX && ! -e $BOOTLEG_LINUX_CACHE ]]
 
 bash "$run" --dry-run 'Title %1' -- --console series-s -- --execute 'literal $HOME'
 mapfile -d '' -t args < "$RECORD"
-[[ ${#args[@]} == 8 && ${args[0]} == "Z:${package//\//\\}\\kovak.exe" && ${args[1]} == run ]]
+[[ ${#args[@]} == 8 && ${args[0]} == "Z:${package//\//\\}\\bootleg.exe" && ${args[1]} == run ]]
 [[ ${args[2]} == "Z:${game//\//\\}" && ${args[3]} == --console && ${args[4]} == series-s ]]
 [[ ${args[5]} == -- && ${args[6]} == --execute && ${args[7]} == "literal \$HOME" ]]
-grep -Fxq "$KOVAK_LINUX_DATA" "$RECORD.env"
+grep -Fxq "$BOOTLEG_LINUX_DATA" "$RECORD.env"
 grep -Fxq 'test=n;d3dcompiler_47=n' "$RECORD.env"
 grep -Fq '/existing' "$RECORD.env"
 rc=0
-STATUS=17 KOVAK_GAME_EXE="$game" bash "$run" || rc=$?
+STATUS=17 BOOTLEG_GAME_EXE="$game" bash "$run" || rc=$?
 [[ $rc == 17 ]]
 mapfile -d '' -t args < "$RECORD"
 [[ ${#args[@]} == 4 && ${args[3]} == --execute ]]
 
 # Absolute Linux overrides pass through the same Z: mapping as the game.
 # The paths need not exist for --print-env. No access to /run/media is needed.
-KOVAK_FSR_PATH='/run/media/deck/External Drive/fsr' KOVAK_DLSS_PATH='C:\native\dlss' \
-    KOVAK_MNK_BINDINGS="$scratch/my keys.ini" bash "$run" --config
+BOOTLEG_FSR_PATH='/run/media/deck/External Drive/fsr' BOOTLEG_DLSS_PATH='C:\native\dlss' \
+    BOOTLEG_MNK_BINDINGS="$scratch/my keys.ini" bash "$run" --config
 grep -Fxq 'Z:\run\media\deck\External Drive\fsr' "$RECORD.paths"
 grep -Fxq 'C:\native\dlss' "$RECORD.paths"
 grep -Fxq "Z:${scratch//\//\\}\\my keys.ini" "$RECORD.paths"
 grep -Fq '/run/media/deck/External Drive/fsr' "$RECORD.env"
 
 # Also exercise a Linux source checkout with a custom Cargo target directory.
-touch "$package/.kovak-root"
+touch "$package/.bootleg-root"
 ln -s "$package" "$scratch/checkout"
-reject 'outside the checkout' env KOVAK_LINUX_DATA="$scratch/checkout/saves" bash "$setup"
+reject 'outside the checkout' env BOOTLEG_LINUX_DATA="$scratch/checkout/saves" bash "$setup"
 export CARGO_TARGET_DIR="$scratch/custom target"
 bin=$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release
 mkdir -p "$bin" "$package/target"
-mv "$package/kovak.exe" "$compiler" "$bin/"
+mv "$package/bootleg.exe" "$compiler" "$bin/"
 mv "$package/shader-replace" "$package/target/"
 bash "$run" --config
 mapfile -d '' -t args < "$RECORD"
-[[ ${#args[@]} == 2 && ${args[0]} == "Z:${bin//\//\\}\\kovak.exe" && ${args[1]} == config ]]
+[[ ${#args[@]} == 2 && ${args[0]} == "Z:${bin//\//\\}\\bootleg.exe" && ${args[1]} == config ]]
 
-export KOVAK_RUNNER=wine
+export BOOTLEG_RUNNER=wine
 reject 'initialized 64-bit' bash "$setup"
 mkdir -p "$WINEPREFIX"/{drive_c,dosdevices}
 ln -s / "$WINEPREFIX/dosdevices/z:"
@@ -181,5 +181,5 @@ reject 'Cannot run DXC' env DXC=/bin/false bash "$build" --check-deps
 bash "$build" --check-deps
 [[ ! -e $RECORD.cargo ]]
 bash "$build"
-grep -Fxq 'xwin build --locked --release --target x86_64-pc-windows-msvc -p kovak' "$RECORD.cargo"
+grep -Fxq 'xwin build --locked --release --target x86_64-pc-windows-msvc -p bootleg' "$RECORD.cargo"
 echo 'Linux launcher checks passed.'

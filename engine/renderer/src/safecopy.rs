@@ -26,7 +26,7 @@
 //!   (`crate::regions::in_committed_heap`), with nothing asked at all: the
 //!   title makes each with one call that reserves and commits it readable
 //!   and writable, the runtime answers the call with plain committed memory
-//!   and maps no view into it (`kovak_hle`, `XMemVirtualAlloc`), the
+//!   and maps no view into it (`bootleg_hle`, `XMemVirtualAlloc`), the
 //!   title has no call that changes a protection, and it frees them only as
 //!   it ends. Buffer objects' and taken buffers' bytes are read from them
 //!   at every close of a lock;
@@ -44,10 +44,10 @@
 std::arch::global_asm!(
     ".section .text,\"xr\"",
     ".p2align 4",
-    ".globl kovak_read_in_place",
-    ".def kovak_read_in_place; .scl 2; .type 32; .endef",
-    ".seh_proc kovak_read_in_place",
-    "kovak_read_in_place:",
+    ".globl bootleg_read_in_place",
+    ".def bootleg_read_in_place; .scl 2; .type 32; .endef",
+    ".seh_proc bootleg_read_in_place",
+    "bootleg_read_in_place:",
     "push rdi",
     ".seh_pushreg rdi",
     "push rsi",
@@ -57,30 +57,30 @@ std::arch::global_asm!(
     "mov rsi, rdx",
     "mov rcx, r8",
     "shr rcx, 3",
-    ".globl kovak_read_in_place_at",
-    "kovak_read_in_place_at:",
+    ".globl bootleg_read_in_place_at",
+    "bootleg_read_in_place_at:",
     "rep movsq",
     "mov rcx, r8",
     "and rcx, 7",
     "rep movsb",
-    ".globl kovak_read_in_place_end",
-    "kovak_read_in_place_end:",
+    ".globl bootleg_read_in_place_end",
+    "bootleg_read_in_place_end:",
     "xor eax, eax",
     "pop rsi",
     "pop rdi",
     "ret",
-    ".globl kovak_read_in_place_fault",
-    "kovak_read_in_place_fault:",
+    ".globl bootleg_read_in_place_fault",
+    "bootleg_read_in_place_fault:",
     "mov eax, 1",
     "pop rsi",
     "pop rdi",
     "ret",
     ".seh_endproc",
     ".p2align 4",
-    ".globl kovak_read_in_place_avx2",
-    ".def kovak_read_in_place_avx2; .scl 2; .type 32; .endef",
-    ".seh_proc kovak_read_in_place_avx2",
-    "kovak_read_in_place_avx2:",
+    ".globl bootleg_read_in_place_avx2",
+    ".def bootleg_read_in_place_avx2; .scl 2; .type 32; .endef",
+    ".seh_proc bootleg_read_in_place_avx2",
+    "bootleg_read_in_place_avx2:",
     "push rdi",
     ".seh_pushreg rdi",
     "push rsi",
@@ -91,8 +91,8 @@ std::arch::global_asm!(
     "mov rcx, r8",
     "shr rcx, 7",
     "jz 3f",
-    ".globl kovak_read_in_place_avx2_at",
-    "kovak_read_in_place_avx2_at:",
+    ".globl bootleg_read_in_place_avx2_at",
+    "bootleg_read_in_place_avx2_at:",
     "4:",
     "vmovdqu ymm0, ymmword ptr [rsi]",
     "vmovdqu ymm1, ymmword ptr [rsi + 32]",
@@ -128,14 +128,14 @@ std::arch::global_asm!(
     "mov rcx, r8",
     "and rcx, 7",
     "rep movsb",
-    ".globl kovak_read_in_place_avx2_end",
-    "kovak_read_in_place_avx2_end:",
+    ".globl bootleg_read_in_place_avx2_end",
+    "bootleg_read_in_place_avx2_end:",
     "xor eax, eax",
     "pop rsi",
     "pop rdi",
     "ret",
-    ".globl kovak_read_in_place_avx2_fault",
-    "kovak_read_in_place_avx2_fault:",
+    ".globl bootleg_read_in_place_avx2_fault",
+    "bootleg_read_in_place_avx2_fault:",
     "vzeroupper",
     "mov eax, 1",
     "pop rsi",
@@ -148,15 +148,15 @@ std::arch::global_asm!(
 unsafe extern "C" {
     /// Copies `len` bytes from `src` to `dst`; 0 if done, 1 if a page
     /// faulted (part of `dst` may be written).
-    fn kovak_read_in_place(dst: *mut u8, src: *const u8, len: usize) -> u32;
-    fn kovak_read_in_place_avx2(dst: *mut u8, src: *const u8, len: usize) -> u32;
+    fn bootleg_read_in_place(dst: *mut u8, src: *const u8, len: usize) -> u32;
+    fn bootleg_read_in_place_avx2(dst: *mut u8, src: *const u8, len: usize) -> u32;
     /// The copy instruction range `[at, end)`, and where a fault in it goes on.
-    static kovak_read_in_place_at: u8;
-    static kovak_read_in_place_end: u8;
-    static kovak_read_in_place_fault: u8;
-    static kovak_read_in_place_avx2_at: u8;
-    static kovak_read_in_place_avx2_end: u8;
-    static kovak_read_in_place_avx2_fault: u8;
+    static bootleg_read_in_place_at: u8;
+    static bootleg_read_in_place_end: u8;
+    static bootleg_read_in_place_fault: u8;
+    static bootleg_read_in_place_avx2_at: u8;
+    static bootleg_read_in_place_avx2_end: u8;
+    static bootleg_read_in_place_avx2_fault: u8;
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -174,9 +174,9 @@ unsafe fn read_in_place(dst: *mut u8, src: *const u8, len: usize) -> u32 {
     };
     // SAFETY: caller guarantees `dst` is writable for `len` bytes and VEH handler is installed.
     if avx2 && len >= 64 {
-        unsafe { kovak_read_in_place_avx2(dst, src, len) }
+        unsafe { bootleg_read_in_place_avx2(dst, src, len) }
     } else {
-        unsafe { kovak_read_in_place(dst, src, len) }
+        unsafe { bootleg_read_in_place(dst, src, len) }
     }
 }
 
@@ -197,16 +197,16 @@ fn install() {
             }
             let context = &mut *(*info).ContextRecord;
             let rip = context.Rip as usize;
-            let at = std::ptr::addr_of!(kovak_read_in_place_at) as usize;
-            let end = std::ptr::addr_of!(kovak_read_in_place_end) as usize;
-            let avx2_at = std::ptr::addr_of!(kovak_read_in_place_avx2_at) as usize;
-            let avx2_end = std::ptr::addr_of!(kovak_read_in_place_avx2_end) as usize;
+            let at = std::ptr::addr_of!(bootleg_read_in_place_at) as usize;
+            let end = std::ptr::addr_of!(bootleg_read_in_place_end) as usize;
+            let avx2_at = std::ptr::addr_of!(bootleg_read_in_place_avx2_at) as usize;
+            let avx2_end = std::ptr::addr_of!(bootleg_read_in_place_avx2_end) as usize;
             if rip >= at && rip < end {
-                context.Rip = std::ptr::addr_of!(kovak_read_in_place_fault) as u64;
+                context.Rip = std::ptr::addr_of!(bootleg_read_in_place_fault) as u64;
                 return EXCEPTION_CONTINUE_EXECUTION;
             }
             if rip >= avx2_at && rip < avx2_end {
-                context.Rip = std::ptr::addr_of!(kovak_read_in_place_avx2_fault) as u64;
+                context.Rip = std::ptr::addr_of!(bootleg_read_in_place_avx2_fault) as u64;
                 return EXCEPTION_CONTINUE_EXECUTION;
             }
             EXCEPTION_CONTINUE_SEARCH

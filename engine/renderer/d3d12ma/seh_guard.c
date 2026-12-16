@@ -1,4 +1,4 @@
-// AMD compiler guard adapted from iceboerg00/kovak-amd fdfe2bd (GPL-3.0)
+// AMD compiler guard adapted from iceboerg00/bootleg-amd fdfe2bd (GPL-3.0)
 // via upstream GPU fork bbd26617. Keep the complete SEH frame in C:
 // an exception must never unwind through a Rust callback.
 #define COBJMACROS
@@ -6,16 +6,16 @@
 #include <d3d12.h>
 #include <stdint.h>
 
-typedef struct KovakCompilerFault {
+typedef struct BOOTLEGCompilerFault {
     uintptr_t instruction;
     uintptr_t module_base;
     uintptr_t read_address;
-} KovakCompilerFault;
+} BOOTLEGCompilerFault;
 
 // Also exercised with synthetic records by Rust tests. Only the known
 // amdxc64 near-null read (e.g. 0x8) qualifies. Leave writes, execution,
 // noncontinuable exceptions and faults in application code to Windows.
-int kovak_compiler_filter(const EXCEPTION_RECORD *record, HMODULE compiler, KovakCompilerFault *fault) {
+int bootleg_compiler_filter(const EXCEPTION_RECORD *record, HMODULE compiler, BOOTLEGCompilerFault *fault) {
     MEMORY_BASIC_INFORMATION region;
     if (!compiler || !record || record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION ||
         record->ExceptionFlags != 0 || record->NumberParameters < 2 ||
@@ -32,17 +32,17 @@ int kovak_compiler_filter(const EXCEPTION_RECORD *record, HMODULE compiler, Kova
 
 // Resolve the DLL only on a fault. The driver may load it lazily inside
 // the first creation. Do not load a DLL or change its reference count.
-static int filter(EXCEPTION_POINTERS *ep, KovakCompilerFault *fault) {
+static int filter(EXCEPTION_POINTERS *ep, BOOTLEGCompilerFault *fault) {
     if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
         return EXCEPTION_CONTINUE_SEARCH;
-    return kovak_compiler_filter(ep->ExceptionRecord, GetModuleHandleW(L"amdxc64.dll"), fault);
+    return bootleg_compiler_filter(ep->ExceptionRecord, GetModuleHandleW(L"amdxc64.dll"), fault);
 }
 
 // Only the COM call is protected. Descriptors, cache and error handling
 // stay in the caller. A fault may leave a partially initialized output.
 #define GUARDED_CREATE(name, device_type, desc_type, method)                     \
     HRESULT name(device_type *device, const desc_type *desc, REFIID iid,        \
-                 void **out, KovakCompilerFault *fault) {                        \
+                 void **out, BOOTLEGCompilerFault *fault) {                        \
         __try {                                                                \
             return method(device, desc, iid, out);                             \
         } __except (filter(GetExceptionInformation(), fault)) {               \
@@ -51,9 +51,9 @@ static int filter(EXCEPTION_POINTERS *ep, KovakCompilerFault *fault) {
         }                                                                      \
     }
 
-GUARDED_CREATE(kovak_guard_compute, ID3D12Device, D3D12_COMPUTE_PIPELINE_STATE_DESC,
+GUARDED_CREATE(bootleg_guard_compute, ID3D12Device, D3D12_COMPUTE_PIPELINE_STATE_DESC,
                ID3D12Device_CreateComputePipelineState)
-GUARDED_CREATE(kovak_guard_graphics, ID3D12Device, D3D12_GRAPHICS_PIPELINE_STATE_DESC,
+GUARDED_CREATE(bootleg_guard_graphics, ID3D12Device, D3D12_GRAPHICS_PIPELINE_STATE_DESC,
                ID3D12Device_CreateGraphicsPipelineState)
-GUARDED_CREATE(kovak_guard_stream, ID3D12Device2, D3D12_PIPELINE_STATE_STREAM_DESC,
+GUARDED_CREATE(bootleg_guard_stream, ID3D12Device2, D3D12_PIPELINE_STATE_STREAM_DESC,
                ID3D12Device2_CreatePipelineState)

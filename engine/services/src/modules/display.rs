@@ -59,10 +59,10 @@ pub const INTERFACES: &[Interface] = &[
 
 type This = *const Object;
 
-/// 1: enabled (HDR10 when `hdr = on` / `KOVAK_HDR=1` and the Windows display is in HDR),
+/// 1: enabled (HDR10 when `hdr = on` / `BOOTLEG_HDR=1` and the Windows display is in HDR),
 /// 2: disabled (SDR).
 extern "system" fn try_enable_hdr(_: This, preference: u32, info: *mut c_void) -> u32 {
-    if let Some([min, max, max_full]) = kovak_gpu::hdr::display_info() {
+    if let Some([min, max, max_full]) = bootleg_gpu::hdr::display_info() {
         if !info.is_null() {
             // XDisplayHdrModeInfo: { f32 minToneMapLuminance, maxToneMapLuminance, maxFullFrameToneMapLuminance }
             // SAFETY: title-provided out struct of 3 f32s.
@@ -176,14 +176,14 @@ extern "system" fn take_screenshot(_: This, _user: *const c_void, result: *mut S
 
 fn save_screenshot() -> Result<String, Box<dyn std::error::Error>> {
     let folder = super::photo_folder::photo_folder()?;
-    let (id, png) = kovak_gpu::capture::photo::capture_png()?;
+    let (id, png) = bootleg_gpu::capture::photo::capture_png()?;
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
     let local_id = format!("photo-{timestamp}-{}-{id}", std::process::id());
     let path = folder.join(format!("{local_id}.png"));
-    kovak_core::policy::ensure_outside_repo(&path)?;
+    bootleg_core::policy::ensure_outside_repo(&path)?;
     let mut file = std::fs::File::create_new(&path)?;
     if let Err(error) = file.write_all(&png) {
         drop(file);

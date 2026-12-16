@@ -35,7 +35,7 @@ pub fn timing_probe() {
     if !tracing::enabled!(tracing::Level::TRACE) {
         return;
     }
-    let _ = std::thread::Builder::new().name("kovak timing probe".into()).spawn(|| {
+    let _ = std::thread::Builder::new().name("bootleg timing probe".into()).spawn(|| {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(1));
             let at = Instant::now();
@@ -354,7 +354,7 @@ pub extern "system" fn AcpHalReleaseShapeContexts() -> HRESULT {
 // When waiting for both locks, take `voice` first. A read command holding
 // `ring` may only try to take `voice`.
 
-use kovak_formats::xma;
+use bootleg_formats::xma;
 
 const ENABLE_XMA: u32 = 5;
 const ENABLE_XMAS: u32 = 6;
@@ -397,10 +397,10 @@ fn tuning() -> &'static Tuning {
             }
         };
         Tuning {
-            priority: enabled("KOVAK_AUDIO_PRIORITY"),
-            lead_ms: millis("KOVAK_AUDIO_BUFFER_MS", 60, 500),
-            hold: Duration::from_millis(u64::from(millis("KOVAK_XMA_HOLD_MS", 50, 1000))),
-            refill: enabled("KOVAK_XMA_REFILL"),
+            priority: enabled("BOOTLEG_AUDIO_PRIORITY"),
+            lead_ms: millis("BOOTLEG_AUDIO_BUFFER_MS", 60, 500),
+            hold: Duration::from_millis(u64::from(millis("BOOTLEG_XMA_HOLD_MS", 50, 1000))),
+            refill: enabled("BOOTLEG_XMA_REFILL"),
         }
     })
 }
@@ -579,7 +579,7 @@ mod count {
     pub(super) static ACTIVE: [AtomicU64; super::XMA_WORKERS] =
         [const { AtomicU64::new(0) }; super::XMA_WORKERS];
 
-    /// The report's line (`kovak_gpu::on_report`); none while no context is
+    /// The report's line (`bootleg_gpu::on_report`); none while no context is
     /// enabled and no command came.
     pub(super) fn report() {
         let [enables, disables, reads, drained, wait, pass, rest] =
@@ -1045,7 +1045,7 @@ fn wake_decoder_slot(index: u32) {
             // every context even if the first spawn fails.
             let worker = threads.len();
             let spawned = std::thread::Builder::new()
-                .name(format!("kovak XMA decoder {worker}"))
+                .name(format!("bootleg XMA decoder {worker}"))
                 .spawn(move || {
                     let workers = DECODERS.wait().len();
                     super::placement::console_float_mode();
@@ -1054,7 +1054,7 @@ fn wake_decoder_slot(index: u32) {
                     }
                     #[cfg(feature = "diagnostics")]
                     if worker == 0 {
-                        kovak_gpu::on_report(count::report);
+                        bootleg_gpu::on_report(count::report);
                     }
                     let mut busy = Vec::new();
                     loop {

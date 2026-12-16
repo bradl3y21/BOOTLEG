@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::Result;
-use kovak_game::sgd5;
-use kovak_shader::gfx10::{self, Instruction};
-use kovak_shader::{Container, DxilProgram, FourCC, HwStage, ShaderError, native_programs};
+use bootleg_game::sgd5;
+use bootleg_shader::gfx10::{self, Instruction};
+use bootleg_shader::{Container, DxilProgram, FourCC, HwStage, ShaderError, native_programs};
 
 /// Files above this size are skipped (read whole into memory for now).
 pub(crate) const MAX_FILE: u64 = 2 << 30;
@@ -129,7 +129,7 @@ pub fn run(paths: Vec<PathBuf>, verbose: bool, disasm: bool) -> Result<()> {
                                         listing.push(format!(
                                             "    code {} B, FNV-1a {:#018x}",
                                             n.code.len(),
-                                            kovak_shader::emit::code_key(&n.code)
+                                            bootleg_shader::emit::code_key(&n.code)
                                         ));
                                         listing
                                             .extend(n.layout.iter().map(|p| format!("    {p:?}")));

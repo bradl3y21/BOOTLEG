@@ -17,7 +17,7 @@ pub struct Function {
 }
 
 /// Streamed buffers on the card as pieces of the layer's buffers
-/// (`kovak_gpu` `pieces`, `runtime` `pieces.rs`): the title functions
+/// (`bootleg_gpu` `pieces`, `runtime` `pieces.rs`): the title functions
 /// that give a buffer object its GPU address or read one, replaced whole
 /// (each with its first instructions, compared before the replacement's
 /// jump is written over them), the loads of +0x18 as a GPU address
@@ -172,7 +172,7 @@ pub struct StreamedChunks {
 }
 
 /// The write-combined heap's write windows: where a buffer there is
-/// written by the CPU and where it stops being written (`kovak_gpu`
+/// written by the CPU and where it stops being written (`bootleg_gpu`
 /// `wcheap`). `tex_lock` and `gbuf_create_resource`, whose events it hears
 /// too, are replaced whole with them inside ([`Pieces`]). The lock (`rage_tex_lock`, 64 bytes): +0 the pointer, +0x18
 /// the size (four bytes), +0x30 the resource, +0x3C the mode (a byte: 1
@@ -275,7 +275,7 @@ pub struct WatchedRings {
 /// The title's viewport records (`g_frame_viewports_q`), from which its
 /// post-processing pass takes the planes and the field of view it gives
 /// its upscaler: the camera of the frame being drawn, for frame generation
-/// (`kovak_gpu::dlssfg`).
+/// (`bootleg_gpu::dlssfg`).
 #[derive(Debug, Clone, Copy)]
 pub struct Viewports {
     /// Offset in the image of the records, and the size of one.
@@ -368,7 +368,7 @@ pub struct RangeAllocator {
     pub head_b: usize,
 }
 
-/// The title's pick of its upscaler (`KOVAK_UPSCALER`, `kovak_gpu::dlss`).
+/// The title's pick of its upscaler (`BOOTLEG_UPSCALER`, `bootleg_gpu::dlss`).
 #[derive(Debug, Clone, Copy)]
 pub struct UpscalerMode {
     /// `frame_upscaler_pick_mode() -> u32`: 7 (FidelityFX) when the device
@@ -393,7 +393,7 @@ pub struct UpscalerMode {
 }
 
 /// The textures the card writes and the title's CPU reads by address
-/// (`kovak_gpu` `copyback::buffers`): the title functions
+/// (`bootleg_gpu` `copyback::buffers`): the title functions
 /// `runtime` `copyback.rs` replaces whole (each with its first
 /// instructions, compared before the replacement's jump is written), the
 /// query step's call it retargets, the title functions and globals the
@@ -448,7 +448,7 @@ pub use crate::mips::CallSite;
 
 /// The rain collision volume's height range, read by the height map's
 /// build after the next tick may have rewritten it
-/// (`kovak_hle::rainrange`): where the layer copies it and the two reads
+/// (`bootleg_hle::rainrange`): where the layer copies it and the two reads
 /// it points at the copy.
 #[derive(Debug, Clone, Copy)]
 pub struct RainHeightRange {
@@ -541,7 +541,7 @@ pub struct WaterSetB {
 }
 
 /// The video player's statement that a decoded frame is complete, which
-/// the texture events (`kovak_gpu` `texevents`) hear for the movie's
+/// the texture events (`bootleg_gpu` `texevents`) hear for the movie's
 /// planes: the decoder writes them through pointers it keeps, with no
 /// lock.
 #[derive(Debug, Clone, Copy)]
@@ -572,7 +572,7 @@ pub struct VideoPlanes {
 }
 
 /// Mip streaming's decisions, for the diagnostics counts that follow each
-/// mip slot (`kovak_gpu` `texevents` `mips`). Read in the title's code;
+/// mip slot (`bootleg_gpu` `texevents` `mips`). Read in the title's code;
 /// a mip slot is named by the u16 at texinfo+6, the index into the slot array.
 #[derive(Debug, Clone, Copy)]
 pub struct MipCounts {
@@ -648,7 +648,7 @@ pub struct MipCounts {
 }
 
 /// The title's own globals for the world LOD scale and the distance made of
-/// it (`kovak_hle::settings` `lod_scale_once`): the scale is a f32 at
+/// it (`bootleg_hle::settings` `lod_scale_once`): the scale is a f32 at
 /// +0xa15e200, reset to 1.0 by the LOD start-up (+0x1df5040, `vmovups
 /// [0xa15e200], xmm0` at +0x1df504d) and to 0.0 by a subsystem init
 /// (+0x5c7c855), while the layer's `lod_scale` option wanted another value
@@ -707,7 +707,7 @@ pub struct SettingsManager {
 }
 
 /// The streaming pager's entry points, which the layer's allocator
-/// (`kovak_gpu::pager`) replaces whole: every call the rest of the title
+/// (`bootleg_gpu::pager`) replaces whole: every call the rest of the title
 /// makes into the pager for memory, and the readback's destination, which
 /// decides between a copy and a read in place by the pager's windows. Each
 /// `entry` is the function's first whole instructions, compared before the
@@ -800,7 +800,7 @@ pub struct GlobalTables {
 }
 
 /// What describes the title's descriptor tables to the layer
-/// (`kovak_gpu` `tablefill`).
+/// (`bootleg_gpu` `tablefill`).
 /// A transient table is filled whole by one of two functions and
 /// bound right after, in the same call on the same thread; the persistent
 /// tables of the global blocks are objects made once at the title's init.
@@ -844,7 +844,7 @@ pub struct RenderPhases {
 }
 
 /// The title's statements that a range of its graphics heap (regions R2 to
-/// R4) is written, for the heap as a card buffer (`kovak_gpu` `heapfeed`).
+/// R4) is written, for the heap as a card buffer (`bootleg_gpu` `heapfeed`).
 /// Each function is reached only by direct
 /// calls, a function pointer or a jump to its entry, and none has an
 /// inlined copy, so a detour at the entry sees every call.
@@ -916,7 +916,7 @@ pub struct HeapEvents {
     /// 116-byte ray-tracing hit record at `record`; `*geometry` is the
     /// material, and the record's dword at `hit_table_at` is not 0 when it
     /// names the material's texture-index table (H[n], which it stamps).
-    /// Detoured in diagnostics builds only (`kovak_gpu` `tableslots`).
+    /// Detoured in diagnostics builds only (`bootleg_gpu` `tableslots`).
     pub hit_record: Function,
     pub hit_table_at: usize,
     /// `gpupool_record48_rebuild_q(set) -> u64`: writes one 48-byte record
@@ -1172,7 +1172,7 @@ pub struct FenceWait {
 /// through `ActivateSpatialAudioStream` and returns 0 when any step fails,
 /// which leaves the title silent. When `*force_stereo` (`title+0x9AE_A534`,
 /// `u8`) is non-zero the initializer forces stereo format selection.
-/// Detoured by `kovak_hle::spatial_fallback` to diagnose COM failures and fall
+/// Detoured by `bootleg_hle::spatial_fallback` to diagnose COM failures and fall
 /// back to a working spatial endpoint (ported from upstream project v1.3.0, #3179).
 #[derive(Debug, Clone, Copy)]
 pub struct SpatialAudioInit {
@@ -1238,7 +1238,7 @@ pub struct Hooks {
     /// allocator object (null before it is made and after the device's end) whose vtable entry
     /// +0x48 takes (this, address) and returns, under a lock of the title's, the size of the
     /// range it handed out there, 0 for an address it did not hand out, and entry +0xC0 (this,
-    /// address) whether the address lies in its block (`kovak_gpu::bvh`).
+    /// address) whether the address lies in its block (`bootleg_gpu::bvh`).
     pub bvh_arena: Option<usize>,
     /// Offset in the image of `g_mem_bvh_alloc_fail_count_q`: two qwords counting the title's
     /// failed allocations of structure memory (read by diagnostics builds).
@@ -1274,7 +1274,7 @@ pub struct Hooks {
     /// Send the mixer's zero-output branch through the stream manager's lock release.
     pub audio_mix_unlock: Option<Load>,
     pub first_person: Option<FirstPerson>,
-    /// From SAS CNF KOVAK LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via upstream project #3362):
+    /// From SAS CNF BOOTLEG LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via upstream project #3362):
     /// the jump to where the title turns the last frame's camera towards
     /// this one when the turn between them is above a rate (~330 deg/s)
     /// times the frame's time. Motion vectors are derived from that clamped
@@ -1687,7 +1687,7 @@ const HOOKS: &[Hooks] = &[Hooks {
             rip_relative: &[],
         },
         lock_object: 0x76B_8E70,
-        // Same signatures as the lock calls in kovak_hle::native_actions.
+        // Same signatures as the lock calls in bootleg_hle::native_actions.
         lock: Function { rva: 0x4B40, entry: &[0x41, 0x57, 0x41, 0x56, 0x56, 0x57], rip_relative: &[] },
         unlock: Function { rva: 0x4D9_DAB0, entry: &[0x48, 0x8B, 0x01, 0xFF, 0x49, 0x10], rip_relative: &[] },
         // cmp word [908F030h], cx; je short (the free node's head check).
@@ -2015,7 +2015,7 @@ const HOOKS: &[Hooks] = &[Hooks {
         },
         force_stereo_rva: 0x9AE_A534,
     }),
-    // SlyWater (kovak #930), from upstream project #211. After taking the lock
+    // SlyWater (bootleg #930), from upstream project #211. After taking the lock
     // at +0x4B40, the mixer tests [rdi+0x52C]. The original JE skips the
     // unlock. The normal exit passes the same manager in RCX to +0x4D9DAB0.
     audio_mix_unlock: Some(Load {
@@ -2258,7 +2258,7 @@ pub struct ViewStateLayout {
     pub director_override_at: usize,
 }
 
-/// The title's first-person view (`kovak_hle::firstperson`), driven through the
+/// The title's first-person view (`bootleg_hle::firstperson`), driven through the
 /// title's native `view_state::Update` transition path (`title+0x42240E0`)
 /// instead of overwriting `view_mode` every frame from the camera selector.
 ///
@@ -2402,7 +2402,7 @@ impl AimVignette {
     }
 }
 
-/// Population density getter functions in the title executable (`kovak_hle::population`),
+/// Population density getter functions in the title executable (`bootleg_hle::population`),
 /// scaled on return to adjust ambient pedestrian crowds and road/parked traffic live.
 #[derive(Debug, Clone, Copy)]
 pub struct Population {

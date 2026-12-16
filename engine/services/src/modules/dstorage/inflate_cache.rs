@@ -84,7 +84,7 @@ fn budget() -> usize {
     }
     static BYTES: OnceLock<usize> = OnceLock::new();
     *BYTES.get_or_init(|| {
-        let mb = std::env::var("KOVAK_INFLATE_CACHE_MB")
+        let mb = std::env::var("BOOTLEG_INFLATE_CACHE_MB")
             .ok()
             .and_then(|s| s.parse::<usize>().ok())
             .unwrap_or_else(|| budget_mb(super::total_ram_gib()))
@@ -123,7 +123,7 @@ fn shard(key: &Key) -> &'static Mutex<Shard> {
 
 fn count(hit: bool, size: usize, memory: bool) {
     static REPORT: OnceLock<bool> = OnceLock::new();
-    if !*REPORT.get_or_init(|| std::env::var("KOVAK_INFLATE_STATS").as_deref() == Ok("1")) {
+    if !*REPORT.get_or_init(|| std::env::var("BOOTLEG_INFLATE_STATS").as_deref() == Ok("1")) {
         return;
     }
     static REQUESTS: AtomicU64 = AtomicU64::new(0);
@@ -612,7 +612,7 @@ pub(super) mod tests {
     #[test]
     fn pressure_releases_cache_ownership_but_keeps_active_copies() {
         // Clearing the process-wide cache must not race the cache hit tests.
-        const CHILD: &str = "KOVAK_TEST_DSTORAGE_PRESSURE";
+        const CHILD: &str = "BOOTLEG_TEST_DSTORAGE_PRESSURE";
         if std::env::var_os(CHILD).is_none() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])

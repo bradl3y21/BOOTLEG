@@ -12,14 +12,14 @@
 //! So the title's 27 static samplers ([`TITLE`]) are made right after the
 //! device, in the table's order, and kept ([`prime`]). The places are part of
 //! a blob's name ([`places`]): blobs written before this are not read.
-//! Only Project Kovak's own blob names change: the serialized root signatures stay
+//! Only BOOTLEG's own blob names change: the serialized root signatures stay
 //! byte for byte the same, so the driver's own shader cache still serves
 //! what it holds, and pipelines without static samplers, AMD, Intel and Wine
 //! are as before.
 
 use std::sync::{Mutex, OnceLock};
 
-use kovak_shader::emit::StaticSampler;
+use bootleg_shader::emit::StaticSampler;
 use windows::Win32::Graphics::Direct3D::ID3DBlob;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};

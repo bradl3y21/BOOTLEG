@@ -1,4 +1,4 @@
-//! DualSense haptics (`KOVAK_DS_HAPTICS`, default on when a PlayStation
+//! DualSense haptics (`BOOTLEG_DS_HAPTICS`, default on when a PlayStation
 //! controller is detected; `0` disables): the PS5 build's haptic sounds,
 //! played on the controller's actuators. Ported from lobomfz/VIctory-xmem#273
 //! (`crates/victory-loader/src/haptics.rs`, f9b5585), Windows only.
@@ -25,7 +25,7 @@
 //! audio to the controller) and +20 dB on the PS5 (`Haptics_PS5_Gain`); the
 //! Xbox build applies neither. The default is +8 dB: in play the group peaks
 //! around -5 dBFS, so +14 clips the loudest events, and +8 felt right on a
-//! wired pad. `KOVAK_HAPTICS_GAIN_DB` overrides it. `KOVAK_HAPTICS_LOG=1`
+//! wired pad. `BOOTLEG_HAPTICS_GAIN_DB` overrides it. `BOOTLEG_HAPTICS_LOG=1`
 //! logs the group's state once and the levels and frame counts every few
 //! seconds.
 
@@ -205,20 +205,20 @@ fn linear_gain(db: f32) -> Option<f32> {
     db.is_finite().then(|| 10f32.powf(db.clamp(*GAIN_DB_RANGE.start(), *GAIN_DB_RANGE.end()) / 20.0))
 }
 
-/// The start gain from `KOVAK_HAPTICS_GAIN_DB`'s text: [`DEFAULT_GAIN_DB`]
+/// The start gain from `BOOTLEG_HAPTICS_GAIN_DB`'s text: [`DEFAULT_GAIN_DB`]
 /// when it is unset or not a number, and clamped like the F10 row, so a
 /// value such as `40` cannot turn every effect into a clipped full-strength
 /// buzz.
 fn gain_from_text(text: Option<&str>) -> f32 {
     let db = text.and_then(|v| v.trim().parse::<f32>().ok()).filter(|db| db.is_finite());
     if let Some(db) = db.filter(|db| !GAIN_DB_RANGE.contains(db)) {
-        tracing::warn!(db, "KOVAK_HAPTICS_GAIN_DB is outside -24..+24 dB; clamped");
+        tracing::warn!(db, "BOOTLEG_HAPTICS_GAIN_DB is outside -24..+24 dB; clamped");
     }
     db.and_then(linear_gain).unwrap_or_else(|| 10f32.powf(DEFAULT_GAIN_DB / 20.0))
 }
 
 fn gain_from_env() -> f32 {
-    gain_from_text(std::env::var("KOVAK_HAPTICS_GAIN_DB").ok().as_deref())
+    gain_from_text(std::env::var("BOOTLEG_HAPTICS_GAIN_DB").ok().as_deref())
 }
 
 /// The `PadHaptics` group, once the title has made it.
@@ -298,7 +298,7 @@ unsafe fn take(group: usize, feedback: super::Feedback) {
 }
 
 /// Starts the WASAPI player thread and enables ring capture once (at startup
-/// when a PlayStation pad is present or `KOVAK_DS_HAPTICS=1`, or later when a
+/// when a PlayStation pad is present or `BOOTLEG_DS_HAPTICS=1`, or later when a
 /// PlayStation pad connects after launch).
 #[cfg(windows)]
 fn start_player() {
@@ -308,7 +308,7 @@ fn start_player() {
     *lock() = Some(Ring::new(RING));
     ACTIVE.store(true, Ordering::Release);
     if let Err(e) = std::thread::Builder::new()
-        .name("kovak-haptics".into())
+        .name("bootleg-haptics".into())
         .spawn(player::run)
     {
         ACTIVE.store(false, Ordering::Release);
@@ -322,7 +322,7 @@ fn start_player() {
             20.0 * f32::from_bits(GAIN.load(Ordering::Relaxed)).log10()
         ),
         log = LOG.load(Ordering::Relaxed),
-        "haptics: the PadHaptics submix goes to the DualSense's actuators (KOVAK_DS_HAPTICS, KOVAK_HAPTICS_GAIN_DB, KOVAK_HAPTICS_LOG)"
+        "haptics: the PadHaptics submix goes to the DualSense's actuators (BOOTLEG_DS_HAPTICS, BOOTLEG_HAPTICS_GAIN_DB, BOOTLEG_HAPTICS_LOG)"
     );
 }
 
@@ -373,7 +373,7 @@ pub(super) fn on_playstation_connected() {
 }
 
 /// Updates the USB actuator gain live in dB (clamped to `-24..=24` dB).
-#[allow(dead_code)] // live F10 setting in upstream project; Project Kovak sets it at start
+#[allow(dead_code)] // live F10 setting in upstream project; BOOTLEG sets it at start
 pub(super) fn set_gain_db(db: f32) {
     if let Some(linear) = linear_gain(db) {
         GAIN.store(linear.to_bits(), Ordering::Relaxed);
@@ -382,7 +382,7 @@ pub(super) fn set_gain_db(db: f32) {
 
 /// Whether the PadHaptics mixer hook is installed (so live toggling is available).
 #[cfg(windows)]
-#[allow(dead_code)] // live F10 setting in upstream project; Project Kovak sets it at start
+#[allow(dead_code)] // live F10 setting in upstream project; BOOTLEG sets it at start
 pub(super) fn is_hooked() -> bool {
     HOOKED.load(Ordering::Acquire)
 }
@@ -391,7 +391,7 @@ pub(super) fn is_hooked() -> bool {
 /// menu. Returns `true` if applied immediately, or `false` if the mixer hook
 /// was disabled at startup (requires restart).
 #[cfg(windows)]
-#[allow(dead_code)] // live F10 setting in upstream project; Project Kovak sets it at start
+#[allow(dead_code)] // live F10 setting in upstream project; BOOTLEG sets it at start
 pub(super) fn set_live_mode(mode: &str) -> bool {
     if !HOOKED.load(Ordering::Acquire) || STOPPING.load(Ordering::Acquire) {
         return false;
@@ -463,7 +463,7 @@ pub(super) fn reset_for_test() {
 
 /// Puts the hook in front of the mixer's output step and starts the player
 /// when enabled (on by default when a PlayStation controller is detected or
-/// connects later; `KOVAK_DS_HAPTICS=0` disables it).
+/// connects later; `BOOTLEG_DS_HAPTICS=0` disables it).
 ///
 /// # Safety
 /// The image of `size` bytes at `base` stays mapped and nothing of it runs yet.
@@ -472,19 +472,19 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize) {
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc, VirtualProtect,
     };
-    let setting = parse_haptics_setting(std::env::var("KOVAK_DS_HAPTICS").ok().as_deref());
+    let setting = parse_haptics_setting(std::env::var("BOOTLEG_DS_HAPTICS").ok().as_deref());
     match setting {
         HapticsSetting::Off => {
-            tracing::debug!("haptics: disabled by KOVAK_DS_HAPTICS=0");
+            tracing::debug!("haptics: disabled by BOOTLEG_DS_HAPTICS=0");
             return;
         }
         HapticsSetting::Auto if super::playstation::mode() == super::playstation::Mode::Off => {
-            tracing::debug!("haptics: skipped because KOVAK_DUALSENSE=0");
+            tracing::debug!("haptics: skipped because BOOTLEG_DUALSENSE=0");
             return;
         }
         HapticsSetting::Auto | HapticsSetting::ForceOn => {}
     }
-    LOG.store(super::playstation::env_flag("KOVAK_HAPTICS_LOG"), Ordering::Relaxed);
+    LOG.store(super::playstation::env_flag("BOOTLEG_HAPTICS_LOG"), Ordering::Relaxed);
     if OUTPUT_STEP + OUTPUT_PROLOGUE.len() > size {
         return;
     }
@@ -553,7 +553,7 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize) {
         start_player();
     } else {
         tracing::info!(
-            "haptics: mixer hook ready in standby (will start automatically when a PlayStation pad connects; KOVAK_DS_HAPTICS=0 disables)"
+            "haptics: mixer hook ready in standby (will start automatically when a PlayStation pad connects; BOOTLEG_DS_HAPTICS=0 disables)"
         );
     }
 }
@@ -845,7 +845,7 @@ mod player {
     }
 }
 
-/// Hooks the mixer when `KOVAK_DS_HAPTICS` is on (default on when a PlayStation
+/// Hooks the mixer when `BOOTLEG_DS_HAPTICS` is on (default on when a PlayStation
 /// controller is detected; `0` disables), once, in the main image.
 #[cfg(windows)]
 pub(super) fn install() {
@@ -870,12 +870,12 @@ mod tests {
 
         // Isolate title settings, the audio ring and the live trigger gate
         // from the other tests. This fixture opens no hardware devices.
-        const CHILD: &str = "KOVAK_TEST_CONTROLLER_FEEDBACK";
+        const CHILD: &str = "BOOTLEG_TEST_CONTROLLER_FEEDBACK";
         if std::env::var_os(CHILD).is_none() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
                 .env(CHILD, "1")
-                .env("KOVAK_DS_TRIGGERS", "1")
+                .env("BOOTLEG_DS_TRIGGERS", "1")
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -888,7 +888,7 @@ mod tests {
         }
 
         let apply = |strength: u32| {
-            let mut block = [0u8; kovak_game::settings::BLOCK_SIZE];
+            let mut block = [0u8; bootleg_game::settings::BLOCK_SIZE];
             block[0x230..0x234].copy_from_slice(&strength.to_le_bytes());
             // SAFETY: complete private settings block, no title initialized.
             unsafe { crate::settings::applying(block.as_mut_ptr()) };
@@ -1019,7 +1019,7 @@ mod tests {
         assert_eq!(parse_haptics_setting(Some("")), HapticsSetting::Auto);
         assert_eq!(parse_haptics_setting(Some("   ")), HapticsSetting::Auto);
         assert_eq!(parse_haptics_setting(Some("0")), HapticsSetting::Off);
-        // Windows cmd `set KOVAK_DS_HAPTICS=0 && ...` leaves a trailing space.
+        // Windows cmd `set BOOTLEG_DS_HAPTICS=0 && ...` leaves a trailing space.
         assert_eq!(parse_haptics_setting(Some("0 ")), HapticsSetting::Off);
         assert_eq!(parse_haptics_setting(Some(" off ")), HapticsSetting::Off);
         assert_eq!(parse_haptics_setting(Some("FALSE")), HapticsSetting::Off);

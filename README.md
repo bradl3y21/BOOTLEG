@@ -74,7 +74,7 @@
 
 **96% VODKA by volume**
 
-Independently developed fork of [VODKA](https://github.com/skuza-oss/vodka) (GPL-3.0-or-later). BOOTLEG has its own fixes, performance work and features, and does not depend on VODKA or Project Kovak releases. Useful upstream VODKA changes may still be pulled selectively while VODKA remains available. Supply your own game files; the project does not include game assets, saves, or proprietary SDK binaries. The original `kovak` / `KOVAK_*` binary and environment names are kept internally so existing saves, settings and launch scripts continue to work.
+Independently developed fork of [VODKA](https://github.com/skuza-oss/vodka) (GPL-3.0-or-later). BOOTLEG has its own fixes, performance work and features, and does not depend on VODKA or BOOTLEG releases. Useful upstream VODKA changes may still be pulled selectively while VODKA remains available. Supply your own game files; the project does not include game assets, saves, or proprietary SDK binaries. The original `bootleg` / `BOOTLEG_*` binary and environment names are kept internally so existing saves, settings and launch scripts continue to work.
 ## Requirements
 
 - Windows 10 or 11 x64 and an x86-64-v3 CPU with AVX2.
@@ -92,14 +92,14 @@ Frame Generation is opt-in. On RTX 20/30/40 cards, where native DLSS Frame Gener
 
 Use the repository's Releases page for prebuilt downloads.
 
-1. Verify `KOVAK-Setup.exe` or `kovak-win64.zip` against the release's `SHA256SUMS.txt`.
+1. Verify `BOOTLEG-Setup.exe` or `bootleg-win64.zip` against the release's `SHA256SUMS.txt`.
 2. Install or extract into a writable folder outside the game directory.
-3. Keep `kovak-launcher.exe`, `kovak.exe`, and `shader-replace` together.
+3. Keep `bootleg-launcher.exe`, `bootleg.exe`, and `shader-replace` together.
 4. Open the launcher, choose the game folder, and install the recommended runtimes.
 
 Changes save automatically. Use Settings for graphics, controls, and paths. The launcher also provides shader preparation, mod management, and logs.
 
-Create an empty `kovak-portable.txt` beside the launcher to keep its configuration there. Install updates manually as a matching launcher and runtime pair; in-app updates are disabled until a release source is configured.
+Create an empty `bootleg-portable.txt` beside the launcher to keep its configuration there. Install updates manually as a matching launcher and runtime pair; in-app updates are disabled until a release source is configured.
 
 ## AI-assisted setup
 
@@ -118,7 +118,7 @@ keep first-person, keep the default look, avoid experimental features]
 
 Before changing anything:
 1. Read BOOTLEG's settings.ini (normally
-   %LOCALAPPDATA%\Project-Kovak\data\7952987A\settings.ini, or beside the
+   %LOCALAPPDATA%\BOOTLEG\data\7952987A\settings.ini, or beside the
    launcher if it is portable) and the latest logs\play.log.
 2. Back up settings.ini with a timestamped name.
 3. Explain what you see in the log (VRAM headroom, pressure level, fps,
@@ -173,7 +173,7 @@ A few practical notes for forks:
 
 - BOOTLEG is **GPL-3.0-or-later**. Keep the licence, source code and third-party notices; publish the complete corresponding source for every binary release you ship.
 - Do not bundle game files, saves or proprietary SDK binaries. Runtimes are downloaded by the launcher with pinned SHA-256 verification or supplied by users.
-- Keeping the internal `kovak` / `KOVAK_*` names is recommended unless you deliberately migrate saves, settings and launch scripts; it preserves compatibility with existing BOOTLEG/VODKA profiles.
+- Keeping the internal `bootleg` / `BOOTLEG_*` names is recommended unless you deliberately migrate saves, settings and launch scripts; it preserves compatibility with existing BOOTLEG/VODKA profiles.
 - Keep changes focused, test the launcher and runtime, and say clearly which build and hardware a change was tested on.
 - If you pull from upstream [VODKA](https://github.com/skuza-oss/vodka), check the licence and bring over only the relevant change with tests where possible.
 - Report bugs for your fork in your fork's issue tracker, not BOOTLEG's or VODKA's, so the right maintainer sees them.

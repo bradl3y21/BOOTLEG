@@ -2,7 +2,7 @@
 //! headers, with `;` or `#` comments. Kept as its lines, so that a value
 //! changed from the menu replaces its one line and every comment stays.
 
-use kovak_game::settings::{Page, SETTINGS, Setting, When};
+use bootleg_game::settings::{Page, SETTINGS, Setting, When};
 
 pub(super) struct File {
     bom: bool,

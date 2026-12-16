@@ -9,7 +9,7 @@
 //! better ones, and a host has kinds: cores with a larger shared cache, or
 //! cores of a faster class.
 //!
-//! `KOVAK_CORES` says what is done:
+//! `BOOTLEG_CORES` says what is done:
 //! - `fast`, the default: the threads that run the title are bound to the
 //!   host's better cores ([`better`]), with the layer's threads that do a
 //!   frame's work beside them, and the title's masks are not passed on: the
@@ -29,7 +29,7 @@
 //!   - the layer's threads that run title code (the task queues' workers,
 //!     delayed deliveries and completions, input callbacks, suspend
 //!     routines) as each starts ([`title_thread`]);
-//!   - the layer's frame threads as each starts (`kovak_gpu::on_frame_thread`).
+//!   - the layer's frame threads as each starts (`bootleg_gpu::on_frame_thread`).
 //!
 //!   A mask a title image gives a thread with `SetThreadAffinityMask` (the
 //!   video library's, for its own threads: one console processor) is not
@@ -231,7 +231,7 @@ fn better() -> Option<(u64, u64)> {
     Some((preferred, fast))
 }
 
-/// What `KOVAK_CORES` asks for (the module's text).
+/// What `BOOTLEG_CORES` asks for (the module's text).
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Fast,
@@ -243,17 +243,17 @@ enum Mode {
 fn mode() -> Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     *MODE.get_or_init(|| {
-        let mode = match std::env::var("KOVAK_CORES").as_deref().map(str::trim) {
+        let mode = match std::env::var("BOOTLEG_CORES").as_deref().map(str::trim) {
             Ok("title") => Mode::Title,
             Ok("free") => Mode::Free,
             Ok("fast") | Err(_) => Mode::Fast,
             Ok(other) => {
-                tracing::warn!("thread placement: KOVAK_CORES={other} is none of fast, title and free; fast is used");
+                tracing::warn!("thread placement: BOOTLEG_CORES={other} is none of fast, title and free; fast is used");
                 Mode::Fast
             }
         };
         if mode == Mode::Free {
-            tracing::info!("thread placement: KOVAK_CORES=free; nothing is bound");
+            tracing::info!("thread placement: BOOTLEG_CORES=free; nothing is bound");
         }
         mode
     })
@@ -266,15 +266,15 @@ pub fn start() {
     let physical = bound_to()
         .map(|mask| mask.count_ones() as usize)
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(0, |n| n.get()));
-    kovak_gpu::list::set_stream_topology(physical, background_ecores_count());
+    bootleg_gpu::list::set_stream_topology(physical, background_ecores_count());
     if let Some(mask) = bound_to() {
-        kovak_gpu::set_frame_threads(mask.count_ones() as usize);
-        kovak_gpu::on_frame_thread(frame_thread);
+        bootleg_gpu::set_frame_threads(mask.count_ones() as usize);
+        bootleg_gpu::on_frame_thread(frame_thread);
         if background_ecores_mask().is_some() {
-            kovak_gpu::on_background_thread(bind_background_ecores);
+            bootleg_gpu::on_background_thread(bind_background_ecores);
         }
         #[cfg(feature = "diagnostics")]
-        kovak_gpu::on_report(report);
+        bootleg_gpu::on_report(report);
     }
 }
 
@@ -288,7 +288,7 @@ fn background_ecores_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         !matches!(
-            std::env::var("KOVAK_BG_ECORES").ok().as_deref().map(str::trim),
+            std::env::var("BOOTLEG_BG_ECORES").ok().as_deref().map(str::trim),
             Some("0" | "off" | "false" | "OFF" | "FALSE")
         )
     })
@@ -333,7 +333,7 @@ pub(crate) fn bind_background_ecores(ecores_only: bool) {
         tracing::info!(
             ecores = listed(bg_mask as u64),
             count = bg_mask.count_ones(),
-            "thread placement: background decompression & in-world pipeline workers offloaded to E-cores (KOVAK_BG_ECORES=1)"
+            "thread placement: background decompression & in-world pipeline workers offloaded to E-cores (BOOTLEG_BG_ECORES=1)"
         );
     }
 }
@@ -348,7 +348,7 @@ fn bound_to() -> Option<usize> {
 }
 
 /// Effective logical processor count available to title and frame threads
-/// (the bound P-core / L3-domain pool when `KOVAK_CORES=fast` binds, else total
+/// (the bound P-core / L3-domain pool when `BOOTLEG_CORES=fast` binds, else total
 /// logical processors).
 pub fn effective_frame_threads() -> usize {
     bound_to()
@@ -429,14 +429,14 @@ pub fn title_thread() {
 #[cfg(target_arch = "x86_64")]
 const FTZ_DAZ: u32 = 0x8000 | 0x0040;
 
-/// Whether title threads get [`FTZ_DAZ`]: on unless `KOVAK_DENORMALS=keep`.
+/// Whether title threads get [`FTZ_DAZ`]: on unless `BOOTLEG_DENORMALS=keep`.
 fn flush_denormals() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let keep = std::env::var("KOVAK_DENORMALS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("keep"));
+        let keep = std::env::var("BOOTLEG_DENORMALS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("keep"));
         tracing::info!(
             flush = !keep,
-            "title threads: denormal floats flushed to zero as on the console (KOVAK_DENORMALS=keep turns it off)"
+            "title threads: denormal floats flushed to zero as on the console (BOOTLEG_DENORMALS=keep turns it off)"
         );
         !keep
     })
@@ -477,7 +477,7 @@ extern "system" fn title_start(start: *mut c_void) -> u32 {
     start(parameter)
 }
 
-/// Binds a thread of the layer's that does a frame's work (`kovak_gpu::on_frame_thread`).
+/// Binds a thread of the layer's that does a frame's work (`bootleg_gpu::on_frame_thread`).
 fn frame_thread() {
     bind(current_thread(), Side::Layer);
 }
@@ -674,18 +674,18 @@ pub extern "system" fn SetThreadGroupAffinity(
 }
 
 /// Caps title thread priority requests on 6-core/12-thread and smaller CPUs
-/// (`KOVAK_TITLE_PRIORITY_MAX`, default `1` = `THREAD_PRIORITY_ABOVE_NORMAL` on
+/// (`BOOTLEG_TITLE_PRIORITY_MAX`, default `1` = `THREAD_PRIORITY_ABOVE_NORMAL` on
 /// <=12 logical processors, unclamped on larger CPUs; MiniXS #501).
 fn title_priority_max() -> Option<i32> {
     static MAX: OnceLock<Option<i32>> = OnceLock::new();
     *MAX.get_or_init(|| {
-        if let Ok(raw) = std::env::var("KOVAK_TITLE_PRIORITY_MAX") {
+        if let Ok(raw) = std::env::var("BOOTLEG_TITLE_PRIORITY_MAX") {
             let s = raw.trim();
             if s.eq_ignore_ascii_case("off") || s.eq_ignore_ascii_case("none") {
                 return None;
             }
             if let Ok(v) = s.parse::<i32>() {
-                tracing::info!(max_priority = v, "title thread priority cap set via KOVAK_TITLE_PRIORITY_MAX");
+                tracing::info!(max_priority = v, "title thread priority cap set via BOOTLEG_TITLE_PRIORITY_MAX");
                 return Some(v.clamp(-2, 15));
             }
         }
@@ -696,7 +696,7 @@ fn title_priority_max() -> Option<i32> {
             tracing::info!(
                 max_priority = 1,
                 logical,
-                "title thread priority capped at ABOVE_NORMAL (+1) on <=12T bound/logical pool (MiniXS #501; KOVAK_TITLE_PRIORITY_MAX=off disables)"
+                "title thread priority capped at ABOVE_NORMAL (+1) on <=12T bound/logical pool (MiniXS #501; BOOTLEG_TITLE_PRIORITY_MAX=off disables)"
             );
             Some(1)
         } else {
@@ -712,11 +712,11 @@ fn recording_opt_in(value: Option<&str>) -> bool {
     })
 }
 
-/// Opt-in pending timing on this runtime (KOVAK_RECORD_PRIORITY=1).
+/// Opt-in pending timing on this runtime (BOOTLEG_RECORD_PRIORITY=1).
 /// Raised only for the title's render phase calls, leaving deferred replay workers alone.
 pub fn recording_priority_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| recording_opt_in(std::env::var("KOVAK_RECORD_PRIORITY").ok().as_deref()))
+    *ON.get_or_init(|| recording_opt_in(std::env::var("BOOTLEG_RECORD_PRIORITY").ok().as_deref()))
 }
 
 /// Preserve the title's priority cap and any priority change during a phase.
@@ -785,7 +785,7 @@ pub extern "system" fn SetThreadPriority(thread: *mut c_void, priority: i32) -> 
 pub extern "system" fn SetProcessPriorityBoost(process: *mut c_void, disable: i32) -> i32 {
     static KEEP: OnceLock<bool> = OnceLock::new();
     let keep = *KEEP.get_or_init(|| {
-        !std::env::var("KOVAK_PRIORITY_BOOST")
+        !std::env::var("BOOTLEG_PRIORITY_BOOST")
             .is_ok_and(|value| value.trim() == "0" || value.trim().eq_ignore_ascii_case("allow"))
     });
     if keep && disable != 0 {

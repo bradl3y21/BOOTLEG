@@ -181,7 +181,7 @@ fn diagnostic_wait(unpaced: bool, blocking: bool, wait: Duration) -> Duration {
 fn unpaced() -> bool {
     static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ACTIVE.get_or_init(|| {
-        let active = std::env::var("KOVAK_REPLAY_UNPACED").as_deref() == Ok("1");
+        let active = std::env::var("BOOTLEG_REPLAY_UNPACED").as_deref() == Ok("1");
         if active {
             tracing::warn!("CPU diagnostic: bypassing blocking frame-event waits, title simulation unchanged");
         }
@@ -246,7 +246,7 @@ pub(crate) extern "system" fn wait(
     flags: u32,
     token: *mut u64,
 ) -> HRESULT {
-    kovak_tracy::title_thread_name("title: waits for frame events");
+    bootleg_tracy::title_thread_name("title: waits for frame events");
     let _zones = crate::submitzones::enter(crate::submitzones::Place::FrameWait);
     let origin = kind == ORIGIN;
     let (mut tick, mut wait) = next_tick(kind);
@@ -293,7 +293,7 @@ pub(crate) extern "system" fn wait(
         // Tokens count frames (consecutive), not ticks.
         let frame = FRAME.fetch_add(1, Ordering::Relaxed) + 1;
         // The title's frame as it begins one: the origin event's new token.
-        kovak_tracy::frame_mark_named!("title frame (origin event)");
+        bootleg_tracy::frame_mark_named!("title frame (origin event)");
         crate::host::tick();
         crate::cardmem::pressure_tick(frame);
         mip_limits::frame();

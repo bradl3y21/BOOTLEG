@@ -7,8 +7,8 @@
 //! where the dispatch stands.
 //!
 //! The runtime is Intel's `libxess.dll` (XeSS SDK, `xess.h`,
-//! `xess_d3d12.h`), loaded by path from `xess\` beside `kovak.exe`,
-//! `kovak.exe`'s own folder, or the folder `KOVAK_XESS_PATH` names. It runs
+//! `xess_d3d12.h`), loaded by path from `xess\` beside `bootleg.exe`,
+//! `bootleg.exe`'s own folder, or the folder `BOOTLEG_XESS_PATH` names. It runs
 //! on any D3D12 card with shader model 6.4 (the DP4a path off Intel cards).
 //!
 //! What the SDK's guide (`xess_sr_developer_guide_english.md`) asks, and
@@ -19,7 +19,7 @@
 //!   the runtime records no barriers of its own on them.
 //! - the jitter in pixels, in `[-0.5, 0.5]`, as applied to the projection
 //!   (`[2][0] += Jx * 2 / W`, `[2][1] -= Jy * 2 / H`): FidelityFX's
-//!   convention, passed as the title states it (`KOVAK_XESS_JITTER=negate`
+//!   convention, passed as the title states it (`BOOTLEG_XESS_JITTER=negate`
 //!   flips it, to look for a sign slip).
 //! - motion vectors from the current frame to the last in pixels at the
 //!   render size, scaled by `xessSetVelocityScale`: the description's
@@ -170,11 +170,11 @@ static SKIPPED: AtomicU64 = AtomicU64::new(0);
 /// The library's file name.
 const LIBRARY: &str = "libxess.dll";
 
-/// The library to load: in the folder `KOVAK_XESS_PATH` names; without it,
-/// the first of `xess\` beside `kovak.exe` and `kovak.exe`'s own folder that
+/// The library to load: in the folder `BOOTLEG_XESS_PATH` names; without it,
+/// the first of `xess\` beside `bootleg.exe` and `bootleg.exe`'s own folder that
 /// holds one.
 fn library_path() -> Result<String, String> {
-    if let Some(folder) = std::env::var("KOVAK_XESS_PATH").ok().filter(|p| !p.trim().is_empty()) {
+    if let Some(folder) = std::env::var("BOOTLEG_XESS_PATH").ok().filter(|p| !p.trim().is_empty()) {
         return Ok(format!(r"{}\{LIBRARY}", folder.trim_end_matches(['\\', '/'])));
     }
     let program = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
@@ -184,7 +184,7 @@ fn library_path() -> Result<String, String> {
         .map(|folder| folder.join(LIBRARY))
         .find(|file| file.is_file())
         .map(|file| file.display().to_string())
-        .ok_or_else(|| format!("Could not find {LIBRARY} beside kovak.exe or in its xess subfolder. Set KOVAK_XESS_PATH to the folder containing {LIBRARY}."))
+        .ok_or_else(|| format!("Could not find {LIBRARY} beside bootleg.exe or in its xess subfolder. Set BOOTLEG_XESS_PATH to the folder containing {LIBRARY}."))
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -214,7 +214,7 @@ pub fn prepare() -> Result<String, String> {
 }
 
 /// XeSS can answer: [`prepare`] found the runtime and the card takes it.
-/// The first call loads it (kovak loads XeSS only once it is asked for, so
+/// The first call loads it (bootleg loads XeSS only once it is asked for, so
 /// a run that never picks it never touches Intel's runtime).
 pub fn ready() -> bool {
     prepare().is_ok()
@@ -474,10 +474,10 @@ pub(crate) struct Dispatch {
     pub reset: bool,
 }
 
-/// The jitter as passed: the title's, or flipped (`KOVAK_XESS_JITTER=negate`).
+/// The jitter as passed: the title's, or flipped (`BOOTLEG_XESS_JITTER=negate`).
 fn negate_jitter() -> bool {
     static NEGATE: OnceLock<bool> = OnceLock::new();
-    *NEGATE.get_or_init(|| std::env::var("KOVAK_XESS_JITTER").as_deref() == Ok("negate"))
+    *NEGATE.get_or_init(|| std::env::var("BOOTLEG_XESS_JITTER").as_deref() == Ok("negate"))
 }
 
 /// Records XeSS into the title's host list where its dispatch stands. Ok:
@@ -489,7 +489,7 @@ pub(crate) fn dispatch(
     state: &mut crate::draw::State,
     d: &Dispatch,
 ) -> Result<(), ()> {
-    let _zone = kovak_tracy::zone!("upscaler: XeSS execute");
+    let _zone = bootleg_tracy::zone!("upscaler: XeSS execute");
     let (Some(api), Some(runtime)) = (API.get(), ctx.runtime.as_ref()) else {
         SKIPPED.fetch_add(1, Relaxed);
         return Err(());

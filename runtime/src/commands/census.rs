@@ -5,9 +5,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use kovak_hle::{HleResolver, HostPolicy};
-use kovak_loader::Provenance;
-use kovak_pe::{ImageInfo, ImportSymbol};
+use bootleg_hle::{HleResolver, HostPolicy};
+use bootleg_loader::Provenance;
+use bootleg_pe::{ImageInfo, ImportSymbol};
 
 #[derive(Default)]
 struct DllStats {

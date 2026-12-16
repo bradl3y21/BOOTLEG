@@ -241,15 +241,15 @@ pub extern "system" fn XMemVirtualAlloc(
     if placeholder {
         if kind & MEM_REPLACE_PLACEHOLDER != 0 {
             // Part of a placeholder the title split: it stays one.
-            kovak_gpu::regions::reserved(base as usize, size, asked_kind, flags, asked_protect, true);
+            bootleg_gpu::regions::reserved(base as usize, size, asked_kind, flags, asked_protect, true);
             return base;
         }
         protect = PAGE_NOACCESS;
     }
     let mut kind = kind & !(PAGES_2M | PAGES_64K_BIT);
     // The write-combined heap is committed as the title allocates from it
-    // (`kovak_gpu::wcdemand`), where its allocator's entries are hooked.
-    let on_demand = base.is_null() && kovak_gpu::wcdemand::on_demand(asked_kind, flags, asked_protect);
+    // (`bootleg_gpu::wcdemand`), where its allocator's entries are hooked.
+    let on_demand = base.is_null() && bootleg_gpu::wcdemand::on_demand(asked_kind, flags, asked_protect);
     if on_demand {
         kind &= !MEM_COMMIT;
     }
@@ -261,7 +261,7 @@ pub extern "system" fn XMemVirtualAlloc(
     if constrained {
         kind |= MEM_RESERVE;
         // The GPU side copies only the pages the title wrote since its last
-        // copy (`kovak_gpu`, decision 0007); placeholders cannot be
+        // copy (`bootleg_gpu`, decision 0007); placeholders cannot be
         // watched (their physical-page views are copied whole).
         if kind & MEM_RESERVE_PLACEHOLDER == 0 {
             kind |= MEM_WRITE_WATCH;
@@ -296,9 +296,9 @@ pub extern "system" fn XMemVirtualAlloc(
             "XMemVirtualAlloc: placed by the host"
         );
     }
-    kovak_gpu::regions::reserved(at as usize, size, asked_kind, flags, asked_protect, !base.is_null());
+    bootleg_gpu::regions::reserved(at as usize, size, asked_kind, flags, asked_protect, !base.is_null());
     if on_demand {
-        kovak_gpu::wcdemand::reserved(at as usize, size, protect);
+        bootleg_gpu::wcdemand::reserved(at as usize, size, protect);
     }
     // What physical pages are mapped into, for their places
     // (`Physical::wanted`).
@@ -525,7 +525,7 @@ static ALIAS_POOL_TOUCHED: std::sync::atomic::AtomicU64 = std::sync::atomic::Ato
 /// count the build's hooks gave the title in place of the console's). The
 /// pool's targets and buffers live on the card only and neither the title
 /// nor the layer reads or writes their bytes in title memory
-/// (`kovak_gpu::regions`), so its pages are a reserved section whose
+/// (`bootleg_gpu::regions`), so its pages are a reserved section whose
 /// views stay uncommitted: addresses for the title to place resources at,
 /// and no memory. An access there all the same commits its page, with a
 /// warning that counts them. Call before the title runs.
@@ -558,7 +558,7 @@ pub fn alias_pool_pages(count: usize) {
         //   has every page of a view committed (`commit`) before the change
         //   that maps it ends, or the view is taken away again;
         // - during a change, a fault inside it is waited out by
-        //   `kovak_gpu::title_memory_remapping`'s handler, which is registered
+        //   `bootleg_gpu::title_memory_remapping`'s handler, which is registered
         //   after this one (at the first change; this one before the title
         //   runs) and so is called first.
         // The state test also keeps a committed page, whatever protection
@@ -905,14 +905,14 @@ pub extern "system" fn XMemMapPhysicalPages(
         // SAFETY: the title passes `n` page numbers.
         let wanted = unsafe { std::slice::from_raw_parts(pages, n) };
         if shown_already(&physical, base, wanted) {
-            kovak_gpu::mapping_note(3, n as u64);
+            bootleg_gpu::mapping_note(3, n as u64);
             return address;
         }
     }
     // Until the pages are mapped again: `unmap` takes whole views away and
     // maps what stays of them again, and a mapped view is a reservation
     // until it is committed. A read of title memory in place must not fall
-    // into that gap (`kovak_gpu::title_memory_remapping`); reads of other
+    // into that gap (`bootleg_gpu::title_memory_remapping`); reads of other
     // bytes go on.
     //
     // The table is held across that wait, so a change that waits for a
@@ -929,7 +929,7 @@ pub extern "system" fn XMemMapPhysicalPages(
     // spans' wait before the table, never the table and then the wait.
     let (from, to) = reach(&physical, base, n * PAGE);
     let (from, to) = if pages.is_null() { (from, to) } else { joins(&physical, from, to) };
-    let changing = kovak_gpu::title_memory_remapping(from, to - from);
+    let changing = bootleg_gpu::title_memory_remapping(from, to - from);
     unmap(&mut physical, base, n * PAGE);
     if pages.is_null() {
         return address;
@@ -960,11 +960,11 @@ pub extern "system" fn XMemMapPhysicalPages(
             .count();
         if let Some(next) = pages.get(i + run).and_then(|page| physical.placed(*page)) {
             let why = if Arc::ptr_eq(&next.section, &first.section) {
-                kovak_gpu::ViewShort::Place
+                bootleg_gpu::ViewShort::Place
             } else {
-                kovak_gpu::ViewShort::Section
+                bootleg_gpu::ViewShort::Section
             };
-            kovak_gpu::title_memory_view_short(why, 1);
+            bootleg_gpu::title_memory_view_short(why, 1);
         }
         if let Err(error) = map_joined(&mut physical, base + i * PAGE, run * PAGE, first) {
             drop(changing);
@@ -992,27 +992,27 @@ thread_local! {
 #[inline(never)]
 fn count_change(n: usize, map: bool) {
     let origin = if IN_SCATTER.get() {
-        kovak_gpu::MappingOrigin::Scatter
+        bootleg_gpu::MappingOrigin::Scatter
     } else {
         use windows_sys::Win32::System::Diagnostics::Debug::RtlCaptureStackBackTrace;
         let mut frame = std::ptr::null_mut();
         // SAFETY: room for one frame.
         let found = unsafe { RtlCaptureStackBackTrace(2, 1, &mut frame, std::ptr::null_mut()) } == 1;
-        kovak_gpu::MappingOrigin::Title {
+        bootleg_gpu::MappingOrigin::Title {
             at: if found { frame as usize } else { 0 },
             image: crate::runtime::main_image().unwrap_or(0),
         }
     };
-    kovak_gpu::mapping_change(origin, map, n as u64);
+    bootleg_gpu::mapping_change(origin, map, n as u64);
 }
 
 /// For the alias pool's layout on the host and its diagnostics line
-/// (`kovak_gpu::regions::pool_pages`, `log_pool`): each 64 KiB page of `[from, to)` a view shows now, as its address and
+/// (`bootleg_gpu::regions::pool_pages`, `log_pool`): each 64 KiB page of `[from, to)` a view shows now, as its address and
 /// the physical page it shows, named by its section and its place there
 /// ([`Physical::slice`]: one place for each page, kept while the page
 /// lives). The views are what is mapped, so nothing more is kept for it.
 /// `false`, with nothing listed, while a mapping call holds the table: the
-/// askers hold locks of `kovak_gpu`'s and do not wait for one (a mapping
+/// askers hold locks of `bootleg_gpu`'s and do not wait for one (a mapping
 /// call waits for the title memory's readers under the table's lock).
 fn mapped_pages(from: usize, to: usize, out: &mut Vec<(usize, [usize; 2])>) -> bool {
     let physical = match PHYSICAL.try_lock() {
@@ -1076,7 +1076,7 @@ pub extern "system" fn XMemMapPhysicalPagesScatter(
     // a mapped view, so a later change of one page of a run takes its view
     // away whole and maps the rest again; a title thread touching the rest
     // in that moment faults, waits and goes on
-    // (`kovak_gpu::title_memory_remapping`'s handler).
+    // (`bootleg_gpu::title_memory_remapping`'s handler).
     #[cfg(feature = "diagnostics")]
     {
         // SAFETY: the title passes `n` addresses and, unless null, `n` pages.
@@ -1087,9 +1087,9 @@ pub extern "system" fn XMemMapPhysicalPagesScatter(
         let runs = (0..n)
             .filter(|&i| i == 0 || addresses[i] as usize != addresses[i - 1] as usize + PAGE || clear(i) != clear(i - 1))
             .count();
-        kovak_gpu::mapping_note(0, 1);
-        kovak_gpu::mapping_note(1, n as u64);
-        kovak_gpu::mapping_note(2, runs as u64);
+        bootleg_gpu::mapping_note(0, 1);
+        bootleg_gpu::mapping_note(1, n as u64);
+        bootleg_gpu::mapping_note(2, runs as u64);
     }
     // The runs' calls below are counted as the scattered mapping's.
     #[cfg(feature = "diagnostics")]
@@ -1122,7 +1122,7 @@ pub extern "system" fn XMemMapPhysicalPagesScatter(
     let mut i = 0;
     while i < n {
         if shown[i] {
-            kovak_gpu::mapping_note(3, 1);
+            bootleg_gpu::mapping_note(3, 1);
             i += 1;
             continue;
         }
@@ -1193,7 +1193,7 @@ fn map_joined(
     if joined == 0 {
         return map(physical, base, len, slice, fresh);
     }
-    kovak_gpu::title_memory_view_short(kovak_gpu::ViewShort::Joined, joined);
+    bootleg_gpu::title_memory_view_short(bootleg_gpu::ViewShort::Joined, joined);
     // One placeholder under the view to be: `map` then maps at once.
     join(physical, base, len);
     map_lifted(physical, base, len, slice, fresh, map)
@@ -1269,21 +1269,21 @@ fn joins(physical: &Physical, from: usize, to: usize) -> (usize, usize) {
 
 /// Takes the whole view at `at` away, to be mapped again at once as part
 /// of a longer one: what it shows does not change, and the GPU side is
-/// told so (`kovak_gpu::title_memory_view_again`: as for what stays of a
+/// told so (`bootleg_gpu::title_memory_view_again`: as for what stays of a
 /// view `unmap` cuts).
 fn lift(physical: &mut Physical, at: usize) {
     let Some((size, _)) = physical.views.remove(&at) else {
         return;
     };
-    kovak_gpu::title_memory_view_again(at, size);
+    bootleg_gpu::title_memory_view_again(at, size);
     // SAFETY: a view we mapped; it becomes a placeholder again.
-    let unmapped = kovak_gpu::mapping_call(true, || unsafe {
+    let unmapped = bootleg_gpu::mapping_call(true, || unsafe {
         UnmapViewOfFile2(GetCurrentProcess(), MEMORY_MAPPED_VIEW_ADDRESS { Value: at as *mut c_void }, MEM_PRESERVE_PLACEHOLDER)
     });
     if unmapped != 0 {
         physical.placeholders.one(at, size);
     }
-    kovak_gpu::title_memory_view_call(false, size / PAGE, physical.views.len());
+    bootleg_gpu::title_memory_view_call(false, size / PAGE, physical.views.len());
 }
 
 /// Joins the placeholders `[base, base + len)` lies over into one of
@@ -1317,8 +1317,8 @@ fn join_split(physical: &mut Physical, base: usize, len: usize, spared: [bool; 2
         // SAFETY: splits a placeholder around one page (failing harmlessly
         // when the page is the whole placeholder); acts only on
         // placeholders.
-        let split = kovak_gpu::mapping_call_of(
-            kovak_gpu::MappingCall::Split,
+        let split = bootleg_gpu::mapping_call_of(
+            bootleg_gpu::MappingCall::Split,
             || unsafe { VirtualFree(edge as *mut c_void, PAGE, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER) != 0 },
             |&split| split,
         );
@@ -1328,8 +1328,8 @@ fn join_split(physical: &mut Physical, base: usize, len: usize, spared: [bool; 2
     }
     // SAFETY: joins placeholders that lie side by side over exactly the
     // range; fails and changes nothing otherwise.
-    let joined = kovak_gpu::mapping_call_of(
-        kovak_gpu::MappingCall::Split,
+    let joined = bootleg_gpu::mapping_call_of(
+        bootleg_gpu::MappingCall::Split,
         || unsafe { VirtualFree(base as *mut c_void, len, MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS) != 0 },
         |&joined| joined,
     );
@@ -1354,9 +1354,9 @@ fn map(
 ) -> Result<(), u32> {
     // SAFETY: maps the section in place of the placeholder that is exactly
     // the range; changes nothing where there is none.
-    // (Timed with kovak_gpu's memory-map calls in diagnostics builds.)
+    // (Timed with bootleg_gpu's memory-map calls in diagnostics builds.)
     let replace = || {
-        kovak_gpu::mapping_call(false, || unsafe {
+        bootleg_gpu::mapping_call(false, || unsafe {
             let view = MapViewOfFile3(
                 slice.section.0,
                 GetCurrentProcess(),
@@ -1383,10 +1383,10 @@ fn map(
     // goes on as it would have: split, map.
     let mut view = Err(0);
     if physical.placeholders.exact(base, len) {
-        kovak_gpu::mapping_note(4, 1);
+        bootleg_gpu::mapping_note(4, 1);
         view = replace();
         if view.is_err() {
-            kovak_gpu::mapping_note(5, 1);
+            bootleg_gpu::mapping_note(5, 1);
             physical.placeholders.forget(base, len);
         }
     }
@@ -1394,8 +1394,8 @@ fn map(
         // SAFETY: splits the placeholder around the range (failing
         // harmlessly when the range is the whole placeholder or lies over
         // several); acts only on placeholders.
-        let split = kovak_gpu::mapping_call_of(
-            kovak_gpu::MappingCall::Split,
+        let split = bootleg_gpu::mapping_call_of(
+            bootleg_gpu::MappingCall::Split,
             || unsafe { VirtualFree(base as *mut c_void, len, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER) != 0 },
             |&split| split,
         );
@@ -1412,7 +1412,7 @@ fn map(
     }
     // Still not: page by page, each inside the placeholder that holds it.
     if view.is_err() && len > PAGE {
-        kovak_gpu::title_memory_view_short(kovak_gpu::ViewShort::Placeholders, len / PAGE);
+        bootleg_gpu::title_memory_view_short(bootleg_gpu::ViewShort::Placeholders, len / PAGE);
         let mut first_error = None;
         for k in 0..len / PAGE {
             let slice = Slice { index: slice.index + k, section: slice.section.clone() };
@@ -1448,13 +1448,13 @@ fn map(
             return Err(error);
         }
         // New contents, read-write: the GPU side's copies no longer guard it.
-        kovak_gpu::title_memory_remapped(from, to - from);
+        bootleg_gpu::title_memory_remapped(from, to - from);
     }
     // What the range shows now: what the GPU side reads in place, and the
-    // addresses that show the same bytes (`kovak_gpu` `titleviews`).
-    kovak_gpu::title_memory_view(base, len, slice.section.0 as usize, (slice.index * PAGE) as u64);
+    // addresses that show the same bytes (`bootleg_gpu` `titleviews`).
+    bootleg_gpu::title_memory_view(base, len, slice.section.0 as usize, (slice.index * PAGE) as u64);
     physical.views.insert(base, (len, slice));
-    kovak_gpu::title_memory_view_call(true, len / PAGE, physical.views.len());
+    bootleg_gpu::title_memory_view_call(true, len / PAGE, physical.views.len());
     Ok(())
 }
 
@@ -1488,7 +1488,7 @@ fn commit(base: usize, len: usize, slice: &Slice) -> Result<(), u32> {
         };
         // SAFETY: the buffer and size describe a writable PERFORMANCE_INFORMATION.
         let queried = unsafe { K32GetPerformanceInfo(&mut info, info.cb) } != 0;
-        kovak_loader::log_crash(&commit_limit_message(len, &error, queried.then_some(&info)));
+        bootleg_loader::log_crash(&commit_limit_message(len, &error, queried.then_some(&info)));
     } else {
         tracing::warn!(len, %error, "physical pages: committing failed");
     }
@@ -1574,15 +1574,15 @@ fn unmap(physical: &mut Physical, base: usize, len: usize) {
         // and is told nothing else, so that no page the title still uses
         // reads as gone for a moment (a placed texture looked at again).
         let (gone, gone_end) = (at.max(base), (at + size).min(end));
-        kovak_gpu::title_memory_remapped(gone, gone_end - gone);
+        bootleg_gpu::title_memory_remapped(gone, gone_end - gone);
         if at < gone {
-            kovak_gpu::title_memory_view_again(at, gone - at);
+            bootleg_gpu::title_memory_view_again(at, gone - at);
         }
         if gone_end < at + size {
-            kovak_gpu::title_memory_view_again(gone_end, at + size - gone_end);
+            bootleg_gpu::title_memory_view_again(gone_end, at + size - gone_end);
         }
         // SAFETY: a view we mapped; it becomes a placeholder again.
-        let unmapped = kovak_gpu::mapping_call(true, || unsafe {
+        let unmapped = bootleg_gpu::mapping_call(true, || unsafe {
             UnmapViewOfFile2(
                 GetCurrentProcess(),
                 MEMORY_MAPPED_VIEW_ADDRESS {
@@ -1596,10 +1596,10 @@ fn unmap(physical: &mut Physical, base: usize, len: usize) {
         if unmapped != 0 {
             physical.placeholders.one(at, size);
         }
-        kovak_gpu::title_memory_view_call(false, size / PAGE, physical.views.len());
+        bootleg_gpu::title_memory_view_call(false, size / PAGE, physical.views.len());
         let again = base.saturating_sub(at) + (at + size).saturating_sub(end);
         if again > 0 {
-            kovak_gpu::title_memory_view_cut(again / PAGE);
+            bootleg_gpu::title_memory_view_cut(again / PAGE);
         }
         if at < base {
             let _ = map(physical, at, base - at, slice.clone(), (at, at));
@@ -1645,7 +1645,7 @@ pub extern "system" fn XMemGetWorkingSetStatistics(_which: u32, out: *mut Workin
     };
     // SAFETY: our own process and a sized structure.
     unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
-    let (gpu_optimal, standard) = kovak_gpu::console::current().title_memory();
+    let (gpu_optimal, standard) = bootleg_gpu::console::current().title_memory();
     let stats = WorkingSet {
         title_limit: gpu_optimal + standard - TRANSFERRED.load(Ordering::Relaxed),
         title_used: counters.PagefileUsage,
@@ -1687,7 +1687,7 @@ pub extern "system" fn XMemTransferMemory(kind: u32, size: usize) -> BOOL {
     let Some(size) = size.checked_next_multiple_of(2 * MIB) else {
         return 0;
     };
-    let standard = kovak_gpu::console::current().title_memory().1;
+    let standard = bootleg_gpu::console::current().title_memory().1;
     let moved = kind == TITLE_TO_SYSTEM
         && TRANSFERRED
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |t| {
@@ -1698,7 +1698,7 @@ pub extern "system" fn XMemTransferMemory(kind: u32, size: usize) -> BOOL {
 }
 
 pub(crate) fn module() -> HleModule {
-    kovak_gpu::regions::mapped_pages_from(mapped_pages);
+    bootleg_gpu::regions::mapped_pages_from(mapped_pages);
     HleModule {
         name: "xmem",
         dlls: &["xmem.dll"],
@@ -2034,7 +2034,7 @@ mod placeholder_tests {
             fn drop(&mut self) {
                 // Forget all views before another test can reuse any address,
                 // even on assertion failure. Release actual views and holes.
-                kovak_gpu::title_memory_view_again(self.0, PAGES * PAGE);
+                bootleg_gpu::title_memory_view_again(self.0, PAGES * PAGE);
                 let _ = placeholders_there(self.0);
             }
         }
@@ -2043,7 +2043,7 @@ mod placeholder_tests {
         // view blocks the first request page so fallback maps the left
         // neighbour page by page and stops before reaching the right one.
         let (base, mut physical) = placeholders_cut(&[2, 3, 4, 7], &[], None);
-        let _changing = kovak_gpu::title_memory_remapping(base, PAGES * PAGE);
+        let _changing = bootleg_gpu::title_memory_remapping(base, PAGES * PAGE);
         let _reservation = Reservation(base);
         let old = section(10);
         let blocker = section(1);

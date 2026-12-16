@@ -6,13 +6,13 @@
 //! Supports:
 //! - Statically wave-uniform predicates (`CondBr(cond, ...)`), merging via
 //!   direct `Phi([(taken, arm), (bypass, pre)])`.
-//! - Spatially coherent per-lane predicates (`KOVAK_WAVE_FAST_SKIP`, default on
-//!   for compute; `KOVAK_PIXEL_WAVE_SKIP=1` opt-in for derivative-free pixel
+//! - Spatially coherent per-lane predicates (`BOOTLEG_WAVE_FAST_SKIP`, default on
+//!   for compute; `BOOTLEG_PIXEL_WAVE_SKIP=1` opt-in for derivative-free pixel
 //!   regions): emits `dx.op.waveAnyTrue(113, pred)` so an entire Wave32 skips
 //!   heavy texture/buffer/ALU evaluation when no active lane needs it, while
 //!   preserving exact per-lane `Select(cond, t, f)` inside `arm` when mixed
 //!   lanes are active.
-//! - Natural-loop interior blocks (`KOVAK_LOOP_LIGHTING_GATES`, default on),
+//! - Natural-loop interior blocks (`BOOTLEG_LOOP_LIGHTING_GATES`, default on),
 //!   preserving loop headers, backedges, and self-loop PHIs cleanly.
 //!
 //! Safety invariants:
@@ -57,10 +57,10 @@ struct ConeStats {
 pub(crate) fn lighting_gates_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        // Explicit `KOVAK_LIGHTING_GATES=0`/`off`/`false` disables all gating.
-        // Default on when `KOVAK_LIGHTING_GATES` is unset or `1`/`on`, or when
-        // `KOVAK_WAVE_FAST_SKIP` is enabled.
-        match std::env::var("KOVAK_LIGHTING_GATES").ok().as_deref().map(str::trim) {
+        // Explicit `BOOTLEG_LIGHTING_GATES=0`/`off`/`false` disables all gating.
+        // Default on when `BOOTLEG_LIGHTING_GATES` is unset or `1`/`on`, or when
+        // `BOOTLEG_WAVE_FAST_SKIP` is enabled.
+        match std::env::var("BOOTLEG_LIGHTING_GATES").ok().as_deref().map(str::trim) {
             Some(v) if v == "0" || v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("false") => {
                 false
             }
@@ -72,18 +72,18 @@ pub(crate) fn lighting_gates_enabled() -> bool {
 
 pub(crate) fn wave_fast_skip_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::emit::lower::env_switch_on("KOVAK_WAVE_FAST_SKIP"))
+    *ON.get_or_init(|| crate::emit::lower::env_switch_on("BOOTLEG_WAVE_FAST_SKIP"))
 }
 
 pub(crate) fn loop_lighting_gates_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::emit::lower::env_switch_on("KOVAK_LOOP_LIGHTING_GATES"))
+    *ON.get_or_init(|| crate::emit::lower::env_switch_on("BOOTLEG_LOOP_LIGHTING_GATES"))
 }
 
 pub(crate) fn pixel_wave_skip_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        std::env::var("KOVAK_PIXEL_WAVE_SKIP")
+        std::env::var("BOOTLEG_PIXEL_WAVE_SKIP")
             .ok()
             .as_deref()
             .map(str::trim)

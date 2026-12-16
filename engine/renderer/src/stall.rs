@@ -8,7 +8,7 @@
 //! on the paths that do not wait.
 //!
 //! A thread of ours ([`start`]) looks at the frame count once a second.
-//! When no frame has begun for `KOVAK_STALL_S` seconds (20 by default; 0
+//! When no frame has begun for `BOOTLEG_STALL_S` seconds (20 by default; 0
 //! turns it off) it says, once per stall, every slot that is not idle: the
 //! thread (its id and name), what it waits for, where, and for how long;
 //! and the state of the locks it can look at without waiting (the guards'
@@ -109,7 +109,7 @@ static SLOT: [Slot; SLOTS] = [const {
 static COARSE: AtomicU64 = AtomicU64::new(0);
 
 /// [`COARSE`], or the clock itself while nothing keeps it (the watching
-/// thread not started, or `KOVAK_STALL_S=0`).
+/// thread not started, or `BOOTLEG_STALL_S=0`).
 fn coarse() -> u64 {
     match COARSE.load(Relaxed) {
         0 => now_ms(),
@@ -150,19 +150,19 @@ fn slot() -> Option<&'static Slot> {
 /// What [`doing`] returns: puts the slot back as it was when dropped.
 pub(crate) struct Noted {
     before: Option<(u32, u64, u64)>,
-    /// The profiler's zone of it (`kovak_tracy`).
+    /// The profiler's zone of it (`bootleg_tracy`).
     #[allow(dead_code)]
-    zone: kovak_tracy::Zone,
+    zone: bootleg_tracy::Zone,
 }
 
 /// The profiler's zone of `what`.
-fn zone(what: Doing) -> kovak_tracy::Zone {
-    use kovak_tracy::location as at;
-    if !kovak_tracy::connected() {
-        return kovak_tracy::Zone::off();
+fn zone(what: Doing) -> bootleg_tracy::Zone {
+    use bootleg_tracy::location as at;
+    if !bootleg_tracy::connected() {
+        return bootleg_tracy::Zone::off();
     }
-    kovak_tracy::Zone::at(match what {
-        Doing::Nothing => return kovak_tracy::Zone::off(),
+    bootleg_tracy::Zone::at(match what {
+        Doing::Nothing => return bootleg_tracy::Zone::off(),
         Doing::Idle => at!("idle"),
         Doing::GuardsLock => at!("wait: the guards' lock"),
         Doing::JournalLock => at!("wait: the write-watch journal's lock"),
@@ -238,10 +238,10 @@ pub(crate) fn took(which: usize) {
 }
 
 /// The seconds without a new frame after which the stall is said
-/// (`KOVAK_STALL_S`, 20 by default; 0: never).
+/// (`BOOTLEG_STALL_S`, 20 by default; 0: never).
 fn after_s() -> u64 {
     static S: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    *S.get_or_init(|| std::env::var("KOVAK_STALL_S").ok().and_then(|v| v.parse().ok()).unwrap_or(20))
+    *S.get_or_init(|| std::env::var("BOOTLEG_STALL_S").ok().and_then(|v| v.parse().ok()).unwrap_or(20))
 }
 
 /// Starts the thread that watches for stalls, once.
@@ -252,7 +252,7 @@ pub(crate) fn start() {
     }
     ONCE.call_once(|| {
         COARSE.store(now_ms(), Relaxed);
-        let _ = std::thread::Builder::new().name("kovak-stall".into()).spawn(|| {
+        let _ = std::thread::Builder::new().name("bootleg-stall".into()).spawn(|| {
             let mut frame = crate::frame::current();
             let mut since = std::time::Instant::now();
             // Said at the time, and once more at three times it (what
@@ -283,7 +283,7 @@ pub(crate) fn start() {
     });
 }
 
-/// What prints every thread's stack (`kovak_loader::dump_stacks`,
+/// What prints every thread's stack (`bootleg_loader::dump_stacks`,
 /// [`stacks_with`]).
 static STACKS: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
 
@@ -294,9 +294,9 @@ pub(crate) fn stacks_with(dump: fn()) {
 
 /// Every thread's stack, once per run: where each thread waits during a
 /// stall (at a lock of ours, the title's, or in the system). At the second
-/// report of a stall, three times `KOVAK_STALL_S` without a frame: a
+/// report of a stall, three times `BOOTLEG_STALL_S` without a frame: a
 /// title that has stopped for good says nothing else, and no debugger
-/// attaches from outside under Proton. `KOVAK_STACKS` (diagnostics
+/// attaches from outside under Proton. `BOOTLEG_STACKS` (diagnostics
 /// builds) prints them at set times instead.
 fn stacks(why: &str) {
     static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -379,10 +379,10 @@ pub(crate) fn say(why: &str) {
         taker(1),
         locks.2
     );
-    // Into a file of its own first (`stalls.log` in `KOVAK_DATA_DIR`):
+    // Into a file of its own first (`stalls.log` in `BOOTLEG_DATA_DIR`):
     // if what stopped the title is the log itself (a writer that no
     // longer reads the output), the lines below never come out.
-    if let Some(dir) = std::env::var_os("KOVAK_DATA_DIR") {
+    if let Some(dir) = std::env::var_os("BOOTLEG_DATA_DIR") {
         use std::io::Write;
         if let Ok(mut file) =
             std::fs::OpenOptions::new().create(true).append(true).open(std::path::Path::new(&dir).join("stalls.log"))

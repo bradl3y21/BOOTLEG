@@ -4843,9 +4843,9 @@ void BlockMetadata_TLSF::GetAllocationInfo(AllocHandle allocHandle, VIRTUAL_ALLO
     outInfo.pPrivateData = block->PrivateData();
 }
 
-// kovak: the worst case of `CreateAllocationRequest` below searches only the lists that can hold
-// the allocation (`kovak_d3d12ma_create`, KOVAK_TEXHEAP_FAST_SEARCH); false: every list, as released.
-std::atomic<bool> g_KovakTlsfNarrowSearch{true};
+// bootleg: the worst case of `CreateAllocationRequest` below searches only the lists that can hold
+// the allocation (`bootleg_d3d12ma_create`, BOOTLEG_TEXHEAP_FAST_SEARCH); false: every list, as released.
+std::atomic<bool> g_BOOTLEGTlsfNarrowSearch{true};
 
 bool BlockMetadata_TLSF::CreateAllocationRequest(
     UINT64 allocSize,
@@ -4990,13 +4990,13 @@ bool BlockMetadata_TLSF::CreateAllocationRequest(
     }
 
     // Worst case, full search has to be done
-    // kovak: a list below allocSize's holds only blocks smaller than allocSize (a block's list grows
+    // bootleg: a list below allocSize's holds only blocks smaller than allocSize (a block's list grows
     // with its size), and when FindFreeBlock finds no block from sizeForNextList's list on, those
     // lists are all empty: neither can hold the allocation, so only the lists between are searched,
     // with the same result. In a pool of many heaps with fragmented free space every heap that could
     // not take a texture walked every free block it has, 15 ms a frame in a trace.
     UINT32 searchEnd = m_ListsCount;
-    if (g_KovakTlsfNarrowSearch.load(std::memory_order_relaxed))
+    if (g_BOOTLEGTlsfNarrowSearch.load(std::memory_order_relaxed))
     {
         const UINT32 lowest = GetListIndex(allocSize);
         if (nextListIndex + 1 < lowest)

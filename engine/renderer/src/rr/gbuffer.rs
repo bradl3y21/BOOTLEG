@@ -1,5 +1,5 @@
 //! Watches `OMSetRenderTargets` bindings to track the title's G-buffer pass at render
-//! size (or any pass named by `KOVAK_RR_GBUFFER`), plus optional `KOVAK_RR_PROBE=<n>`
+//! size (or any pass named by `BOOTLEG_RR_GBUFFER`), plus optional `BOOTLEG_RR_PROBE=<n>`
 //! binding dump to inspect target formats on unknown scenes/builds.
 
 use std::collections::BTreeMap;
@@ -110,7 +110,7 @@ fn tracking_map<'a>(
 fn probe_frames() -> Option<u64> {
     static FRAMES: OnceLock<Option<u64>> = OnceLock::new();
     let frames = (*FRAMES.get_or_init(|| {
-        let val = std::env::var("KOVAK_RR_PROBE").or_else(|_| std::env::var("DARNER_RR_PROBE")).ok()?;
+        let val = std::env::var("BOOTLEG_RR_PROBE").or_else(|_| std::env::var("DARNER_RR_PROBE")).ok()?;
         match val.trim().parse::<u64>().ok()? {
             0 => None,
             1 => Some(120),
@@ -121,7 +121,7 @@ fn probe_frames() -> Option<u64> {
 }
 
 fn probe_dir() -> PathBuf {
-    std::env::var_os("KOVAK_RR_PROBE_DIR")
+    std::env::var_os("BOOTLEG_RR_PROBE_DIR")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
@@ -252,8 +252,8 @@ fn record_probe(frame: u64, slots: &[Slot], depth_resource: usize, depth_format:
             .map_or(0, |d| d.as_secs());
         let path = probe_dir().join(format!("rr-gbuffer-{secs}.txt"));
         match std::fs::write(&path, body) {
-            Ok(()) => tracing::info!(path = %path.display(), frames = format_args!("{start}..={end}"), "KOVAK_RR_PROBE: wrote G-buffer bindings"),
-            Err(e) => tracing::warn!(path = %path.display(), "KOVAK_RR_PROBE: write failed: {e}"),
+            Ok(()) => tracing::info!(path = %path.display(), frames = format_args!("{start}..={end}"), "BOOTLEG_RR_PROBE: wrote G-buffer bindings"),
+            Err(e) => tracing::warn!(path = %path.display(), "BOOTLEG_RR_PROBE: write failed: {e}"),
         }
     }
 }

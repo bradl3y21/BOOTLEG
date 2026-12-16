@@ -339,13 +339,13 @@ pub(crate) struct Module {
     /// Pixel blocks where the lowerer proved the quad executes together.
     whole_quad: HashSet<usize>,
     /// A pixel program ([`Self::set_pixel_stage`]): what the passes of
-    /// `KOVAK_GFX_REG_OPT` are for.
+    /// `BOOTLEG_GFX_REG_OPT` are for.
     pixel_stage: bool,
-    /// `KOVAK_ABI_WIDE_LOADS` and `KOVAK_GFX_REG_OPT` as this module takes
+    /// `BOOTLEG_ABI_WIDE_LOADS` and `BOOTLEG_GFX_REG_OPT` as this module takes
     /// them (`None`: as the environment says); tests set both ways.
     abi_wide: Option<bool>,
     gfx_reg: Option<bool>,
-    /// `KOVAK_WAVE_UNIFORM_OPT` as this module takes it, and whether the
+    /// `BOOTLEG_WAVE_UNIFORM_OPT` as this module takes it, and whether the
     /// host is NVIDIA's for it (`None`: as the process says).
     wave_uniform: Option<(bool, bool)>,
     /// Legacy products made in their exact form (`0 x anything = 0`) only
@@ -1280,7 +1280,7 @@ impl Module {
         self.blocks.len()
     }
 
-    /// Instructions made so far (`KOVAK_F16_NATIVE`'s operation counts).
+    /// Instructions made so far (`BOOTLEG_F16_NATIVE`'s operation counts).
     pub fn inst_count(&self) -> usize {
         self.insts.len()
     }

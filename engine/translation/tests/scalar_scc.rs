@@ -2,11 +2,11 @@
 //! the signed overflow of the operation (GFX10 ISA), which a later
 //! instruction may read like any other SCC.
 
-use kovak_shader::dxbc::Container;
-use kovak_shader::native::{
+use bootleg_shader::dxbc::Container;
+use bootleg_shader::native::{
     ComputeIo, HwStage, NativeProgram, ResourceType, RootParam, RootType, StageIo, UsedResource,
 };
-use kovak_shader::{emit, io, ir, resource, structure};
+use bootleg_shader::{emit, io, ir, resource, structure};
 
 const S_ENDPGM: u32 = 0xBF81_0000;
 

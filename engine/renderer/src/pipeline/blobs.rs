@@ -237,14 +237,14 @@ pub(super) fn label_now() -> String {
 }
 
 /// A creation of this thread, listed in [`CALLS`] until dropped.
-struct Call(u32, u64, #[allow(dead_code)] kovak_tracy::Zone);
+struct Call(u32, u64, #[allow(dead_code)] bootleg_tracy::Zone);
 
 fn call(what: &'static str, name: &str) -> Call {
     let (thread, since) = (crate::host::thread_id(), crate::host::now_us());
     let label = LABEL.with(|l| l.borrow().clone());
-    let zone = kovak_tracy::Zone::at(match what {
-        "load" => kovak_tracy::location!("pipeline: load"),
-        _ => kovak_tracy::location!("pipeline: create"),
+    let zone = bootleg_tracy::Zone::at(match what {
+        "load" => bootleg_tracy::location!("pipeline: load"),
+        _ => bootleg_tracy::location!("pipeline: create"),
     });
     zone.text(format_args!("{label}"));
     CALLS
@@ -519,7 +519,7 @@ fn read(name: &str) -> Found {
         return Found::Blob(blob.clone());
     }
     let Some(dir) = entries() else { return Found::Absent };
-    let _zone = kovak_tracy::zone!("pipeline blob: read");
+    let _zone = bootleg_tracy::zone!("pipeline blob: read");
     let began = Instant::now();
     let bytes = std::fs::read(path_of(dir, name));
     let found = match bytes {
@@ -654,7 +654,7 @@ impl Attempt<'_> {
     /// The descriptor and everything it references must outlive this call.
     pub(super) unsafe fn create(
         &self,
-        desc: kovak_shader::emit::host::PipelineDesc<'_>,
+        desc: bootleg_shader::emit::host::PipelineDesc<'_>,
     ) -> windows::core::Result<ID3D12PipelineState> {
         let mode = if self.cached.is_some() { "load" } else { "make" };
         // SAFETY: the caller supplies a live descriptor for this attempt.
@@ -749,7 +749,7 @@ pub(super) fn pipeline(
         return Ok(pso);
     }
     let asked = Instant::now();
-    let getting = kovak_tracy::zone!("pipeline blob: get from the host");
+    let getting = bootleg_tracy::zone!("pipeline blob: get from the host");
     // SAFETY: a live pipeline; the blob is copied out before it is let go.
     let blob = unsafe { pso.GetCachedBlob() }.map(|blob| {
         // SAFETY: the blob's own bytes, alive until it is released.
@@ -1006,7 +1006,7 @@ fn send(job: Job) -> bool {
         let mut writers = Vec::with_capacity(count);
         for i in 0..count {
             let (sender, jobs) = channel();
-            let worker = std::thread::Builder::new().name(format!("kovak-pipeline-blobs-{i}")).spawn(move || {
+            let worker = std::thread::Builder::new().name(format!("bootleg-pipeline-blobs-{i}")).spawn(move || {
                 // At the compiling workers' priority while the title is held
                 // for its pipelines, so the queue they fill is written as
                 // fast; below the title's threads in play
@@ -1048,7 +1048,7 @@ fn send(job: Job) -> bool {
 
 /// Writes to a unique temporary path beside the entry, then renames it when whole.
 fn write(dir: &Path, index: &DiskIndex, name: &str, blob: &[u8], replace: bool) {
-    let _zone = kovak_tracy::zone!("pipeline blob: write");
+    let _zone = bootleg_tracy::zone!("pipeline blob: write");
     let path = path_of(dir, name);
     let key = parse_hex(name);
     if !replace && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() > HEADER as u64) {
@@ -1220,7 +1220,7 @@ mod tests {
 
     #[test]
     fn scan_uses_metadata_and_load_validates_payload() -> std::io::Result<()> {
-        let root = std::env::temp_dir().join(format!("kovak-blob-scan-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("bootleg-blob-scan-{}", std::process::id()));
         std::fs::create_dir(&root)?;
         let name = "01000000000000000000000000000000";
         let key = parse_hex(name).unwrap();
@@ -1261,7 +1261,7 @@ mod tests {
 
     #[test]
     fn flush_waits_for_writes_on_every_shard() -> std::io::Result<()> {
-        let root = std::env::temp_dir().join(format!("kovak-blob-writers-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("bootleg-blob-writers-{}", std::process::id()));
         std::fs::create_dir(&root)?;
         use_pipeline_cache(root.clone());
         let dir = entries().expect("pipeline cache has an entries directory");

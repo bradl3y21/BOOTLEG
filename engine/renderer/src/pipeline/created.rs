@@ -1057,7 +1057,7 @@ mod tests {
     #[test]
     fn text_keys_append_once_per_line_and_read_as_a_set() -> io::Result<()> {
         let nonce = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!("kovak-keys-{}-{nonce}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("bootleg-keys-{}-{nonce}", std::process::id()));
         append_keys(&path, &["one".to_owned(), "two".to_owned()])?;
         append_keys(&path, &["one".to_owned()])?;
         assert_eq!(std::fs::read(&path)?, b"one\ntwo\none\n");
@@ -1071,7 +1071,7 @@ mod tests {
         use std::os::windows::fs::OpenOptionsExt;
 
         let nonce = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("kovak-locked-{}-{nonce}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("bootleg-locked-{}-{nonce}", std::process::id()));
         std::fs::create_dir(&dir)?;
         assert_eq!(load_disk(&dir)?.shaders_whole, 0);
         let shader = dir.join(SHADERS_FILE);
@@ -1095,7 +1095,7 @@ mod tests {
     #[test]
     fn append_replaces_an_incomplete_tail_and_writes_the_tag_once() -> std::io::Result<()> {
         let nonce = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("kovak-created-{}-{nonce}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("bootleg-created-{}-{nonce}", std::process::id()));
         std::fs::create_dir(&dir)?;
         let path = dir.join(SHADERS_FILE);
         let large = vec![3; 2 * 1024 * 1024];

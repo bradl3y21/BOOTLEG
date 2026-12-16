@@ -2,7 +2,7 @@
 //! quitting it or launching a new game first suspends it (its suspend
 //! routines run, and it has a second to save) and then ends the process.
 //! Closing the title's window does the same here; a new launch then starts
-//! `kovak` again, which waits for this process to be gone.
+//! `bootleg` again, which waits for this process to be gone.
 #![allow(non_snake_case)]
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 #![allow(clippy::too_many_arguments)]
@@ -57,7 +57,7 @@ pub extern "system" fn UnregisterAppStateChangeNotification(registration: usize)
 }
 
 /// The window procedure a title window had before ours.
-const TITLE_PROC: PCWSTR = w!("kovak.wndproc");
+const TITLE_PROC: PCWSTR = w!("bootleg.wndproc");
 
 pub extern "system" fn CreateWindowExW(
     ex_style: u32,
@@ -173,7 +173,7 @@ extern "system" fn window_proc(
     // task, taskkill without /F, a tool). A console title never sees
     // either; passed on, a WM_CLOSE reaches the title's procedure, which
     // destroys the window under the swap chain and frame generation.
-    if kovak_gpu::closes_game_window(hwnd, message, wparam) {
+    if bootleg_gpu::closes_game_window(hwnd, message, wparam) {
         end_title("window closed", Box::new(|| {}));
         return 0;
     }
@@ -189,11 +189,11 @@ extern "system" fn window_proc(
     // Alt+Enter is the layer's (a console title has no such key): the
     // window the picture is shown in becomes a borderless one over its
     // monitor, or goes back.
-    if kovak_gpu::alt_enter(hwnd, message, wparam, lparam) {
+    if bootleg_gpu::alt_enter(hwnd, message, wparam, lparam) {
         return 0;
     }
     // Mouse and keyboard (`gameinput::mnk`): buttons, the wheel, the cursor.
-    if let Some(handled) = kovak_gpu::window_input(hwnd, message, wparam, lparam) {
+    if let Some(handled) = bootleg_gpu::window_input(hwnd, message, wparam, lparam) {
         return handled;
     }
     // SAFETY: the procedure `hook` stored, called the way the system would.
@@ -207,7 +207,7 @@ extern "system" fn window_proc(
     }
 }
 
-/// The window the picture is shown in is gone (`kovak_gpu::on_window_gone`:
+/// The window the picture is shown in is gone (`bootleg_gpu::on_window_gone`:
 /// destroyed under the swap chain): the title ends as on a close, with no
 /// `std::process::exit`, whose DLL teardown would run under the frame
 /// generation threads.
@@ -248,7 +248,7 @@ pub(crate) fn end_title(why: &'static str, then: Box<dyn FnOnce() + Send>) {
     // Not on the calling thread: titles hand the suspend to their window
     // thread and wait for it inside the routine.
     std::thread::spawn(move || {
-        kovak_tracy::thread_name("kovak: title suspend routines");
+        bootleg_tracy::thread_name("bootleg: title suspend routines");
         super::placement::title_thread();
         for (_, routine, context) in suspend {
             routine(1, context as *mut c_void);
@@ -261,11 +261,11 @@ pub(crate) fn end_title(why: &'static str, then: Box<dyn FnOnce() + Send>) {
     });
 }
 
-/// Set in the environment of a relaunched `kovak`: an inherited handle
+/// Set in the environment of a relaunched `bootleg`: an inherited handle
 /// of the process it replaces.
-const RELAUNCHED_FROM: &str = "KOVAK_RELAUNCHED_FROM";
+const RELAUNCHED_FROM: &str = "BOOTLEG_RELAUNCHED_FROM";
 
-/// Starts `kovak` again with `args` (after the title has suspended); the
+/// Starts `bootleg` again with `args` (after the title has suspended); the
 /// new process waits until this one has ended.
 pub(crate) fn relaunch(args: Vec<std::ffi::OsString>) {
     use windows_sys::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
@@ -296,7 +296,7 @@ pub(crate) fn relaunch(args: Vec<std::ffi::OsString>) {
     }
 }
 
-/// In a relaunched `kovak`: waits (30 s at most) for the process it
+/// In a relaunched `bootleg`: waits (30 s at most) for the process it
 /// replaces to be gone, so the two never share the title's files.
 pub fn wait_for_previous() {
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
@@ -321,8 +321,8 @@ fn end() {
     // Release stiff DualSense triggers and stop pad rumble before ending.
     super::gameinput::shutdown();
     // Compiled host pipelines kept for the next run.
-    kovak_gpu::pipeline::save_pipeline_cache();
-    kovak_core::logging::shutdown();
+    bootleg_gpu::pipeline::save_pipeline_cache();
+    bootleg_core::logging::shutdown();
     // SAFETY: ends this process, as the console ends a suspended title.
     unsafe { TerminateProcess(GetCurrentProcess(), 0) };
 }
@@ -351,7 +351,7 @@ mod close_tests {
     use std::process::{Command, Stdio};
     use std::time::Instant;
 
-    const CHILD: &str = "KOVAK_TEST_WINDOW_LOST";
+    const CHILD: &str = "BOOTLEG_TEST_WINDOW_LOST";
 
     #[test]
     fn lost_window_suspends_once_and_has_a_deadline() {

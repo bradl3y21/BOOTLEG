@@ -67,8 +67,8 @@ impl Mode {
 /// A queued callback or provider work tied to the call that scheduled it.
 enum TaskCallback {
     Queue(Callback),
-    Completion(CompletionRoutine), // Captured before status publication (kovak #5490).
-    // Adapted from s3lverd's kovak #4913. Dropping a rejected or discarded task releases its call.
+    Completion(CompletionRoutine), // Captured before status publication (bootleg #5490).
+    // Adapted from s3lverd's bootleg #4913. Dropping a rejected or discarded task releases its call.
     AsyncWork(Arc<Call>),
     Background(Background),
 }
@@ -328,7 +328,7 @@ impl Port {
             // using the port is closed) and nothing is left to run.
             let worker = port.clone();
             std::thread::spawn(move || {
-                kovak_tracy::thread_name("xasync: serialized port");
+                bootleg_tracy::thread_name("xasync: serialized port");
                 super::placement::title_thread();
                 loop {
                     match worker.take(1000, || false) {
@@ -426,7 +426,7 @@ impl Pool {
             // Refuse before enqueueing on launch failure. A completion can
             // still use complete_call's inline fallback.
             let worker = std::thread::Builder::new().spawn(move || {
-                kovak_tracy::thread_name("xasync: worker");
+                bootleg_tracy::thread_name("xasync: worker");
                 super::placement::title_thread();
                 self.work()
             });
@@ -1084,7 +1084,7 @@ fn publish_call(
         state.pending.take()
     };
     // Read and retain before publishing: once the status is set (or `OP_CLEANUP`
-    // runs), the title may free or reuse the block and close its queue handle (kovak #5490).
+    // runs), the title may free or reuse the block and close its queue handle (bootleg #5490).
     let (completion_queue, routine, pending_work) = match pending {
         Some(pending) => (Some(pending.queue), pending.routine, Some(pending.work)),
         // SAFETY: an ordinary provider's block is live until publication.
@@ -1300,7 +1300,7 @@ pub fn pending_with(
                 let work = unsafe { &*state }.lock().unwrap_or_else(|e| e.into_inner()).0.take();
                 let (block, state) = (data.block as usize, state as usize);
                 std::thread::spawn(move || {
-                    kovak_tracy::thread_name("xasync: asynchronous work");
+                    bootleg_tracy::thread_name("xasync: asynchronous work");
                     // (Its completion can run the title's callback on this thread.)
                     super::placement::title_thread();
                     let result = work.map_or(Err(E_ABORT), |work| work());

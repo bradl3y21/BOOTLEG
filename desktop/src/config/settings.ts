@@ -1,9 +1,9 @@
 import type { Definition, LaunchOptions, PathCheckState, Paths, ProcessKind, SettingsTab } from '../types'
 
 const requiredPaths: Record<ProcessKind, (keyof Paths)[]> = {
-  play: ['gameDir', 'kovakExe', 'dataDir', 'cacheDir'],
-  shaders: ['gameDir', 'kovakExe', 'cacheDir'],
-  profile: ['kovakExe'],
+  play: ['gameDir', 'bootlegExe', 'dataDir', 'cacheDir'],
+  shaders: ['gameDir', 'bootlegExe', 'cacheDir'],
+  profile: ['bootlegExe'],
 }
 
 export function pathsReady(kind: ProcessKind, states: Record<keyof Paths, PathCheckState>): boolean {
@@ -28,11 +28,11 @@ export const pathFields: PathFieldMeta[] = [
     help: 'Folder containing game_scarlett_master.exe',
   },
   {
-    key: 'kovakExe',
-    label: 'Project Kovak Core (kovak.exe)',
-    shortLabel: 'kovak.exe',
+    key: 'bootlegExe',
+    label: 'BOOTLEG Core (bootleg.exe)',
+    shortLabel: 'bootleg.exe',
     ext: 'exe',
-    help: 'Path to kovak.exe',
+    help: 'Path to bootleg.exe',
   },
   {
     key: 'dataDir',
@@ -506,7 +506,7 @@ export const upscalingTabFields: string[] = [
 
 /** Game & everyday paths tab (launch preference + core user directories). */
 export const gameTabLaunchFields: string[] = ['gameLanguage', 'autoMinimize', 'skipIntro', 'weatherFix']
-export const gameTabPathKeys: (keyof Paths)[] = ['gameDir', 'kovakExe', 'dataDir', 'cacheDir', 'bindings']
+export const gameTabPathKeys: (keyof Paths)[] = ['gameDir', 'bootlegExe', 'dataDir', 'cacheDir', 'bindings']
 
 /** Advanced settings. */
 export const advancedEngineFields: string[] = [

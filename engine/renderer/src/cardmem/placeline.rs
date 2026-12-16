@@ -14,7 +14,7 @@ const INELIGIBLE: u64 = u64::MAX;
 
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| crate::enabled_by_default("KOVAK_PLACE_MOVE"))
+    *ON.get_or_init(|| crate::enabled_by_default("BOOTLEG_PLACE_MOVE"))
 }
 
 pub(crate) struct Mark(AtomicU64);
