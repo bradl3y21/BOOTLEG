@@ -120,6 +120,28 @@ pub fn load(data_dir: &Path) -> Result<Values> {
     Ok(parse(&read_optional(&path(data_dir))?))
 }
 
+/// Validate and canonicalize a profile's settings map against the known
+/// launcher-visible settings and their choice values.
+pub fn normalize_values(values: &Values) -> Result<Values> {
+    let defs: HashMap<_, _> = SETTINGS.iter().filter(|def| !def.ini_only()).map(|def| (def.key, def)).collect();
+    let mut out = Values::new();
+    for (key, value) in values {
+        let def = defs
+            .get(key.as_str())
+            .with_context(|| format!("Unknown setting {key}"))?;
+        ensure!(!def.at_launch(), "{key} is a launch setting");
+        if value.eq_ignore_ascii_case(DEFAULT) {
+            continue;
+        }
+        let canonical = parse_value(def, value)
+            .with_context(|| format!("Invalid value for {}: {value}", def.label))?;
+        if canonical != DEFAULT {
+            out.insert(key.clone(), canonical.to_owned());
+        }
+    }
+    Ok(out)
+}
+
 fn comment_only(line: &str) -> Option<String> {
     let (_, value) = line.split_once('=')?;
     let i = value.find([';', '#'])?;

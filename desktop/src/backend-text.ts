@@ -39,6 +39,7 @@ const formattedMessages: readonly [RegExp, string][] = [
   [/^No story saves in (.+)$/, 'No story saves in {0}'],
   [/^Cannot replace (.+)\. The active saves must be a regular directory\.$/, 'Cannot replace {0}. The active saves must be a regular directory.'],
   [/^Imported (\d+) save files\./, 'Imported {0} save files.'],
+  [/^Restored (\d+) save files\./, 'Restored {0} save files.'],
   [/ Your previous BOOTLEG saves were kept in (.+)\.$/, ' Your previous BOOTLEG saves were kept in {0}.'],
 ]
 

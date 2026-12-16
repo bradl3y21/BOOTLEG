@@ -9,8 +9,10 @@ mod hardware;
 mod mods;
 mod pcsetup;
 mod process;
+mod profiles;
 mod runtimes;
 mod save_import;
+mod save_vault;
 mod settings;
 mod updater;
 
@@ -138,6 +140,71 @@ fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values)
     reply(config::data_dir(&data_dir).and_then(|dir| settings::save(&dir, &changes)))
 }
 
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+fn profile_export(
+    state: State<'_, Launcher>,
+    data_dir: PathBuf,
+    path: PathBuf,
+    name: String,
+    hardware: String,
+    target: String,
+    note: String,
+    created_at: String,
+) -> Reply<()> {
+    let _lock = settings_write(&state.settings_io)?;
+    reply(profiles::export(&data_dir, &path, &name, &hardware, &target, &note, &created_at))
+}
+
+#[tauri::command]
+fn profile_apply(state: State<'_, Launcher>, data_dir: PathBuf, path: PathBuf) -> Reply<profiles::Applied> {
+    let _lock = settings_write(&state.settings_io)?;
+    reply(profiles::apply(&data_dir, &path))
+}
+
+#[tauri::command]
+fn profile_undo(state: State<'_, Launcher>, data_dir: PathBuf) -> Reply<profiles::Undone> {
+    let _lock = settings_write(&state.settings_io)?;
+    reply(profiles::undo(&data_dir))
+}
+
+#[tauri::command]
+fn profile_undo_info(data_dir: PathBuf) -> Option<String> {
+    profiles::undo_info(&data_dir)
+}
+
+/// Read the current play log (stdout plus stderr while the game is running),
+/// bounded so a large log cannot stall the launcher.
+fn log_tail(path: &Path, limit: usize) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = fs::File::open(path) else { return String::new() };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(limit as u64);
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return String::new();
+    }
+    let mut bytes = Vec::new();
+    if file.read_to_end(&mut bytes).is_err() {
+        return String::new();
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+#[tauri::command]
+fn read_play_log(state: State<'_, Launcher>) -> Reply<String> {
+    let logs = state.base.join("logs");
+    let limit = 8 * 1024 * 1024;
+    let mut out = log_tail(&logs.join("play.log"), limit);
+    let err = log_tail(&logs.join("play.log.err"), limit);
+    if !err.is_empty() {
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(&err);
+    }
+    reply(Ok(out))
+}
+
 #[tauri::command]
 fn load_bindings(
     state: State<'_, Launcher>,
@@ -185,6 +252,11 @@ fn start_process(
         .try_lock()
         .map_err(|_| "Runtime installation is in progress".to_owned())?;
     let _settings = state.settings_io.lock().unwrap();
+    if kind == process::Kind::Play
+        && let Err(error) = save_vault::auto_backup(&config.paths.data_dir)
+    {
+        eprintln!("save vault auto-backup skipped: {error:#}");
+    }
     reply(state.runner.start(app, &state.base, config, kind, changes))
 }
 
@@ -321,6 +393,62 @@ fn import_saves(state: State<'_, Launcher>, source: PathBuf, data_dir: PathBuf) 
         return Err("Stop the current operation before importing saves.".into());
     }
     reply(save_import::import_saves(&source, &data_dir))
+}
+
+#[tauri::command]
+fn save_vault_list(data_dir: PathBuf) -> Reply<Vec<save_vault::Snapshot>> {
+    reply(save_vault::list(&data_dir))
+}
+
+#[tauri::command]
+fn save_vault_create(
+    state: State<'_, Launcher>,
+    data_dir: PathBuf,
+    note: String,
+) -> Reply<save_vault::Snapshot> {
+    let _operation = state
+        .operations
+        .try_lock()
+        .map_err(|_| "Another launcher operation is in progress".to_owned())?;
+    let _settings = state.settings_io.lock().unwrap();
+    if state.runner.busy() {
+        return Err("Stop the current operation before snapshotting saves.".into());
+    }
+    reply(save_vault::snapshot(&data_dir, &note))
+}
+
+#[tauri::command]
+fn save_vault_restore(
+    state: State<'_, Launcher>,
+    data_dir: PathBuf,
+    id: String,
+) -> Reply<String> {
+    let _operation = state
+        .operations
+        .try_lock()
+        .map_err(|_| "Another launcher operation is in progress".to_owned())?;
+    let _settings = state.settings_io.lock().unwrap();
+    if state.runner.busy() {
+        return Err("Stop the current operation before restoring saves.".into());
+    }
+    reply(save_vault::restore(&data_dir, &id))
+}
+
+#[tauri::command]
+fn save_vault_delete(
+    state: State<'_, Launcher>,
+    data_dir: PathBuf,
+    id: String,
+) -> Reply<Vec<save_vault::Snapshot>> {
+    let _operation = state
+        .operations
+        .try_lock()
+        .map_err(|_| "Another launcher operation is in progress".to_owned())?;
+    let _settings = state.settings_io.lock().unwrap();
+    if state.runner.busy() {
+        return Err("Stop the current operation before deleting snapshots.".into());
+    }
+    reply(save_vault::remove(&data_dir, &id).and_then(|()| save_vault::list(&data_dir)))
 }
 
 #[tauri::command]
@@ -513,6 +641,11 @@ fn main() {
             save_config,
             load_settings,
             save_settings,
+            profile_export,
+            profile_apply,
+            profile_undo,
+            profile_undo_info,
+            read_play_log,
             load_bindings,
             save_bindings,
             reset_bindings,
@@ -537,6 +670,10 @@ fn main() {
             pc_fix,
             find_saves,
             import_saves,
+            save_vault_list,
+            save_vault_create,
+            save_vault_restore,
+            save_vault_delete,
         ])
         .run(tauri::generate_context!())
         .expect("BOOTLEG Launcher failed to start");

@@ -15,20 +15,54 @@ use zip::ZipArchive;
 
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
 const MAX_MEMBER: u64 = 192 * 1024 * 1024;
+const NR_DLL: &str = "nvngx_dlssnr.dll";
+// Only the pinned NR archive and its known DLLs need higher limits.
+const NR_ARCHIVE_SIZE: u64 = 745_405_590;
+const NR_MAX_MEMBER: u64 = 276_162_560;
+
+#[cfg(windows)]
+const NR_ARCHIVE: Source = Source::Archive {
+    url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip",
+    pin: Some("ccdaeed76f8a1cf4247909b11635b79aa23a727012a7baf867c8b4796f7488e4"),
+};
 
 struct Member {
     name: &'static str,
     in_archive: &'static str,
     sha256: &'static str,
+    /// An additional pinned build that may fill this slot (for example the
+    /// community sm_86 PTX rebuild of openNR 310.9.16 on RTX 20/30/40).
+    alt_sha256: Option<&'static str>,
 }
 
 impl Member {
+    fn size_limit(&self) -> u64 {
+        if self.name == NR_DLL {
+            NR_MAX_MEMBER
+        } else {
+            MAX_MEMBER
+        }
+    }
+
+    fn matches(&self, actual: &str) -> bool {
+        actual.eq_ignore_ascii_case(self.sha256)
+            || self
+                .alt_sha256
+                .is_some_and(|alt| actual.eq_ignore_ascii_case(alt))
+    }
+
     const fn new(name: &'static str, in_archive: &'static str, sha256: &'static str) -> Self {
         Self {
             name,
             in_archive,
             sha256,
+            alt_sha256: None,
         }
+    }
+
+    const fn alternate(mut self, alt_sha256: &'static str) -> Self {
+        self.alt_sha256 = Some(alt_sha256);
+        self
     }
 }
 
@@ -49,6 +83,20 @@ struct Package {
     folder: &'static str,
     source: Source,
     members: &'static [Member],
+}
+
+impl Package {
+    fn is_nr(&self) -> bool {
+        matches!(self.id, "dlss-nr" | "dlss-nr-compat")
+    }
+
+    fn download_limit(&self) -> u64 {
+        if self.is_nr() {
+            NR_ARCHIVE_SIZE
+        } else {
+            MAX_DOWNLOAD
+        }
+    }
 }
 
 const PACKAGES: &[Package] = &[
@@ -123,6 +171,33 @@ const PACKAGES: &[Package] = &[
             "",
             "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee",
         )],
+    },
+    #[cfg(windows)]
+    Package {
+        id: "dlss-nr",
+        title: "DLSS 5 Neural Rendering 310.9.16 (RTX 50, NVIDIA-signed)",
+        detail: "Experimental",
+        folder: "dlss",
+        source: NR_ARCHIVE,
+        members: &[Member::new(
+            NR_DLL,
+            "OptiScaler/streamline/nvngx_dlssnr.dll",
+            "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",
+        )],
+    },
+    #[cfg(windows)]
+    Package {
+        id: "dlss-nr-compat",
+        title: "DLSS 5 Neural Rendering 310.9.16 (RTX 20/30/40, unsigned openNR)",
+        detail: "Experimental",
+        folder: "dlss-nr-compat",
+        source: NR_ARCHIVE,
+        members: &[Member::new(
+            NR_DLL,
+            NR_DLL,
+            "cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed",
+        )
+        .alternate("749daadb43f11b2fc0bf39d92a67809978f27b9e96150b631d50fc8d1ec9e3ca")],
     },
     Package {
         id: "dlss-int8",
@@ -338,15 +413,10 @@ fn progress(app: &AppHandle, package: &Package, message: &str, bytes: u64, total
     );
 }
 
-fn hash(source: impl Read) -> Result<String> {
+fn hash(source: impl Read, limit: u64) -> Result<String> {
     let mut hash = Sha256::new();
-    std::io::copy(&mut source.take(MAX_DOWNLOAD + 1), &mut hash).and_then(|bytes| {
-        if bytes > MAX_DOWNLOAD {
-            Err(std::io::Error::other("File exceeds the download limit"))
-        } else {
-            Ok(bytes)
-        }
-    })?;
+    let bytes = std::io::copy(&mut source.take(limit + 1), &mut hash)?;
+    ensure!(bytes <= limit, "File exceeds the download limit");
     Ok(format!("{:x}", hash.finalize()))
 }
 
@@ -368,8 +438,8 @@ fn status(root: &Path, package: &Package) -> Status {
             missing.push(member.name);
         } else if !File::open(file)
             .ok()
-            .and_then(|file| hash(file).ok())
-            .is_some_and(|actual| actual.eq_ignore_ascii_case(member.sha256))
+            .and_then(|file| hash(file, member.size_limit()).ok())
+            .is_some_and(|actual| member.matches(&actual))
         {
             mismatched.push(member.name);
         }
@@ -461,8 +531,9 @@ fn download(
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(|error| problem(&error))?;
     let total = response.content_length();
+    let limit = package.download_limit();
     ensure!(
-        total.is_none_or(|bytes| bytes <= MAX_DOWNLOAD),
+        total.is_none_or(|bytes| bytes <= limit),
         "{name} exceeds the download size limit"
     );
     let mut file = NamedTempFile::new_in(dir)?;
@@ -476,10 +547,7 @@ fn download(
             break;
         }
         bytes += read as u64;
-        ensure!(
-            bytes <= MAX_DOWNLOAD,
-            "{name} exceeds the download size limit"
-        );
+        ensure!(bytes <= limit, "{name} exceeds the download size limit");
         file.write_all(&buffer[..read])?;
         if last.elapsed() >= Duration::from_millis(100) {
             progress(app, package, name, bytes, total);
@@ -494,14 +562,14 @@ fn download(
 fn stage(mut source: impl Read, parent: &Path, member: &Member) -> Result<NamedTempFile> {
     // Stage on the runtime filesystem so persisting into a subdirectory is atomic.
     let mut output = NamedTempFile::new_in(parent)?;
-    let bytes = std::io::copy(&mut source.by_ref().take(MAX_MEMBER + 1), &mut output)?;
-    ensure!(
-        bytes <= MAX_MEMBER,
-        "{} exceeds the file size limit",
-        member.name
-    );
+    let limit = member.size_limit();
+    let bytes = std::io::copy(&mut source.by_ref().take(limit + 1), &mut output)?;
+    ensure!(bytes <= limit, "{} exceeds the file size limit", member.name);
     output.seek(SeekFrom::Start(0))?;
-    verify(&hash(&mut output)?, member.sha256, member.name)?;
+    let actual = hash(&mut output, limit)?;
+    if !member.matches(&actual) {
+        verify(&actual, member.sha256, member.name)?;
+    }
     output.as_file().sync_all()?;
     Ok(output)
 }
@@ -511,15 +579,19 @@ type Staged<'a> = Vec<(&'a Member, NamedTempFile)>;
 fn extract<'a>(
     mut archive: impl Read + Seek,
     parent: &Path,
-    members: &'a [Member],
-    pin: Option<&str>,
+    package: &'a Package,
 ) -> Result<Staged<'a>> {
-    if let Some(pin) = pin {
-        verify(&hash(&mut archive)?, pin, "the runtime archive")?;
+    if let Source::Archive { pin: Some(pin), .. } = package.source {
+        verify(
+            &hash(&mut archive, package.download_limit())?,
+            pin,
+            "the runtime archive",
+        )?;
         archive.seek(SeekFrom::Start(0))?;
     }
     let mut archive = ZipArchive::new(archive).context("Opening the runtime archive")?;
-    members
+    package
+        .members
         .iter()
         .map(|member| {
             let entry = archive
@@ -549,6 +621,19 @@ fn lookup(id: &str) -> Result<&'static Package> {
         .context("Unknown runtime package")
 }
 
+fn prepare_dir(root: &Path, package: &Package) -> Result<PathBuf> {
+    let dir = root.join(package.folder);
+    fs::create_dir_all(&dir)?;
+    if package.is_nr() {
+        let other_id = if package.id == "dlss-nr" { "dlss-nr-compat" } else { "dlss" };
+        let other = root.join(other_id);
+        if other.try_exists()? && fs::canonicalize(&dir)? == fs::canonicalize(&other)? {
+            bail!("Neural Rendering requires separate runtime directories");
+        }
+    }
+    Ok(dir)
+}
+
 fn install_one(
     app: &AppHandle,
     client: &Client,
@@ -556,20 +641,19 @@ fn install_one(
     package: &Package,
     current: &Status,
 ) -> Result<()> {
-    let dir = root.join(package.folder);
-    fs::create_dir_all(&dir)?;
+    let dir = prepare_dir(root, package)?;
     let staged = match package.source {
-        Source::Archive { url, pin } => {
+        Source::Archive { url, .. } => {
             let file = download(
                 app,
                 client,
                 package,
                 &dir,
                 url,
-                "Downloading official archive",
+                if package.is_nr() { "Downloading..." } else { "Downloading official archive" },
             )?;
             progress(app, package, "Verifying archive files", 0, None);
-            extract(file, &dir, package.members, pin)?
+            extract(file, &dir, package)?
         }
         Source::Files { base } => {
             let mut staged = Vec::new();
@@ -609,7 +693,7 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>) -> Result<()> {
         return Ok(());
     }
     let mut errors = Vec::new();
-    for package in PACKAGES {
+    for package in PACKAGES.iter().filter(|package| !package.is_nr()) {
         let current = status(root, package);
         if current.status == State::Missing
             && let Err(error) = install_one(app, &client, root, package, &current)
@@ -623,9 +707,8 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>) -> Result<()> {
 
 pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Result<()> {
     let package = lookup(id)?;
-    let dir = root.join(package.folder);
     ensure!(!files.is_empty(), "Choose at least one runtime file");
-    fs::create_dir_all(&dir)?;
+    let dir = prepare_dir(root, package)?;
     let mut staged = Vec::new();
     for file in files {
         let display = file
@@ -634,17 +717,13 @@ pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Resu
             .to_string_lossy();
         progress(app, package, &format!("Verifying {display}"), 0, None);
         let mut source = File::open(file).with_context(|| format!("Opening {}", file.display()))?;
-        let actual = hash(&mut source)?;
+        let actual = hash(&mut source, package.download_limit())?;
         source.seek(SeekFrom::Start(0))?;
-        if let Some(member) = package
-            .members
-            .iter()
-            .find(|member| actual.eq_ignore_ascii_case(member.sha256))
-        {
+        if let Some(member) = package.members.iter().find(|member| member.matches(&actual)) {
             staged.push((member, stage(source, &dir, member)?));
-        } else if let Source::Archive { pin, .. } = package.source {
+        } else if matches!(package.source, Source::Archive { .. }) {
             staged.extend(
-                extract(source, &dir, package.members, pin).with_context(|| {
+                extract(source, &dir, package).with_context(|| {
                     format!(
                         "{} is not a verified file or archive for {}",
                         display, package.title
@@ -664,6 +743,17 @@ pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nr_compat_accepts_opennr_and_the_sm86_rebuild_only() {
+        let compat = lookup("dlss-nr-compat").unwrap();
+        let member = &compat.members[0];
+        assert!(member.matches("cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed"));
+        assert!(member.matches("749DAADB43F11B2FC0BF39D92A67809978F27B9E96150B631D50FC8D1EC9E3CA"));
+        assert!(!member.matches("deadbeef"));
+        let signed = lookup("dlss-nr").unwrap();
+        assert!(!signed.members[0].matches("749DAADB43F11B2FC0BF39D92A67809978F27B9E96150B631D50FC8D1EC9E3CA"));
+    }
 
     #[test]
     fn download_errors_show_a_stable_reason_without_network_details() {

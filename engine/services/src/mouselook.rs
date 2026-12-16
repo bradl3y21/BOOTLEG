@@ -49,6 +49,7 @@ static SCOPE_FOV_BITS: AtomicU32 = AtomicU32::new(0);
 static SCOPE_FOV_AT: AtomicU64 = AtomicU64::new(0);
 static SCOPE_AIMING: AtomicBool = AtomicBool::new(false);
 static SCOPE_PRECISION: AtomicBool = AtomicBool::new(false);
+static SCOPE_PRECISION_REQUESTED: AtomicBool = AtomicBool::new(false);
 /// The engine's millisecond clock (u32), as `look_pull` reads it.
 const ENGINE_TIME_MS: usize = 0x0abb_ef40;
 const UI_FRONTEND_ACTIVE: usize = 0x0984_8c01;
@@ -232,11 +233,18 @@ fn current_scope_fov() -> Option<f32> {
     (fov.is_finite() && (1.0..130.0).contains(&fov)).then_some(fov)
 }
 
+/// Sets whether scope precision is requested by the settings file; the
+/// environment variable [`BOOTLEG_SCOPE_PRECISION`] can also turn it on.
+pub fn set_scope_precision(on: bool) {
+    SCOPE_PRECISION_REQUESTED.store(on, Ordering::Release);
+}
+
 fn scope_precision_requested() -> bool {
-    matches!(
-        std::env::var("BOOTLEG_SCOPE_PRECISION").ok().as_deref().map(str::trim),
-        Some("1" | "on" | "ON" | "true" | "TRUE" | "yes" | "YES")
-    )
+    SCOPE_PRECISION_REQUESTED.load(Ordering::Acquire)
+        || matches!(
+            std::env::var("BOOTLEG_SCOPE_PRECISION").ok().as_deref().map(str::trim),
+            Some("1" | "on" | "ON" | "true" | "TRUE" | "yes" | "YES")
+        )
 }
 
 unsafe extern "C" fn viewport_from_frame(regs: *mut Regs) {
@@ -304,7 +312,7 @@ pub unsafe fn install(base: usize, sensitivity: Option<f32>, invert_y: bool, men
                 match unsafe { callhook::redirect_call(base + VIEWPORT_CALL, base + VIEWPORT_FROM_FRAME, viewport_from_frame) } {
                     Ok(()) => {
                         SCOPE_PRECISION.store(true, Ordering::Release);
-                        tracing::info!("mouse aiming: scope precision on (BOOTLEG_SCOPE_PRECISION=1)");
+                        tracing::info!("mouse aiming: scope precision on");
                     }
                     Err(error) => tracing::warn!(%error, "mouse aiming: scope precision off, camera FOV unavailable"),
                 }

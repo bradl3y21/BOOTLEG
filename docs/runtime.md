@@ -85,9 +85,13 @@ Choose **Performance overlay size** in **Graphics** or **F10 -> Picture** to res
 
 FSR is also available for both upscaler and frame generator (`frame_generator = fsr`, `frame_generation = 2x`). The benchmark figures below count native rendered frames with frame generation disabled.
 
+**DLSS 5 Neural Rendering runtimes** - Under **Runtimes**, the launcher recommends the matching experimental package when `neural_rendering = on`: `dlss-nr` (NVIDIA-signed 310.9.16 in the `dlss` folder) for RTX 50, or `dlss-nr-compat` (unsigned openNR 310.9.16 in `dlss-nr-compat`) for RTX 20/30/40. The renderer accepts the launcher's pinned openNR build or the pinned community sm_86 PTX rebuild of the same model in `dlss-nr-compat` (import it there in **Runtimes**). Neural Rendering still needs a Windows NVIDIA driver 610.88 or newer, and on 8 GB cards use a lower Neural Rendering resolution scale.
+
+**Tight VRAM on 8 GB cards** - When the card runs past its target or budget without pool refusals, BOOTLEG caps texture pressure at level 2 so distant and middle bands thin while faces, clothes and text keep their detail. Pool refusals still raise pressure to level 4, and `BOOTLEG_NEAR_THIN_OVER_BUDGET=1` restores the old behaviour of thinning the nearest band as soon as the card is over budget.
+
 ### PC Setup
 
-The launcher's **PC Setup** page checks the usual causes of crashes and low frame rates: pagefile, NVIDIA shader cache profile, which GPU runs `bootleg.exe` on PCs with two GPUs, hardware-accelerated GPU scheduling, driver version, game files, controller remappers, overlays, RAM and disk space, plus settings for your card's VRAM. **Apply all recommended** fixes them in one go (pagefile and GPU scheduling ask for administrator approval and a restart). Use Import saves to bring in existing saves; BOOTLEG backs up your current saves first.
+The launcher's **PC Setup** page checks the usual causes of crashes and low frame rates: pagefile, NVIDIA shader cache profile, which GPU runs `bootleg.exe` on PCs with two GPUs, hardware-accelerated GPU scheduling, driver version, game files, controller remappers, overlays, RAM and disk space, plus settings for your card's VRAM. **Apply all recommended** fixes them in one go (pagefile and GPU scheduling ask for administrator approval and a restart). Use Import saves to bring in existing saves; BOOTLEG backs up your current saves first. **Save Vault** keeps timestamped snapshots in `<data>\7952987A\vault`, takes an automatic pre-play backup when saves changed, and lets you restore or delete snapshots. The **Play** page's **Session Report** summarizes the latest `play.log` and copies an AI tuning prompt; **Tuning profiles** exports/imports `bootleg-profile.json` with one-step undo.
 
 ### Mods
 
@@ -113,7 +117,7 @@ Keep your current controller scheme. With the default keyboard bindings, hold **
 
 **Loadout shortcuts** - In **F10 -> Controls**, **Loadout Select** defaults to Space. Set **Loadout Heal** to R to use Zombix with Tab + R. Keep Space on Xbox X for jump and R on Xbox B for reload. **Loadout Adrenaline** can override the regular Xbox Y binding in the wheel, and **Menu Back** adds a back key in the loadout and detected game menus. These overrides are optional.
 
-**Scope precision** - Set `BOOTLEG_SCOPE_PRECISION=1` before launch to scale mouse look by the scoped camera field of view, making fine aiming through optical scopes easier without double-scaling when the title already reduces its look scale. It is opt-in and takes effect at the next start.
+**Scope precision** - Enable **Scope precision** (`scope_precision = on`) in **Settings → Controls → Input Lab** or set `BOOTLEG_SCOPE_PRECISION=1` before launch to scale mouse look by the scoped camera field of view, making fine aiming through optical scopes easier without double-scaling when the title already reduces its look scale. It is opt-in and takes effect at the next start.
 
 **Partial trigger pressure** — For a minigame that needs a steady trigger, hold **U** for LT or **O** for RT. Each starts at 50%. For a single-trigger prompt, a vehicle interaction, or a minigame that doesn't detect these keys, hold **Alt** as well (the default **RightStickMouse** modifier).
 

@@ -1,6 +1,7 @@
 import { icons } from './components/icons'
 import { evaluateVramFit } from './vram-fit'
-import { runtimePlan, vendor } from './runtime/runtimePlan'
+import { buildAiPrompt, parseSessionReport, type SessionReport } from './report'
+import { rtxGeneration, runtimePlan, vendor } from './runtime/runtimePlan'
 import { updateFrameMetrics } from './runtime/frameMetrics'
 import { renderMods, type ModChange, type ModList } from './views/mods'
 import { ShaderStats } from './runtime/shaderStats'
@@ -8,7 +9,7 @@ import './styles/mods.css'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { open } from '@tauri-apps/plugin-dialog'
+import { open, save } from '@tauri-apps/plugin-dialog'
 import {
   advancedEngineFields,
   allowsNative,
@@ -75,9 +76,12 @@ import type {
   PresetId,
   ProcessKind,
   ProcessStatus,
+  ProfileApplied,
+  ProfileUndone,
   PromptStyle,
   RuntimeProgress,
   SaveSource,
+  SaveVaultEntry,
   SetupCheck,
   SettingsTab,
   SprintMode,
@@ -164,6 +168,10 @@ let savingCount = 0
 let saveFlashText = ''
 let saveFlashTimer: number | undefined
 let ready = false
+let sessionReport: SessionReport | null = null
+let reportBusy = false
+let profileUndo: string | null = null
+let profileBusy = false
 let pathStates: Record<keyof Paths, PathCheckState> = {
   gameDir: { state: 'missing', detail: 'Checking…' },
   bootlegExe: { state: 'missing', detail: 'Checking…' },
@@ -263,6 +271,7 @@ function selectedRuntimes() {
     upscaler: settingValue('upscaler'), generator: settingValue('frame_generator'),
     generation: settingValue('frame_generation'), rr: settingValue('ray_reconstruction'),
     int8: config.launch.dlssInt8 !== 'off', unlocker: config.launch.useMfgUnlocker,
+    neuralRendering: settingValue('neural_rendering'),
   })
 }
 
@@ -1304,13 +1313,113 @@ function renderQuickGraphicsInner(): string {
     </div>
     ${renderXessBannerOnPlay()}
     ${renderMfgBannerOnPlay()}
-    ${renderVramFitInner()}`
+    ${renderVramFitInner()}
+    ${renderProfileBar()}`
 }
 
 function updateQuickGraphics(): void {
   const host = el('quick-graphics-body')
   if (host) replaceContent(host, renderQuickGraphicsInner())
   updateChrome()
+}
+
+function renderProfileBar(): string {
+  const ready = !!config.paths.dataDir
+  const disabled = !ready || profileBusy ? ' disabled' : ''
+  return `
+    <div class="profile-bar">
+      <div class="profile-copy">
+        <strong>${tx('Tuning profiles')}</strong>
+        <span>${tx('Export or import shareable tuning profiles; the last import can be undone.')}</span>
+        ${profileUndo ? `<span class="profile-undo">${esc(t('Undo available: {0}', profileUndo))}</span>` : ''}
+      </div>
+      <div class="profile-actions">
+        <button type="button" class="btn sm" data-action="profile-export"${disabled}>${icons.copy}<span>${tx('Export profile')}</span></button>
+        <button type="button" class="btn sm" data-action="profile-import"${disabled}>${icons.upload}<span>${tx('Import profile')}</span></button>
+        ${profileUndo ? `<button type="button" class="btn sm" data-action="profile-undo"${profileBusy ? ' disabled' : ''}>${icons.revert}<span>${tx('Undo last profile')}</span></button>` : ''}
+      </div>
+    </div>`
+}
+
+function renderSessionReportInner(): string {
+  const actions = `
+    <div class="report-actions">
+      <button type="button" class="btn sm" data-action="copy-ai-prompt"${reportBusy ? ' disabled' : ''}>${icons.copy}<span>${tx('Copy AI prompt')}</span></button>
+    </div>`
+  if (reportBusy && !sessionReport) {
+    return `<div class="report-empty">${tx('Reading play.log…')}</div>${actions}`
+  }
+  const r = sessionReport
+  if (!r || r.sampleCount === 0) {
+    return `<div class="report-empty">${tx('No session samples found yet. Play a session first.')}</div>${actions}`
+  }
+  const metric = (label: string, value: string): string =>
+    `<div class="report-stat"><span class="report-stat-label">${esc(label)}</span><span class="report-stat-val">${esc(value)}</span></div>`
+  const m = r.memory
+  const gb = (mb: number | null): string => (mb == null ? '—' : `${(mb / 1024).toFixed(1)} GB`)
+  const mb = (value: number | null): string => (value == null ? '—' : `${value} MB`)
+  const pressure = m?.level == null ? '—' : `${m.level} / 4`
+  const vram = m ? `${gb(m.cardMb)} / ${gb(m.budgetMb)}` : '—'
+  const draws = r.avgDraws == null ? '—' : `${Math.round(r.avgDraws).toLocaleString(getLanguage())}${r.maxDraws != null ? ` (max ${r.maxDraws.toLocaleString(getLanguage())})` : ''}`
+  const fit = r.configFit ? `${r.configFit.verdict} (${r.configFit.estimatedGb} / ${r.configFit.budgetGb} GB)` : '—'
+  const diagnosis = reportDiagnosis(r)
+  return `
+    <div class="report-grid">
+      ${metric(t('Avg FPS'), r.avgFps == null ? '—' : r.avgFps.toFixed(1))}
+      ${metric(t('Low / peak FPS'), r.minFps == null || r.maxFps == null ? '—' : `${r.minFps.toFixed(1)} / ${r.maxFps.toFixed(1)}`)}
+      ${metric(t('Avg prep'), r.avgPrep == null ? '—' : `${r.avgPrep.toFixed(1)} ms (max ${r.maxPrep?.toFixed(1) ?? '—'})`)}
+      ${metric(t('Draws / frame'), draws)}
+      ${metric(t('Card memory'), vram)}
+      ${metric(t('Min headroom'), mb(m?.minHeadroomMb ?? null))}
+      ${metric(t('Pressure level'), pressure)}
+      ${metric(t('Frame generation'), r.frameGeneration || '—')}
+      ${metric(t('Config fit'), fit)}
+      ${metric(t('Hitches / warnings / errors'), `${r.hitches} / ${r.warnings} / ${r.errors}`)}
+      ${metric(t('Samples'), String(r.sampleCount))}
+    </div>
+    <div class="report-diagnosis">${esc(diagnosis)}</div>
+    ${actions}`
+}
+
+function reportDiagnosis(r: SessionReport): string {
+  if (!r.sampleCount) return t('No session samples found yet. Play a session first.')
+  if (r.memory && ((r.memory.minHeadroomMb != null && r.memory.minHeadroomMb < 0) || (r.memory.level ?? 0) >= 2)) {
+    return t('VRAM pressure may be causing texture thinning or hitches.')
+  }
+  if ((r.avgPrep ?? 0) >= 8) {
+    return t('CPU preparation is taking a large share of frame time.')
+  }
+  return t('Dense scenes look GPU/draw-bound; VRAM stayed within budget.')
+}
+
+async function refreshSessionReport(): Promise<void> {
+  if (reportBusy) return
+  reportBusy = true
+  const host = el('session-report-body')
+  if (host) replaceContent(host, renderSessionReportInner())
+  try {
+    const text = await invoke<string>('read_play_log')
+    sessionReport = parseSessionReport(text)
+  } catch {
+    sessionReport = null
+  } finally {
+    reportBusy = false
+    const next = el('session-report-body')
+    if (next) replaceContent(next, renderSessionReportInner())
+  }
+}
+
+async function refreshProfileUndo(): Promise<void> {
+  if (!config.paths.dataDir) {
+    profileUndo = null
+  } else {
+    try {
+      profileUndo = await invoke<string | null>('profile_undo_info', { dataDir: config.paths.dataDir })
+    } catch {
+      profileUndo = null
+    }
+  }
+  if (tab === 'Play') updateQuickGraphics()
 }
 
 function renderFactsBarInner(): string {
@@ -1353,6 +1462,7 @@ function renderPlay(): string {
     onboarding: ready ? '' : renderFirstRunSetup(),
     facts: renderFactsBarInner(),
     graphics: ready ? renderQuickGraphicsInner() : '',
+    report: renderSessionReportInner(),
   })
 }
 
@@ -1647,10 +1757,13 @@ function renderDlssRuntimeCallouts(): string {
   const fg = settingValue('frame_generation')
   const fgActive = fg !== 'default' && fg !== 'off'
   const wantsXess = settingValue('upscaler') === 'xess' || (fgActive && settingValue('frame_generator') === 'xess')
+  const rtx = isNvidiaGpu() ? rtxGeneration(hardware) : null
+  const nrId = rtx === 50 ? 'dlss-nr' : rtx ? 'dlss-nr-compat' : null
   const features = [
     { enabled: wantsXess, id: 'xess', label: 'Intel XeSS 3.0.2' },
     { enabled: dlssAvailable && settingValue('ray_reconstruction') === 'on', id: 'dlss-rr', label: t('DLSS Ray Reconstruction') },
     { enabled: dlssAvailable && config.launch.dlssInt8 !== 'off', id: 'dlss-int8', label: t('DLSS INT8 Accelerator') },
+    { enabled: dlssAvailable && nrId !== null && settingValue('neural_rendering') === 'on', id: nrId, label: t('DLSS 5 Neural Rendering') },
   ]
   const unavailable = !config.paths.bootlegExe
   const disabled = unavailable || runtimeBusy || isBusyProcess() || updateInstalling
@@ -2195,6 +2308,13 @@ function renderKeybindsTab(): string {
             ${renderChoices('kb-sprint', 'sprintMode', 'Sprint Mode', b.sprintMode, sprintModeOptions)}
           </div>
         </div>
+      </div>
+    </div>
+
+    <div class="adv-section">
+      <h3 class="adv-section-title">${tx('Input Lab')}</h3>
+      <div class="flat-rows">
+        ${renderFieldByKey('scope_precision')}
       </div>
     </div>
 
@@ -3108,6 +3228,10 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
       settingsRequest++
       values = {}
       await refreshSettings()
+      void refreshProfileUndo()
+      void refreshSessionReport()
+      saveVault = null
+      void refreshSaveVault()
       if (previous) {
         setNotice(t('Data folder changed. Existing saves in "{0}" were not moved — use PC Setup → Import Saves if you want to copy them here.', previous))
       }
@@ -3474,6 +3598,9 @@ let saveSources: SaveSource[] | null = null
 let savesExtra: string | null = null
 let saveSourcesRequest = 0
 let saveSourcesNotice: typeof notice
+let saveVault: SaveVaultEntry[] | null = null
+let saveVaultBusy = false
+let saveVaultRequest = 0
 
 /** Mirrors `pcsetup::recommended_preset` (Rust): console and texture detail by VRAM. */
 function recommendedPreset(): { console: string; texture: string } | null {
@@ -3485,7 +3612,29 @@ function recommendedPreset(): { console: string; texture: string } | null {
 }
 
 async function refreshSetup(): Promise<void> {
-  await Promise.all([refreshPcChecks(), refreshSaveSources()])
+  await Promise.all([
+    refreshPcChecks(),
+    refreshSaveSources(),
+    typeof refreshSaveVault === 'function' ? refreshSaveVault() : Promise.resolve(),
+  ])
+}
+
+async function refreshSaveVault(): Promise<void> {
+  const dataDir = config.paths.dataDir
+  const request = ++saveVaultRequest
+  if (!dataDir) {
+    saveVault = []
+    return
+  }
+  try {
+    const list = await invoke<SaveVaultEntry[]>('save_vault_list', { dataDir })
+    if (request !== saveVaultRequest) return
+    saveVault = list
+  } catch {
+    if (request !== saveVaultRequest) return
+    saveVault = []
+  }
+  if (tab === 'Setup') renderPane()
 }
 
 // Folder picks can arrive while the startup PC checks are still running.
@@ -3663,7 +3812,67 @@ function renderSaves(): string {
         <button type="button" class="btn sm" id="saves-browse" data-action="saves-browse">${icons.folder}<span>${tx('Pick folder')}</span></button>
       </div>
     </section>
-    <section class="card" aria-label="${tx('Import saves')}">${rows}</section>`
+    <section class="card" aria-label="${tx('Import saves')}">${rows}</section>
+    ${typeof renderSaveVault === 'function' ? renderSaveVault() : ''}`
+}
+
+function formatVaultBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+function renderSaveVault(): string {
+  const dataDir = config.paths.dataDir
+  if (!dataDir) return ''
+  const list = saveVault ?? []
+  const busy = saveVaultBusy || !!setupBusy
+  const rows = list.length
+    ? list
+        .map(entry => {
+          const when = new Date(entry.created * 1000).toLocaleString(getLanguage())
+          const title = entry.note || (entry.auto ? t('Automatic backup before play') : t('Save snapshot'))
+          const result = setupResults['vault:' + entry.id]
+          return `
+            <article class="runtime-row">
+              <div class="runtime-info">
+                <div class="runtime-title-line">
+                  <span class="dot ok"></span>
+                  <h2 class="runtime-title">${esc(title)}</h2>
+                  <span class="runtime-tag">${entry.auto ? tx('Auto') : tx('Manual')}</span>
+                  <span class="runtime-tag">${tx('Saves: {0}', entry.slots)}</span>
+                </div>
+                <p class="runtime-detail">${esc(when)} · ${esc(formatVaultBytes(entry.bytes))} · ${tx('{0} files', entry.files)}</p>
+                ${result ? `<p class="runtime-files-note">${esc(backendText(result))}</p>` : ''}
+              </div>
+              <div class="runtime-actions" role="group" aria-label="${esc(title)}">
+                <button type="button" class="btn sm primary" data-action="vault-restore" data-id="${esc(entry.id)}" data-destination="${esc(dataDir)}"${busy ? ' disabled' : ''}>
+                  ${icons.revert}<span>${tx('Restore')}</span>
+                </button>
+                <button type="button" class="btn sm" data-action="vault-delete" data-id="${esc(entry.id)}" data-destination="${esc(dataDir)}"${busy ? ' disabled' : ''}>
+                  ${icons.close}<span>${tx('Delete')}</span>
+                </button>
+              </div>
+            </article>`
+        })
+        .join('')
+    : `<div class="empty-state">${saveVault === null ? t('Reading snapshots…') : t('No save snapshots yet.')}</div>`
+  return `
+    <section class="runtimes-header-bar">
+      <div class="runtimes-summary">
+        <div class="runtimes-summary-top">
+          <h2 class="card-title">${tx('Save Vault')}</h2>
+        </div>
+        <p class="runtime-detail">${tx('Snapshots live in your BOOTLEG data folder. One automatic backup is taken before play when saves changed; restoring also keeps your current saves.')}</p>
+      </div>
+      <div class="runtimes-top-actions">
+        <button type="button" class="btn sm primary" data-action="vault-create" data-destination="${esc(dataDir)}"${busy ? ' disabled' : ''}>
+          ${icons.shieldCheck}<span>${tx('Create snapshot')}</span>
+        </button>
+      </div>
+    </section>
+    <section class="card" aria-label="${tx('Save Vault')}">${rows}</section>`
 }
 
 function renderSetup(): string {
@@ -3842,6 +4051,106 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       }
       break
     }
+    case 'refresh-report':
+      await refreshSessionReport()
+      break
+    case 'copy-ai-prompt': {
+      if (reportBusy) break
+      if (!sessionReport) await refreshSessionReport()
+      const report = sessionReport ?? parseSessionReport('')
+      const baseDir = boot.configPath.replace(/[\\/][^\\/]+$/, '')
+      const prompt = buildAiPrompt({
+        hardware,
+        settings: values,
+        dataDir: config.paths.dataDir,
+        logsDir: baseDir ? baseDir + '\\logs' : undefined,
+        gameDir: config.paths.gameDir,
+        report,
+      })
+      await navigator.clipboard.writeText(prompt)
+      setNotice(t('Copied AI tuning prompt.'))
+      break
+    }
+    case 'profile-export': {
+      if (!config.paths.dataDir || profileBusy) break
+      await flushSettingWrites()
+      const file = await save({
+        title: t('Export BOOTLEG profile'),
+        defaultPath: 'bootleg-profile.json',
+        filters: [{ name: t('BOOTLEG profile'), extensions: ['json'] }],
+      })
+      if (typeof file !== 'string' || !file) break
+      const name = (file.split(/[\\/]/).pop() ?? 'BOOTLEG profile').replace(/\.json$/i, '')
+      const gpu = compactGpuName(hardware?.gpu)
+      const vram = hardware?.vramBytes ? ` ${(hardware.vramBytes / 2 ** 30).toFixed(0)} GB` : ''
+      try {
+        await invoke<void>('profile_export', {
+          dataDir: config.paths.dataDir,
+          path: file,
+          name,
+          hardware: `${gpu}${vram}`,
+          target: `FPS cap ${settingValue('frame_rate') === 'default' ? 'Auto' : settingValue('frame_rate')}`,
+          note: '',
+          createdAt: new Date().toISOString(),
+        })
+        setNotice(t('Profile exported: {0}', file))
+      } catch (error) {
+        setNotice(error, true)
+      }
+      break
+    }
+    case 'profile-import': {
+      if (!config.paths.dataDir || profileBusy) break
+      const file = await open({
+        title: t('Import BOOTLEG profile'),
+        multiple: false,
+        filters: [{ name: t('BOOTLEG profile'), extensions: ['json'] }],
+      })
+      if (typeof file !== 'string' || !file) break
+      await flushSettingWrites()
+      profileBusy = true
+      if (tab === 'Play') updateQuickGraphics()
+      try {
+        const applied = await invoke<ProfileApplied>('profile_apply', { dataDir: config.paths.dataDir, path: file })
+        values = applied.values
+        pendingSettingWrites = {}
+        settingsRequest++
+        profileUndo = applied.name
+        setNotice(t('Applied profile "{0}" ({1} settings changed).', applied.name, applied.changed))
+        if (tab === 'Play') updateQuickGraphics()
+        else if (tab === 'Settings' && settingsTab !== 'keybinds') refreshSettingsViewPreservingFocus()
+      } catch (error) {
+        setNotice(error, true)
+      } finally {
+        profileBusy = false
+        if (tab === 'Play') updateQuickGraphics()
+        else updateChrome()
+      }
+      break
+    }
+    case 'profile-undo': {
+      if (!config.paths.dataDir || profileBusy) break
+      await flushSettingWrites()
+      profileBusy = true
+      if (tab === 'Play') updateQuickGraphics()
+      try {
+        const undone = await invoke<ProfileUndone>('profile_undo', { dataDir: config.paths.dataDir })
+        values = undone.values
+        pendingSettingWrites = {}
+        settingsRequest++
+        profileUndo = null
+        setNotice(t('Restored settings from before "{0}".', undone.restored))
+        if (tab === 'Play') updateQuickGraphics()
+        else if (tab === 'Settings' && settingsTab !== 'keybinds') refreshSettingsViewPreservingFocus()
+      } catch (error) {
+        setNotice(error, true)
+      } finally {
+        profileBusy = false
+        if (tab === 'Play') updateQuickGraphics()
+        else updateChrome()
+      }
+      break
+    }
     case 'reload-settings':
       await refreshSettings(true)
       break
@@ -3944,6 +4253,66 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
         saveSources = null
         if (tab === 'Setup') renderPane()
         await refreshSaveSources()
+      }
+      break
+    }
+    case 'vault-create': {
+      const dataDir = config.paths.dataDir
+      if (!dataDir || saveVaultBusy || setupBusy) break
+      saveVaultBusy = true
+      renderPane()
+      try {
+        const created = await invoke<SaveVaultEntry>('save_vault_create', { dataDir, note: '' })
+        setupResults['vault:' + created.id] = t('Snapshot created.')
+        setNotice(t('Save snapshot created.'))
+        await refreshSaveVault()
+      } catch (error) {
+        setNotice(error, true)
+      } finally {
+        saveVaultBusy = false
+        if (tab === 'Setup') renderPane()
+      }
+      break
+    }
+    case 'vault-restore': {
+      const id = triggerBtn?.dataset.id ?? ''
+      const dataDir = triggerBtn?.dataset.destination
+      if (!id || !dataDir || dataDir !== config.paths.dataDir || saveVaultBusy || setupBusy || !saveVault?.some(entry => entry.id === id)) break
+      if (!window.confirm(t('Restore this snapshot? Your current saves are backed up first.'))) break
+      saveVaultBusy = true
+      renderPane()
+      try {
+        const result = await invoke<string>('save_vault_restore', { dataDir, id })
+        setupResults['vault:' + id] = result
+        setNotice(backendText(result))
+        void refreshSaveSources()
+        await refreshSaveVault()
+      } catch (error) {
+        setupResults['vault:' + id] = String(error)
+        setNotice(error, true)
+      } finally {
+        saveVaultBusy = false
+        if (tab === 'Setup') renderPane()
+      }
+      break
+    }
+    case 'vault-delete': {
+      const id = triggerBtn?.dataset.id ?? ''
+      const dataDir = triggerBtn?.dataset.destination
+      if (!id || !dataDir || dataDir !== config.paths.dataDir || saveVaultBusy || setupBusy || !saveVault?.some(entry => entry.id === id)) break
+      if (!window.confirm(t('Delete this snapshot? This cannot be undone.'))) break
+      saveVaultBusy = true
+      renderPane()
+      try {
+        const list = await invoke<SaveVaultEntry[]>('save_vault_delete', { dataDir, id })
+        saveVault = list
+        delete setupResults['vault:' + id]
+        setNotice(t('Snapshot deleted.'))
+      } catch (error) {
+        setNotice(error, true)
+      } finally {
+        saveVaultBusy = false
+        if (tab === 'Setup') renderPane()
       }
       break
     }
@@ -4663,7 +5032,10 @@ async function main(): Promise<void> {
         } else {
           setNotice(process.message, process.failed)
         }
-        if (process.kind === 'play') void refreshSettings()
+        if (process.kind === 'play') {
+          void refreshSettings()
+          void refreshSessionReport()
+        }
       }
       updateChrome()
     }),
@@ -4715,6 +5087,8 @@ async function main(): Promise<void> {
 
   void refreshReady()
   void refreshSettings()
+  void refreshSessionReport()
+  void refreshProfileUndo()
   void refreshBindings()
   if (config.paths.bootlegExe) {
     void refreshRuntimes(false)

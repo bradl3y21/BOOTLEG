@@ -93,6 +93,20 @@ test('RTX 20/30/40 cards require the built-in MFG-Unlocker for DLSS frame genera
     ['agility', 'sdl', 'dlss', 'streamline', 'mfg'],
   )
 })
+
+test('neural rendering recommends the matching RTX generation runtime', () => {
+  const withNr = ['agility', 'sdl', 'dlss', 'dlss-rr', 'dlss-int8', 'streamline', 'mfg', 'fsr', 'xess', 'dlss-nr', 'dlss-nr-compat']
+    .map(id => ({ id, status: 'Verified' }))
+  const plan = (gpu, neuralRendering, upscaler = 'dlss') =>
+    runtimePlan(withNr, { vendorId: 0x10de, gpu }, {
+      upscaler, generator: 'dlss', generation: 'off', int8: false, rr: 'off', unlocker: true, neuralRendering,
+    }).recommended.map(p => p.id)
+  assert.deepEqual(plan('NVIDIA GeForce RTX 3070 Ti', 'on'), ['agility', 'sdl', 'dlss', 'dlss-nr-compat'])
+  assert.deepEqual(plan('NVIDIA GeForce RTX 4070', 'on'), ['agility', 'sdl', 'dlss', 'dlss-nr-compat'])
+  assert.deepEqual(plan('NVIDIA GeForce RTX 5080', 'on'), ['agility', 'sdl', 'dlss', 'dlss-nr'])
+  assert.deepEqual(plan('NVIDIA GeForce RTX 3060 Ti', 'off'), ['agility', 'sdl', 'dlss'])
+  assert.deepEqual(plan('NVIDIA GeForce RTX 3060 Ti', 'on', 'off'), ['agility', 'sdl'])
+})
 test('an installed package with a mismatched hash still needs repair', () => {
   const altered = packages.map(p => ({ ...p, status: p.id === 'fsr' ? 'Installed' : p.id === 'mfg' ? 'Missing' : p.status }))
   const plan = runtimePlan(altered, { vendorId: 0x1002 }, settings)

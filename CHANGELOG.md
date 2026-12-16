@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Session Report on the Play page: parses the latest `play.log` FPS/prep/draw samples, card-memory summary, config fit, frame generation status, hitches and warnings, gives a short diagnosis, and adds **Copy AI tuning prompt** with hardware, current settings, paths and the log summary for an AI assistant.
+- Shareable tuning profiles: export the current `settings.ini` as a versioned `bootleg-profile.json`, import and apply a profile with validation and changed-count feedback, and undo the last import from a timestamped backup.
+- DLSS 5 Neural Rendering runtimes in Get Runtimes: NVIDIA-signed `dlss-nr` for RTX 50 (`dlss\`) and unsigned openNR `dlss-nr-compat` for RTX 20/30/40 (`dlss-nr-compat\`), with automatic recommendation and install callouts; the renderer and launcher also accept the pinned community sm_86 PTX rebuild (`749DAAD…`) in `dlss-nr-compat`.
+- 8 GB tight-VRAM protection: card pressure past the target or budget is capped at level 2 by default so the nearest texture band keeps detail, while pool refusals still escalate to level 4; `BOOTLEG_NEAR_THIN_OVER_BUDGET=1` restores the old level-4 behaviour.
+- Input Lab: **Scope precision** (`scope_precision`) is now a settings toggle under Settings → Controls, still overridable with `BOOTLEG_SCOPE_PRECISION=1`.
+- Save Vault: timestamped save snapshots under `<data>\7952987A\vault`, manual create/restore/delete, and an automatic pre-play backup when saves changed (keeps the newest 5 auto snapshots); restoring also keeps the current saves as a backup.
 - Low-risk QoL wave: opt-in scope precision (`BOOTLEG_SCOPE_PRECISION=1`), loadout wheel keyboard shortcuts (`LoadoutSelect`, `LoadoutHeal`, `LoadoutAdrenaline`, `MenuBack`), hold-Shift sprint and mouse control on mission cameras, Ctrl+C Focus chord, F9 performance overlay corner selector (`panel_corner`), Auto-hide mouse cursor setting (`hide_pad_cursor`, default on), and launcher.log rotation at 8 MiB.
 - Full BOOTLEG rebrand: runtime/launcher binaries, Rust crates, environment variables, launcher identifier and window branding, brand assets, scripts, workflows, docs and tests now use BOOTLEG names exclusively.
 - New BOOTLEG wordmark and charcoal/lime square mark replace the previous branding, with matching Windows icon.

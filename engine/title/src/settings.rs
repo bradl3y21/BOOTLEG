@@ -100,6 +100,9 @@ pub enum Target {
     /// Hides the mouse pointer after controller input, bringing it back on
     /// mouse or keyboard input.
     HidePadCursor,
+    /// Keeps 1:1 mouse aim linear through a zoomed scope (`bootleg_hle::mouselook`):
+    /// 0 off (default), 1 on.
+    ScopePrecision,
     /// When the performance advisor shows alerts or its limiter bar
     /// (`bootleg_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
     /// default), 2 always.
@@ -158,6 +161,7 @@ impl Target {
             Target::PerfAlerts => Some("auto"),
             Target::ColorFilter => Some("0%"),
             Target::HidePadCursor => Some("on"),
+            Target::ScopePrecision => Some("off"),
             Target::PanelCorner => Some("top-left"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity | Target::PanelScale => Some("100%"),
             Target::TreeFix => Some("off"),
@@ -195,6 +199,7 @@ impl Target {
             | Target::PanelScale
             | Target::PanelCorner
             | Target::HidePadCursor
+            | Target::ScopePrecision
             | Target::PerfAlerts
             | Target::TreeFix
             | Target::Lod(_) => false,
@@ -794,6 +799,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: SWITCH,
         when: When::Now,
         env: Some("BOOTLEG_HIDE_PAD_CURSOR"),
+    },
+    Setting {
+        key: "scope_precision",
+        page: Page::Picture,
+        label: "Scope precision",
+        about: "Experimental. Keeps 1:1 mouse aim linear through a zoomed scope instead of speeding up with full-viewport zoom.",
+        target: Target::ScopePrecision,
+        choices: SWITCH,
+        when: When::Start("scope precision hooks the title's viewport before it starts"),
+        env: Some("BOOTLEG_SCOPE_PRECISION"),
     },
     Setting {
         key: "vignette",

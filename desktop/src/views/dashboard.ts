@@ -9,9 +9,10 @@ export interface DashboardContent {
   onboarding: string
   facts: string
   graphics: string
+  report: string
 }
 
-export function renderDashboard({ ready, onboarding, facts, graphics }: DashboardContent): string {
+export function renderDashboard({ ready, onboarding, facts, graphics, report }: DashboardContent): string {
   if (!ready) {
     return `
       <div class="play-stack is-setup">
@@ -74,6 +75,16 @@ export function renderDashboard({ ready, onboarding, facts, graphics }: Dashboar
           </button>
         </div>
         <div id="quick-graphics-body">${graphics}</div>
+      </section>
+
+      <section class="quick-card report-card" id="session-report-card" aria-label="${tx('Last session report')}">
+        <div class="section-head">
+          <h2 class="section-title">${tx('Last session report')}</h2>
+          <button type="button" class="link-btn" data-action="refresh-report">
+            <span>${tx('Refresh report')}</span>${icons.refresh}
+          </button>
+        </div>
+        <div id="session-report-body">${report}</div>
       </section>
 
       <details class="play-details">

@@ -561,6 +561,7 @@ export const friendlyDescriptions: Record<string, string> = {
   panel_scale: 'Size of the F9 performance overlay. Smaller covers less of the HUD.',
   panel_corner: 'Corner of the screen the F9 performance overlay sits in.',
   hide_pad_cursor: 'Hides the pointer while you use a controller; mouse or keyboard input brings it back.',
+  scope_precision: 'Experimental. Keeps 1:1 mouse aim linear through a zoomed scope instead of speeding up with full-viewport zoom.',
   gamma: 'Adjusts brightness in shadows and midtones.',
   scaling_mode: 'Sets the render resolution when upscaling is off.',
   taa: 'Smooths jagged edges over several frames.',

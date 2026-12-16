@@ -116,6 +116,7 @@ const RUNTIME_ONLY: &[&str] = &[
     "BOOTLEG_PANEL_SCALE",
     "BOOTLEG_PANEL_CORNER",
     "BOOTLEG_HIDE_PAD_CURSOR",
+    "BOOTLEG_NEAR_THIN_OVER_BUDGET",
     "BOOTLEG_COLOR_FILTER",
     "BOOTLEG_HDR_PAPER_WHITE",
     "BOOTLEG_HDR_MAX_NITS",
@@ -730,7 +731,7 @@ mod tests {
         ];
         let env = blob_env(vars.iter().rev().map(|k| (OsString::from(k), OsString::from("v"))));
         let names: Vec<&[u8]> = env.iter().map(|(k, _)| k.as_slice()).collect();
-        assert_eq!(names, [&b"BOOTLEG_PRELOADX"[..], b"BOOTLEG_SHADER_REPLACE", b"BOOTLEG_Pipeline_Blobs", b"VKD3D_CONFIG"]);
+        assert_eq!(names, [&b"BOOTLEG_PRELOADX"[..], b"BOOTLEG_Pipeline_Blobs", b"BOOTLEG_SHADER_REPLACE", b"VKD3D_CONFIG"]);
     }
 
     #[test]
@@ -743,7 +744,7 @@ mod tests {
             decode(&bytes, &changed.identity())
         };
         for key in [
-            "BOOTLEG_NO_TEARING", "BOOTLEG_PERF_OVERLAY", "BOOTLEG_PANEL_SCALE", "BOOTLEG_PANEL_CORNER", "BOOTLEG_SCOPE_PRECISION", "BOOTLEG_OVERLAY_THEME", "BOOTLEG_DLSS_PRESET",
+            "BOOTLEG_NO_TEARING", "BOOTLEG_PERF_OVERLAY", "BOOTLEG_PANEL_SCALE", "BOOTLEG_PANEL_CORNER", "BOOTLEG_SCOPE_PRECISION", "BOOTLEG_NEAR_THIN_OVER_BUDGET", "BOOTLEG_OVERLAY_THEME", "BOOTLEG_DLSS_PRESET",
             "BOOTLEG_XESS_FG", "BOOTLEG_Input_Script", "BOOTLEG_PROMPTS", "BOOTLEG_MNK_BINDINGS", "BOOTLEG_DS_TRIGGERS",
             "BOOTLEG_DS_TRIGGER_STRENGTH", "BOOTLEG_DS_TRIGGER_RUMBLE", "BOOTLEG_DS_HAPTICS", "BOOTLEG_DS_LIGHTBAR",
             "BOOTLEG_DS_TOUCHPAD", "BOOTLEG_DS_SDL", "BOOTLEG_OWNED", "BOOTLEG_DSTORAGE_CACHE_GB", "BOOTLEG_SUBRENDER_WORKERS",

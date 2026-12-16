@@ -20,6 +20,7 @@ interface Selection {
   rr: string
   int8: boolean
   unlocker: boolean
+  neuralRendering?: string
 }
 
 /** NVIDIA RTX generation (20, 30, 40, 50) from the adapter name, when it can be read. */
@@ -53,6 +54,11 @@ export function runtimePlan(packages: Package[], gpu: Hardware | undefined, sele
   if (up === 'dlss') {
     if (selected.rr === 'on') wanted.add('dlss-rr')
     if (selected.int8) wanted.add('dlss-int8')
+  }
+  if (rtx && up !== 'off' && selected.neuralRendering === 'on') {
+    const generation = rtxGeneration(gpu)
+    if (generation === 50) wanted.add('dlss-nr')
+    else if (generation === 20 || generation === 30 || generation === 40) wanted.add('dlss-nr-compat')
   }
   if (!['default', 'off'].includes(selected.generation)) {
     wanted.add(fg)

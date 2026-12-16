@@ -97,7 +97,7 @@ Use the repository's Releases page for prebuilt downloads.
 3. Keep `bootleg-launcher.exe`, `bootleg.exe`, and `shader-replace` together.
 4. Open the launcher, choose the game folder, and install the recommended runtimes.
 
-Changes save automatically. Use Settings for graphics, controls, and paths. The launcher also provides shader preparation, mod management, and logs.
+Changes save automatically. Use Settings for graphics, controls, and paths. The launcher also provides shader preparation, mod management, logs, a Session Report with a copyable AI tuning prompt, shareable tuning profiles with undo, a Save Vault for snapshots, and Input Lab scope precision.
 
 Create an empty `bootleg-portable.txt` beside the launcher to keep its configuration there. Install updates manually as a matching launcher and runtime pair; in-app updates are disabled until a release source is configured.
 
@@ -140,7 +140,7 @@ Then:
   every change.
 ```
 
-Useful things the assistant can inspect: `data\7952987A\settings.ini`, `logs\play.log`, `docs/runtime.md`, `engine/title/src/settings.rs` (valid settings, defaults and choices), and the launcher's VRAM-fit estimator in `desktop/src/vram-fit.ts`. Always launch and check the in-game result yourself; AI suggestions are a starting point, not a guarantee. Keep a copy of a known-good profile before experimenting.
+Useful things the assistant can inspect: `data\7952987A\settings.ini`, `logs\play.log`, `docs/runtime.md`, `engine/title/src/settings.rs` (valid settings, defaults and choices), and the launcher's VRAM-fit estimator in `desktop/src/vram-fit.ts`. The launcher's **Play → Session Report → Copy AI prompt** button fills in your hardware, non-default settings, paths and the latest log summary automatically; **Tuning profiles** can export or import the result as JSON. Always launch and check the in-game result yourself; AI suggestions are a starting point, not a guarantee. Keep a copy of a known-good profile before experimenting.
 
 ## Forking & contributing
 

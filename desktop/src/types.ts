@@ -132,6 +132,23 @@ export interface Hardware {
   os: string
 }
 
+export interface ProfileApplied {
+  name: string
+  hardware: string
+  target: string
+  note: string
+  createdAt: string
+  values: Values
+  changed: number
+  total: number
+}
+
+export interface ProfileUndone {
+  restored: string
+  values: Values
+  changed: number
+}
+
 export interface ProcessStatus {
   kind: ProcessKind
   active: boolean
@@ -220,4 +237,14 @@ export interface SaveSource {
   label: string
   slots: number
   newest: number
+}
+
+export interface SaveVaultEntry {
+  id: string
+  created: number
+  slots: number
+  files: number
+  bytes: number
+  auto: boolean
+  note: string
 }
