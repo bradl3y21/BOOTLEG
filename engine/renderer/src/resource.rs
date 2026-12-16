@@ -1300,6 +1300,8 @@ pub(crate) struct HostTexture {
     /// in, which holds the views' reads and the copies out of it). None
     /// for a title texture's host copy.
     rest: Option<u32>,
+    /// It lies in the alias pool's heap (`crate::poolheap::pooled`).
+    pooled: bool,
 }
 
 /// The layouts of a host texture's subresources ([`HostTexture::layouts`]):
@@ -2021,6 +2023,7 @@ impl HostTexture {
         let bytes = host_bytes(desc);
         HOST_TEXTURES[0].fetch_add(1, Relaxed);
         HOST_TEXTURES[1].fetch_add(bytes, Relaxed);
+        let pooled = crate::poolheap::pooled(&texture);
         HostTexture {
             layouts: std::sync::Mutex::new(Layouts { all: layout, each: Vec::new() }),
             shape: shape_of(&texture, &desc),
@@ -2034,6 +2037,7 @@ impl HostTexture {
             casts: Box::default(),
             cast_viewed: std::sync::atomic::AtomicBool::new(false),
             rest: None,
+            pooled,
         }
     }
 
@@ -2061,6 +2065,11 @@ impl HostTexture {
     /// ([`HostTexture::rest`]).
     pub(crate) fn rest(&self) -> Option<u32> {
         self.rest
+    }
+
+    /// Whether it lies in the alias pool's heap, sharing its memory.
+    pub(crate) fn pooled(&self) -> bool {
+        self.pooled
     }
 
     /// The layout each of its subresources has after the lists submitted

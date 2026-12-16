@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ported correctness fixes reviewed in VIctory Bogdy V2.4.0 and their upstream GPL sources: thick 3D texture mip chains per depth slab (upstream #4123/#3845), zero-fill for pooled textures discarded into readable layouts (upstream #6026/#6271), second-chance retention of ownerless descriptor views (upstream #3237/#3438), legacy barrier holding for depth twins and owned textures (larp f93a07e9), and FSR host-resource resolution before input transitions (vodka-rdna 1.4.1-pre.2). These reduce shared-heap and stale-view artifacts; they are not a confirmed fix for the remaining moving-car shadow flicker.
 - Session Report on the Play page: parses the latest `play.log` FPS/prep/draw samples, card-memory summary, config fit, frame generation status, hitches and warnings, gives a short diagnosis, and adds **Copy AI tuning prompt** with hardware, current settings, paths and the log summary for an AI assistant.
 - Shareable tuning profiles: export the current `settings.ini` as a versioned `bootleg-profile.json`, import and apply a profile with validation and changed-count feedback, and undo the last import from a timestamped backup.
 - DLSS 5 Neural Rendering runtimes in Get Runtimes: NVIDIA-signed `dlss-nr` for RTX 50 (`dlss\`) and unsigned openNR `dlss-nr-compat` for RTX 20/30/40 (`dlss-nr-compat\`), with automatic recommendation and install callouts; the renderer and launcher also accept the pinned community sm_86 PTX rebuild (`749DAAD…`) in `dlss-nr-compat`.

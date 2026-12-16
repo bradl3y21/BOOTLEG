@@ -544,6 +544,9 @@ struct Views {
     shapes: usize,
     /// Table entries that have no resource to release them, oldest first.
     ownerless: std::collections::VecDeque<(u32, u32)>,
+    /// One bit an entry: an entry of [`Views::ownerless`] asked for again
+    /// since it was queued or last passed over ([`Views::entry_kept`]).
+    asked_again: Vec<u64>,
 }
 
 /// Bound constant and placed views that do not fit in a compact record.
@@ -558,6 +561,7 @@ static VIEWS: std::sync::Mutex<Views> = std::sync::Mutex::new(Views {
     free: Vec::new(),
     shapes: 0,
     ownerless: std::collections::VecDeque::new(),
+    asked_again: Vec::new(),
 });
 const VIEW_TAG: u32 = u32::from_le_bytes(*b"vVIE");
 
@@ -896,36 +900,59 @@ impl Views {
         self.entry_kept(view, ownerless_cap())
     }
 
+    /// [`entry`](Self::entry), keeping at most `cap` entries of views
+    /// without a resource (0: all).
+    ///
+    /// Past the cap the oldest entry goes, unless the title asked for its
+    /// view again since it was queued: that one is queued again (a second
+    /// chance) and the next oldest is looked at (larp #3237). By age alone, a
+    /// view the title was still using went, as on a drive back into an area
+    /// seen before, and its slots then read as no view. The cap is unchanged.
     fn entry_kept(&mut self, view: View, cap: usize) -> [u32; 2] {
-        let i = match self.index.get(&view) {
-            Some(&i) => i,
-            None => {
-                let i = match self.free.pop() {
-                    Some(i) => {
-                        self.list[i as usize].0 = view.clone();
-                        i
-                    }
-                    None => {
-                        self.list.push((view.clone(), 1));
-                        self.list.len() as u32 - 1
-                    }
-                };
-                for r in view.resources().into_iter().filter(|&r| r != 0) {
-                    self.by_resource.entry(r).or_default().push(i);
+        let ownerless = matches!(view, View::Constant(..) | View::Placed(..));
+        if let Some(&i) = self.index.get(&view) {
+            if ownerless && cap != 0 {
+                let (word, bit) = (i as usize / 64, 1u64 << (i % 64));
+                if self.asked_again.len() <= word {
+                    self.asked_again.resize(word + 1, 0);
                 }
-                let ownerless = matches!(view, View::Constant(..) | View::Placed(..));
-                self.index.insert(view, i);
-                if ownerless {
-                    self.ownerless.push_back((i, self.list[i as usize].1));
-                    if self.ownerless.len() > cap
-                        && let Some((old, generation)) = self.ownerless.pop_front()
-                    {
-                        self.free_ownerless(old, generation);
-                    }
-                }
+                self.asked_again[word] |= bit;
+            }
+            return [i, self.list[i as usize].1];
+        }
+        let i = match self.free.pop() {
+            Some(i) => {
+                self.list[i as usize].0 = view.clone();
                 i
             }
+            None => {
+                self.list.push((view.clone(), 1));
+                self.list.len() as u32 - 1
+            }
         };
+        for r in view.resources().into_iter().filter(|&r| r != 0) {
+            self.by_resource.entry(r).or_default().push(i);
+        }
+        self.index.insert(view, i);
+        if ownerless {
+            if let Some(word) = self.asked_again.get_mut(i as usize / 64) {
+                *word &= !(1u64 << (i % 64));
+            }
+            // Room is made before the new entry is queued, so it is never
+            // the one passed over to.
+            while cap != 0 && self.ownerless.len() >= cap {
+                let Some((old, generation)) = self.ownerless.pop_front() else { break };
+                let (word, bit) = (old as usize / 64, 1u64 << (old % 64));
+                let current = self.list.get(old as usize).is_some_and(|&(_, g)| g == generation);
+                if current && self.asked_again.get(word).is_some_and(|bits| bits & bit != 0) {
+                    self.asked_again[word] &= !bit;
+                    self.ownerless.push_back((old, generation));
+                } else {
+                    self.free_ownerless(old, generation);
+                }
+            }
+            self.ownerless.push_back((i, self.list[i as usize].1));
+        }
         [i, self.list[i as usize].1]
     }
 
@@ -1020,6 +1047,7 @@ pub(crate) fn views_kept() -> [u64; 8] {
         views.free.len() as u64,
         views.list.capacity() as u64 * each
             + views.index.len() as u64 * each * 3 / 2
+            + views.asked_again.capacity() as u64 * 8
             + views.shapes.next_multiple_of(SHAPE_PAGE) as u64 * shape
             // (The index: a page for each shape until all its pages are touched.)
             + (views.shapes as u64 * 4096).min(SHAPES as u64 * 8),
@@ -2155,6 +2183,7 @@ mod placed_view_tests {
             free: Default::default(),
             shapes: 0,
             ownerless: Default::default(),
+            asked_again: Vec::new(),
         }
     }
 
@@ -2179,6 +2208,33 @@ mod placed_view_tests {
         assert_ne!(generation, next);
         assert!(views.pool_view_keys(resource).is_empty());
         assert_eq!(views.pool_view_keys(300), [u64::from(next) << 32 | u64::from(index)]);
+    }
+
+    #[test]
+    fn past_the_cap_a_view_asked_for_again_gets_a_second_chance() {
+        let mut views = empty_views();
+        let view = |n: u64| View::Constant(16 * (n + 1), 16);
+        for n in 0..4 {
+            views.entry_kept(view(n), 4);
+        }
+        // View 0 is asked for again, so view 1, the oldest not asked for, goes.
+        views.entry_kept(view(0), 4);
+        views.entry_kept(view(4), 4);
+        assert!(views.index.contains_key(&view(0)));
+        assert!(!views.index.contains_key(&view(1)));
+        // Its chance is used up: it goes in its turn.
+        for n in 5..9 {
+            views.entry_kept(view(n), 4);
+        }
+        assert!(!views.index.contains_key(&view(0)));
+        assert_eq!((views.index.len(), views.ownerless.len()), (4, 4));
+        // Every view asked for again still keeps the cap.
+        for n in 5..9 {
+            views.entry_kept(view(n), 4);
+        }
+        views.entry_kept(view(9), 4);
+        assert_eq!((views.index.len(), views.ownerless.len()), (4, 4));
+        assert!(!views.index.contains_key(&view(5)) && views.index.contains_key(&view(9)));
     }
 
     #[test]
