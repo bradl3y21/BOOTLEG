@@ -263,6 +263,10 @@ fn mode() -> Mode {
 /// bound to, and has the layer's frame threads bound as they start. Called
 /// once, before any title code runs.
 pub fn start() {
+    let physical = bound_to()
+        .map(|mask| mask.count_ones() as usize)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(0, |n| n.get()));
+    kovak_gpu::list::set_stream_topology(physical, background_ecores_count());
     if let Some(mask) = bound_to() {
         kovak_gpu::set_frame_threads(mask.count_ones() as usize);
         kovak_gpu::on_frame_thread(frame_thread);

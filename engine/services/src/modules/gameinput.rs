@@ -390,6 +390,22 @@ fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     keys
 }
 
+/// The performance advisor's key (F11): dismisses an alert for the session or
+/// toggles the always-on limiter bar. Only keys the settings menu leaves reach it.
+fn alert_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
+    const ALERT_KEY: u8 = 0x7A;
+    static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let held = keys.iter().any(|k| k.virtual_key == ALERT_KEY);
+    if HELD.swap(held, Ordering::Relaxed) != held && held {
+        TAKEN.store(kovak_gpu::overlay::advisor::hotkey(), Ordering::Relaxed);
+    }
+    if held && TAKEN.load(Ordering::Relaxed) {
+        keys.retain(|k| k.virtual_key != ALERT_KEY);
+    }
+    keys
+}
+
 /// Diagnostics: F6 captures the next frame with its targets
 /// (`kovak_gpu::capture::key`); F8, while the pass recorder is on
 /// (`kovak_gpu::passrec`), starts or stops its continuous recording. The
@@ -1617,6 +1633,7 @@ impl Hub {
         let keys = record_keys(keys);
         let host_pad = joined_input(mode, &pads, hid_ps_pad);
         let (pad, keys) = menu_input(host_pad, perf_key(keys));
+        let keys = alert_key(keys);
         let events = self.state().poll(&self.devices, pad, keys);
         stats::polled();
         self.deliver(events);

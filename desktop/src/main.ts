@@ -1,4 +1,5 @@
 import { icons } from './components/icons'
+import { evaluateVramFit } from './vram-fit'
 import { runtimePlan, vendor } from './runtime/runtimePlan'
 import { updateFrameMetrics } from './runtime/frameMetrics'
 import { renderMods, type ModChange, type ModList } from './views/mods'
@@ -934,6 +935,27 @@ function formatSliderReadout(
   key: string,
   val: string,
 ): { text: string; isDefault: boolean; index: number; min: number; max: number; pct: number } {
+  const hdrDefaults: Record<string, string> = {
+    hdr_peak_brightness: '1000',
+    hdr_black_level: '50',
+    hdr_brightness: '50',
+    hdr_paper_white: '150',
+  }
+  if (key in hdrDefaults) {
+    const choices = definitions.get(key)?.choices ?? []
+    const fallback = hdrDefaults[key]
+    const current = val === 'default' ? fallback : val
+    const idx = Math.max(0, choices.indexOf(current))
+    const unit = key === 'hdr_peak_brightness' || key === 'hdr_paper_white' ? ' nits' : ''
+    return {
+      text: val === 'default' ? `${current}${unit} (auto)` : `${current}${unit}`,
+      isDefault: val === 'default',
+      index: idx,
+      min: 0,
+      max: Math.max(0, choices.length - 1),
+      pct: choices.length > 1 ? (idx / (choices.length - 1)) * 100 : 0,
+    }
+  }
   if (key === 'first_person_fov') {
     return fovSlider(definitions.get(key)?.choices ?? [], val, t('Default'))
   }
@@ -1204,6 +1226,32 @@ function renderXessBannerOnPlay(): string {
     </div>`
 }
 
+function renderVramFitInner(): string {
+  const fit = evaluateVramFit(hardware, config.launch, settingValue)
+  const pct = fit.budgetGb > 0 ? Math.min(100, (fit.estimatedGb / fit.budgetGb) * 100) : 0
+  const color = fit.verdict === 'over' ? '#e35d6a' : fit.verdict === 'tight' ? '#e0a63f' : '#5cc98b'
+  const verdict = fit.verdict === 'over' ? t('Over budget') : fit.verdict === 'tight' ? t('Tight fit') : t('Fits')
+  const reasons = fit.reasons.map(r => `<div class="vram-fit-reason">${esc(t(r))}</div>`).join('')
+  const trim = fit.trims.length
+    ? `<button type="button" class="btn small" data-vram-trim="1">${esc(t('Trim to fit'))}</button>`
+    : ''
+  return `
+    <div class="vram-fit" style="margin:10px 0 14px;padding:10px 12px;border:1px solid var(--border,#333);border-radius:8px;background:var(--panel,#181818)">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <strong>${esc(t('Approx. VRAM fit'))}</strong>
+        <span style="color:${color};font-weight:600">${esc(verdict)}</span>
+      </div>
+      <div style="height:8px;border-radius:4px;background:rgba(128,128,128,.25);overflow:hidden;margin:7px 0 5px">
+        <div style="height:100%;width:${pct.toFixed(1)}%;background:${color}"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;opacity:.85">
+        <span>${esc(t('{0} of {1} GB usable budget', fit.estimatedGb.toFixed(2), fit.budgetGb.toFixed(2)))}</span>
+        <span>${esc(t('GPU {0} GB', fit.totalGb.toFixed(0)))}</span>
+      </div>
+      ${reasons}${trim}
+    </div>`
+}
+
 function renderQuickGraphicsInner(): string {
   const up = settingValue('upscaler')
   const fg = settingValue('frame_generation')
@@ -1255,7 +1303,8 @@ function renderQuickGraphicsInner(): string {
       )}
     </div>
     ${renderXessBannerOnPlay()}
-    ${renderMfgBannerOnPlay()}`
+    ${renderMfgBannerOnPlay()}
+    ${renderVramFitInner()}`
 }
 
 function updateQuickGraphics(): void {
@@ -1323,7 +1372,8 @@ function renderTitleSettingRow(def: Definition): string {
   let controlHtml = ''
   let cellClass = 'setting-control-cell'
 
-  if (!isRes && (def.key === 'upscaler_sharpening' || def.key === 'gamma' || def.key === 'first_person_fov')) {
+  if (!isRes && (def.key === 'upscaler_sharpening' || def.key === 'gamma' || def.key === 'first_person_fov'
+    || def.key === 'hdr_peak_brightness' || def.key === 'hdr_black_level' || def.key === 'hdr_brightness' || def.key === 'hdr_paper_white')) {
     const sl = formatSliderReadout(def.key, current)
     controlHtml = `
       <div class="slider-control">
@@ -2185,6 +2235,7 @@ function drawSettingsTabContent(): void {
 
   if (settingsTab === 'graphics') {
     replaceContent(host, `
+      ${renderVramFitInner()}
       <div class="flat-rows">${graphicsTabFields.map(renderFieldByKey).join('')}</div>
       <div class="adv-section">
         <h3 class="adv-section-title">${esc(t('Post-Processing & Screen Effects'))}</h3>
@@ -4209,6 +4260,16 @@ function wireEvents(): void {
         drawSettingsTabContent()
         const canvas = el('canvas')
         if (canvas) canvas.scrollTop = 0
+      } else if (button.dataset.vramTrim !== undefined) {
+        const fit = evaluateVramFit(hardware, config.launch, settingValue)
+        for (const trim of fit.trims) {
+          if (trim.launch) setLaunchOptionValue(trim.key as keyof LaunchOptions, trim.value)
+          else saveTitleSetting(trim.key, trim.value)
+        }
+        await flushSettingWrites(t('Trimmed to fit VRAM'))
+        refreshSettingsViewPreservingFocus()
+        updateQuickGraphics()
+        return
       } else if (button.dataset.action) {
         await runAction(button.dataset.action, button)
       } else if (button.dataset.pick) {
@@ -4354,6 +4415,10 @@ function wireEvents(): void {
         syncSliderInPlace(key)
       } else if (key === 'gamma') {
         saveTitleSetting(key, String(idx), undefined, 180)
+        syncSliderInPlace(key)
+      } else if (key.startsWith('hdr_') && key !== 'hdr') {
+        const choices = definitions.get(key)?.choices ?? []
+        saveTitleSetting(key, choices[idx] ?? 'default', undefined, 180)
         syncSliderInPlace(key)
       }
     } else if (target.dataset.kbRange && bindingsState) {

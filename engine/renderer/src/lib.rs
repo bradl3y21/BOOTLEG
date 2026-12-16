@@ -85,6 +85,7 @@ pub use copystat::Counting;
 pub mod descriptor;
 pub mod device;
 mod draw;
+pub use draw::world_drawn_for;
 mod drivercache;
 pub mod dxgi;
 pub mod fence;

@@ -300,6 +300,8 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PanelScale => parse_panel_scale_env(&text),
         Target::ColorFilter => parse_color_filter_env(&text),
+        Target::HdrPaperWhite => kovak_gpu::hdr::parse_paper_white(&text).map(f64::from),
+        Target::PerfAlerts => None,
         Target::TreeFix | Target::Lod(_) => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
     };
     match value {
@@ -356,6 +358,10 @@ fn ours(target: Target, value: Option<f64>) {
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
         Target::ColorFilter => kovak_gpu::color_filter::ask(value),
+        Target::HdrPaperWhite => kovak_gpu::hdr::ask_paper_white(value.map(|v| v as f32)),
+        Target::PerfAlerts => kovak_gpu::overlay::advisor::set_mode(
+            kovak_gpu::overlay::advisor::Mode::from_setting(value),
+        ),
         Target::PanelScale => kovak_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         // Read once, before the title runs, by `runtime` through [`start_value`].
         Target::TreeFix | Target::Lod(_) => {}
@@ -377,7 +383,8 @@ fn ours_status(target: Target) -> String {
         Target::FrameGenerator => kovak_gpu::dlssfg::status(),
         Target::TextureDetail => kovak_gpu::cardmem::texture_drop_status(),
         Target::DisplayMode => kovak_gpu::display_mode_status(),
-        Target::Hdr => kovak_gpu::hdr::status(),
+        Target::Hdr | Target::HdrPaperWhite => kovak_gpu::hdr::status(),
+        Target::PerfAlerts => kovak_gpu::overlay::advisor::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
         Target::ColorFilter => kovak_gpu::color_filter::status(),
@@ -861,11 +868,13 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::ScreenEffect(_)
             | Target::DisplayMode
             | Target::Hdr
+            | Target::HdrPaperWhite
             | Target::DrawScale
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::ColorFilter
             | Target::PanelScale
+            | Target::PerfAlerts
             | Target::TreeFix
             | Target::Lod(_) => None,
         }
@@ -904,11 +913,13 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::ScreenEffect(_)
             | Target::DisplayMode
             | Target::Hdr
+            | Target::HdrPaperWhite
             | Target::DrawScale
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::ColorFilter
             | Target::PanelScale
+            | Target::PerfAlerts
             | Target::TreeFix
             | Target::Lod(_) => {}
         }
@@ -1030,6 +1041,9 @@ pub unsafe fn applying(block: *mut u8) {
                 }
             }
         }
+    }
+    if let Some(o) = s.opts.iter().find(|o| o.def.key == "frame_rate") {
+        kovak_gpu::overlay::advisor::note_frame_cap(o.written().or(o.title).map(|v| v.round() as u32));
     }
     if let Some(scale) = draw_scale {
         // SAFETY: `block` is writable (`BLOCK_SIZE` bytes) per caller contract.
@@ -1324,6 +1338,7 @@ unsafe fn hand_over(manager: usize) {
         return;
     }
     if let Some(fps) = live_frame_rate {
+        kovak_gpu::overlay::advisor::note_frame_cap(fps);
         kovak_gpu::frame::apply_live_fps(fps);
     }
     // SAFETY: the manager's vtable and its set slot (the table); the set

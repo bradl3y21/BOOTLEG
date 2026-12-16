@@ -453,6 +453,10 @@ export const graphicsTabFields: string[] = [
   'console',
   'display_mode',
   'hdr',
+  'hdr_peak_brightness',
+  'hdr_black_level',
+  'hdr_brightness',
+  'hdr_paper_white',
   'resolution',
   'ultrawide',
   'allowTearing',
@@ -464,6 +468,7 @@ export const graphicsTabFields: string[] = [
   'first_person_fov',
   'perfOverlay',
   'panel_scale',
+  'perf_alerts',
   'hidePipelineBanner',
 ]
 
@@ -528,6 +533,11 @@ export const advancedOverrideFields: string[] = ['mfgUnlocker', 'ultimateEdition
 export const friendlyDescriptions: Record<string, string> = {
   display_mode: 'Press Alt+Enter to switch between windowed and borderless.',
   hdr: 'Turn on HDR in Windows first. Restart the game to apply.',
+  hdr_peak_brightness: "Set this to your display's peak brightness in nits.",
+  hdr_black_level: 'Lower gives deeper blacks in HDR.',
+  hdr_brightness: 'Overall brightness in HDR; highlights stay under peak.',
+  hdr_paper_white: 'HUD and overlay brightness in HDR, in nits.',
+  perf_alerts: 'Auto warns when VRAM, memory or shader compiling hurts FPS (F11 hides it).',
   resolution: 'Higher resolutions look sharper and use more video memory.',
   frame_rate: 'Limits FPS for steadier motion.',
   upscaler: 'Boosts FPS by rendering fewer pixels.',

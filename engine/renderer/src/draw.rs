@@ -2069,6 +2069,56 @@ pub(crate) fn drawn() -> u64 {
     DRAW_COUNTERS.iter().map(|s| s.drawn.load(Ordering::Relaxed)).sum()
 }
 
+/// The present thread classifies each frame once for capture and HDR.
+/// Only the timestamp crosses to the settings thread. Zero means no world,
+/// so a run starting at the epoch is stored as 1.
+struct WorldDraws {
+    last: AtomicU64,
+    since_ms: AtomicU64,
+    epoch: std::sync::OnceLock<std::time::Instant>,
+}
+
+impl WorldDraws {
+    const fn new() -> Self {
+        Self {
+            last: AtomicU64::new(0),
+            since_ms: AtomicU64::new(0),
+            epoch: std::sync::OnceLock::new(),
+        }
+    }
+
+    fn presented(&self, drawn: u64) -> bool {
+        let frame_draws = drawn.saturating_sub(self.last.swap(drawn, Ordering::Relaxed));
+        let world = frame_draws >= 500;
+        if world != (self.since_ms.load(Ordering::Relaxed) != 0) {
+            let stamp = if world {
+                self.epoch.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 1
+            } else {
+                0
+            };
+            self.since_ms.store(stamp, Ordering::Release);
+        }
+        world
+    }
+
+    fn elapsed(&self) -> Option<std::time::Duration> {
+        let start = self.since_ms.load(Ordering::Acquire).checked_sub(1)?;
+        Some(self.epoch.get()?.elapsed().saturating_sub(std::time::Duration::from_millis(start)))
+    }
+}
+
+static WORLD: WorldDraws = WorldDraws::new();
+
+/// Whether the latest present followed at least 500 host draws.
+pub(crate) fn presented(drawn: u64) -> bool {
+    WORLD.presented(drawn)
+}
+
+/// How long the title has drawn its world continuously, excluding menus and loading.
+pub fn world_drawn_for() -> Option<std::time::Duration> {
+    WORLD.elapsed()
+}
+
 /// The draws traced since the last present (diagnostics builds, with
 /// debug logging for this module): logged when the frame comes out black.
 #[cfg(feature = "diagnostics")]

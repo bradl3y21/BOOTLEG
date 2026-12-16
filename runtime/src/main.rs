@@ -227,6 +227,13 @@ fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
     kovak_core::logging::init();
+    struct LogFlushGuard;
+    impl Drop for LogFlushGuard {
+        fn drop(&mut self) {
+            kovak_core::logging::flush();
+        }
+    }
+    let _log_flush = LogFlushGuard;
     // The baseline launcher inspects this marker before starting a v3 binary
     // on older CPUs. Leave custom builds targeting a lower baseline alone.
     #[cfg(all(
@@ -312,7 +319,11 @@ fn main() -> Result<()> {
             run::run(&exe, unimplemented, strict, execute, console, stream_budget, card_budget, &title_args)
         }
         Command::Config => show_config(),
-        Command::Nvprofile => std::process::exit(kovak_hle::nvprofile::command()),
+        Command::Nvprofile => {
+            let status = kovak_hle::nvprofile::command();
+            kovak_core::logging::flush();
+            std::process::exit(status)
+        }
     }
 }
 

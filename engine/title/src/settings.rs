@@ -77,6 +77,9 @@ pub enum Target {
     DisplayMode,
     /// HDR10 output (`kovak_gpu::hdr::ask_hdr`): 0 off (SDR), 1 on (HDR10).
     Hdr,
+    /// Nits the title's interface planes and the layer's overlays are
+    /// shown at on an HDR10 output (`kovak_gpu::hdr::ask_paper_white`).
+    HdrPaperWhite,
     /// Composite draw distance scale (`lod_scale`, `grass_lod`, and inverse
     /// `small_cull_threshold` for `< 100%`) applied dynamically to un-overridden fields.
     DrawScale,
@@ -88,6 +91,10 @@ pub enum Target {
     ColorFilter,
     /// F9 performance overlay size relative to the monitor's text scale.
     PanelScale,
+    /// When the performance advisor shows alerts or its limiter bar
+    /// (`kovak_gpu::overlay::advisor::Mode`): 0 off, 1 auto (problems only,
+    /// default), 2 always.
+    PerfAlerts,
     /// Instanced vegetation (trees, bushes, foliage, clutter) drawn as full models further out
     /// (`runtime` `lod`): 0 off, else the multiplier of each batch's own distances.
     TreeFix,
@@ -137,6 +144,8 @@ impl Target {
             Target::ScreenEffect(_) => Some("on"),
             Target::DisplayMode => Some("borderless"),
             Target::Hdr => Some("off"),
+            Target::HdrPaperWhite => Some("150"),
+            Target::PerfAlerts => Some("auto"),
             Target::ColorFilter => Some("0%"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity | Target::PanelScale => Some("100%"),
             Target::TreeFix => Some("off"),
@@ -166,10 +175,12 @@ impl Target {
             | Target::ScreenEffect(_)
             | Target::DisplayMode
             | Target::Hdr
+            | Target::HdrPaperWhite
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::ColorFilter
             | Target::PanelScale
+            | Target::PerfAlerts
             | Target::TreeFix
             | Target::Lod(_) => false,
         }
@@ -362,6 +373,26 @@ const COLOR_FILTER_REDUCTION: &[Choice] = &[
     c("75%", 75.0),
     c("100%", 100.0),
 ];
+/// Nits for the title's HDR peak brightness.
+const HDR_PEAKS: &[Choice] = &[
+    c("400", 400.0), c("500", 500.0), c("600", 600.0), c("700", 700.0), c("800", 800.0),
+    c("900", 900.0), c("1000", 1000.0), c("1100", 1100.0), c("1200", 1200.0), c("1300", 1300.0),
+    c("1400", 1400.0), c("1500", 1500.0), c("1600", 1600.0), c("1700", 1700.0), c("1800", 1800.0),
+    c("1900", 1900.0), c("2000", 2000.0), c("2500", 2500.0), c("3000", 3000.0), c("4000", 4000.0),
+];
+/// The title's 0 to 100 HDR sliders, in steps of 5.
+const HDR_LEVELS: &[Choice] = &[
+    c("0", 0.0), c("5", 5.0), c("10", 10.0), c("15", 15.0), c("20", 20.0), c("25", 25.0),
+    c("30", 30.0), c("35", 35.0), c("40", 40.0), c("45", 45.0), c("50", 50.0), c("55", 55.0),
+    c("60", 60.0), c("65", 65.0), c("70", 70.0), c("75", 75.0), c("80", 80.0), c("85", 85.0),
+    c("90", 90.0), c("95", 95.0), c("100", 100.0),
+];
+/// Nits for the interface's white on an HDR10 output (BT.2408 puts it at 203).
+const HDR_PAPER_WHITES: &[Choice] = &[
+    c("80", 80.0), c("100", 100.0), c("120", 120.0), c("150", 150.0), c("180", 180.0),
+    c("203", 203.0), c("250", 250.0), c("300", 300.0), c("400", 400.0), c("500", 500.0),
+];
+const PERF_ALERTS: &[Choice] = &[c("auto", 1.0), c("always", 2.0), c("off", 0.0)];
 /// The title's quality levels (its enum table 0x146D70D18 also has
 /// Custom 4 and Special 5, which are not offered).
 const QUALITY: &[Choice] = &[c("low", 0.0), c("medium", 1.0), c("high", 2.0), c("ultra", 3.0)];
@@ -490,6 +521,46 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("on", 1.0)],
         when: When::Start("the title queries HDR capability once at startup"),
         env: Some("KOVAK_HDR"),
+    },
+    Setting {
+        key: "hdr_peak_brightness",
+        page: Page::Picture,
+        label: "HDR peak brightness",
+        about: "Brightest highlights in HDR, in nits. Set it to your display's peak brightness. The game's default is 1000.",
+        target: field(0x484, Kind::U32),
+        choices: HDR_PEAKS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "hdr_black_level",
+        page: Page::Picture,
+        label: "HDR black level",
+        about: "How dark the shadows get in HDR. Lower gives deeper blacks. The game's default is 50.",
+        target: field(0x488, Kind::U32),
+        choices: HDR_LEVELS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "hdr_brightness",
+        page: Page::Picture,
+        label: "HDR brightness",
+        about: "Overall brightness of the picture in HDR. Highlights stay under the peak brightness. The game's default is 50.",
+        target: field(0x474, Kind::U32),
+        choices: HDR_LEVELS,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "hdr_paper_white",
+        page: Page::Picture,
+        label: "HDR HUD brightness",
+        about: "Brightness of the HUD, the game's menus and the F9 and F10 overlays in HDR, in nits. The default is 150.",
+        target: Target::HdrPaperWhite,
+        choices: HDR_PAPER_WHITES,
+        when: When::Now,
+        env: Some("KOVAK_HDR_PAPER_WHITE"),
     },
     Setting {
         key: "frame_rate",
@@ -879,6 +950,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: PANEL_SCALES,
         when: When::Now,
         env: Some("KOVAK_PANEL_SCALE"),
+    },
+    Setting {
+        key: "perf_alerts",
+        page: Page::Picture,
+        label: "Perf Alerts",
+        about: "Auto warns only when VRAM, memory or shader compiling hurts FPS (F11 hides it). Always shows what limits FPS at the top. Off: none.",
+        target: Target::PerfAlerts,
+        choices: PERF_ALERTS,
+        when: When::Now,
+        env: None,
     },
     untested("desired_fps", "Desired frame rate", "A frame rate the title keeps beside the cap; no reader of it was found.", 0x49c, Kind::U32, &[c("30", 30.0), c("40", 40.0), c("60", 60.0)], When::Now),
     untested("directional_shadow_quality", "Sun shadow quality", "Quality of the sun's shadows.", 0x4a0, Kind::I32, QUALITY, When::Reset),

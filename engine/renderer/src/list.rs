@@ -3001,5 +3001,8 @@ pub(crate) fn submitted_as(this: This) -> This {
     if thin::on() { thin::submitted_as(this) } else { this }
 }
 
+pub use thin::{set_stream_topology, update_dstorage_pressure};
+pub(crate) use thin::DetileQueued;
+
 #[cfg(test)]
 mod wait_tests;
