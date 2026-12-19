@@ -74,6 +74,7 @@
 //! steps aside meanwhile, and DLSS does not take over.
 
 use std::collections::VecDeque;
+use std::sync::atomic::Ordering::{AcqRel, Acquire};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, OnceLock};
 use std::time::{Duration, Instant};
@@ -271,6 +272,90 @@ pub fn ask_generator(which: Option<u32>) {
     );
 }
 
+/// The base-FPS guard (`frame_generation_guard`): pauses frame generation when the title's own
+/// frame rate stays below 30 FPS and resumes it when it stays above 40 FPS. Off unless asked.
+/// Ported from PengVIn's `BaseRate` (crates/pengvin-vk/src/vk/framegen.rs, GPL-3.0-or-later).
+static GUARD: AtomicBool = AtomicBool::new(false);
+/// Whether the guard currently holds frame generation paused.
+static GUARD_PAUSED: AtomicBool = AtomicBool::new(false);
+static GUARD_RATE: Mutex<GuardRate> = Mutex::new(GuardRate::new());
+
+/// The title's own presents measured for the base-FPS guard: one window per second or more,
+/// crossing below 30 FPS (3 windows to pause) or above 40 FPS (2 windows to resume), and a gap of
+/// 250 ms or more (a load, a menu, an alt-tab) starts the window over.
+struct GuardRate {
+    last: Option<Instant>,
+    elapsed: Duration,
+    frames: u32,
+    streak: u32,
+}
+
+impl GuardRate {
+    const fn new() -> Self {
+        Self { last: None, elapsed: Duration::ZERO, frames: 0, streak: 0 }
+    }
+
+    fn clear(&mut self) {
+        *self = Self::new();
+        GUARD_PAUSED.store(false, std::sync::atomic::Ordering::Release);
+    }
+
+    fn presented(&mut self, now: Instant) {
+        let Some(last) = self.last.replace(now) else { return };
+        let delta = now.duration_since(last);
+        if delta >= Duration::from_millis(250) {
+            *self = Self { last: Some(now), ..Self::new() };
+            return;
+        }
+        self.elapsed += delta;
+        self.frames += 1;
+        if self.elapsed < Duration::from_secs(1) {
+            return;
+        }
+        let fps = f64::from(self.frames) / self.elapsed.as_secs_f64();
+        self.elapsed = Duration::ZERO;
+        self.frames = 0;
+        let paused = GUARD_PAUSED.load(Acquire);
+        let crossing = if paused { fps > 40.0 } else { fps < 30.0 };
+        self.streak = if crossing { self.streak + 1 } else { 0 };
+        if self.streak >= if paused { 2 } else { 3 } {
+            self.streak = 0;
+            GUARD_PAUSED.store(!paused, std::sync::atomic::Ordering::Release);
+            tracing::info!(fps, paused = !paused, "frame generation guard: base rate changed");
+        }
+    }
+}
+
+/// Asks for the base-FPS guard (`frame_generation_guard`): 1 on, 0 off, from any thread. Off
+/// clears any pause at once.
+pub fn ask_guard(on: bool) {
+    if GUARD.swap(on, AcqRel) != on {
+        tracing::info!(on, "frame generation guard: {}", if on { "on" } else { "off" });
+        if !on {
+            held(&GUARD_RATE).clear();
+        }
+    }
+}
+
+/// Whether the base-FPS guard is on.
+pub fn guard_asked() -> bool {
+    GUARD.load(Acquire)
+}
+
+/// Whether the base-FPS guard currently holds frame generation paused.
+pub fn guard_paused() -> bool {
+    GUARD_PAUSED.load(Acquire)
+}
+
+/// For the settings menu: whether the guard holds frame generation paused, else empty.
+pub fn guard_status() -> String {
+    if guard_paused() {
+        "Paused: the title is below 30 FPS and resumes once it stays above 40 FPS.".to_owned()
+    } else {
+        String::new()
+    }
+}
+
 /// Multiplier (`2..=4`) requested via `settings.ini` when `frame_generator = xess`
 /// (`3`) and `frame_generation` is non-zero (`1..=3` generated frames), else `0`.
 pub(crate) fn asked_xess_multiplier() -> u32 {
@@ -361,6 +446,11 @@ fn wanted() -> (Generator, u32) {
         return (Generator::Fsr, 0);
     }
     let generator = chosen();
+    // The base-FPS guard's pause: count 0 turns generation off the same clean way the menu's
+    // "off" does, and the next present after the guard resumes turns it on again.
+    if GUARD_PAUSED.load(Acquire) {
+        return (generator, 0);
+    }
     match OFFERED[generator.index()].get() {
         Some(Ok(most)) if can(generator) => (generator, asked().min(most_now(generator, *most))),
         _ => (generator, 0),
@@ -1607,6 +1697,12 @@ pub(crate) fn present(
     if crate::xefg::presents() {
         // Intel's swap chain generates (`crate::xefg`): one generator at a time.
         return false;
+    }
+    // The base-FPS guard samples every title present before `wanted` is asked.
+    if GUARD.load(Acquire) {
+        held(&GUARD_RATE).presented(Instant::now());
+    } else if GUARD_PAUSED.load(Acquire) {
+        held(&GUARD_RATE).clear();
     }
     let target = wanted();
     // DLSS: Streamline generates, presents and paces.

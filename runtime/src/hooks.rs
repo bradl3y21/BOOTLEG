@@ -2302,8 +2302,19 @@ pub fn settings(blake3_hex: &str, base: usize) {
             false
         }
     };
+    // The saved HDR calibration's launch timing (HDR on only). It hooks the manager's `update`
+    // too when active, so a diagnostics build's call counter stays off that entry then (this
+    // hook does the count instead).
+    let hdr_hooked = crate::hdr_calibration::install(blake3_hex, base);
+    #[cfg(not(feature = "diagnostics"))]
+    let _ = hdr_hooked;
     #[cfg(feature = "diagnostics")]
-    {
+    if hdr_hooked {
+        tracing::debug!(
+            "hook: frame_settings_mgr_update at title+{:#x} (HDR calibration; calls counted there)",
+            m.update.rva
+        );
+    } else {
         let f = &m.update;
         // SAFETY: as above.
         match unsafe {
@@ -2314,6 +2325,43 @@ pub fn settings(blake3_hex: &str, base: usize) {
         }
     }
     bootleg_hle::settings::hooked(m, live);
+}
+
+/// Keeps the quarter-size scene copy bound in the underwater glass pass's set-up (`glass_scene`),
+/// when it is a build we have the test's bytes for: the pass-type test is replaced by one that
+/// also reads the set-up's flag asking for the copy, so glass no longer masks the scene with its
+/// black default underwater (#2158). Call before the title runs.
+pub fn glass_scene(blake3_hex: &str, base: usize) {
+    if env_off("BOOTLEG_GLASS_SCENE_FIX") {
+        tracing::info!("hook: underwater glass fix disabled by BOOTLEG_GLASS_SCENE_FIX");
+        return;
+    }
+    let Some(g) = bootleg_game::hooks::hooks(blake3_hex).and_then(|h| h.glass_scene.as_ref()) else {
+        tracing::info!("hook: none for this build (underwater glass scene): left as it is");
+        return;
+    };
+    // `lea eax, [rsi-0xB]; and al, 0xDF; or al, dil`: zero, for the `je` after it, when the pass
+    // type in esi is 0xB or 0x2B and the flag in dil is clear. Only al is tested: the set-up's
+    // five callers pass 0xB, 0xC, 0xE and 0x2B.
+    const KEEP: [u8; 8] = [0x8D, 0x46, 0xF5, 0x24, 0xDF, 0x40, 0x08, 0xF8];
+    // SAFETY: the table is for this exact image (its hash), mapped at `base`; the old bytes are
+    // compared with the image before the write, and no title threads run yet.
+    match unsafe { bootleg_loader::patch(base + g.default_test, g.default_test_code, &KEEP) } {
+        Ok(()) => tracing::info!(
+            "hook: underwater glass keeps the quarter-size scene copy (title+{:#x})",
+            g.default_test
+        ),
+        Err(e) => tracing::warn!("hook: underwater glass not fixed: {e}"),
+    }
+}
+
+/// Whether an opt-out environment variable (`BOOTLEG_*_FIX=0`) turns a patch off. Unset or any
+/// other value leaves it on.
+fn env_off(var: &str) -> bool {
+    match std::env::var(var).ok().as_deref().map(str::trim) {
+        Some("0" | "off" | "false" | "no" | "OFF" | "FALSE" | "NO") => true,
+        _ => false,
+    }
 }
 
 /// Holds the title's world LOD scale at the value the layer's `lod_scale`

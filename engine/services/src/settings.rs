@@ -281,13 +281,16 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "2" if s.target == Target::TextureDetail => Some(2.0),
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
         },
-        Target::RayReconstruction | Target::ScreenEffect(_) | Target::Hdr | Target::HidePadCursor | Target::ScopePrecision => {
-            match text.trim().to_ascii_lowercase().as_str() {
-                "0" | "off" | "false" | "no" => Some(0.0),
-                "1" | "on" | "true" | "yes" => Some(1.0),
-                _ => None,
-            }
-        }
+        Target::RayReconstruction
+        | Target::ScreenEffect(_)
+        | Target::Hdr
+        | Target::HidePadCursor
+        | Target::ScopePrecision
+        | Target::FrameGenerationGuard => match text.trim().to_ascii_lowercase().as_str() {
+            "0" | "off" | "false" | "no" => Some(0.0),
+            "1" | "on" | "true" | "yes" => Some(1.0),
+            _ => None,
+        },
         Target::DisplayMode => match text.trim().to_ascii_lowercase().as_str() {
             "windowed" | "window" | "0" => Some(0.0),
             "borderless" | "borderless-fullscreen" | "borderless_fullscreen" | "fullscreen" | "exclusive" | "1" => {
@@ -341,6 +344,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::FrameGeneration => {
             bootleg_gpu::dlssfg::ask(value.unwrap_or(0.0) as u32);
         }
+        Target::FrameGenerationGuard => bootleg_gpu::dlssfg::ask_guard(value.is_some_and(|v| v >= 0.5)),
         Target::Upscaler => bootleg_gpu::dlss::ask_upscaler(value.map(|v| v as u32)),
         Target::UpscalerScale => bootleg_gpu::dlss::ask_scale(value.unwrap_or(0.5)),
         Target::Sharpening => bootleg_gpu::sharpen::ask(value.unwrap_or(0.2)),
@@ -397,6 +401,7 @@ fn ours_status(target: Target) -> String {
         Target::RayReconstruction => bootleg_gpu::rr::status(),
         Target::NeuralRendering | Target::NeuralRenderingScale => bootleg_gpu::dlss::nr::status(),
         Target::FrameGenerator => bootleg_gpu::dlssfg::status(),
+        Target::FrameGenerationGuard => bootleg_gpu::dlssfg::guard_status(),
         Target::TextureDetail => bootleg_gpu::cardmem::texture_drop_status(),
         Target::DisplayMode => bootleg_gpu::display_mode_status(),
         Target::Hdr | Target::HdrPaperWhite => bootleg_gpu::hdr::status(),
@@ -883,6 +888,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::NeuralRenderingHook
             | Target::FrameGeneration
             | Target::FrameGenerator
+            | Target::FrameGenerationGuard
             | Target::TextureDetail
             | Target::FirstPerson
             | Target::FirstPersonFov
@@ -932,6 +938,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::NeuralRenderingHook
             | Target::FrameGeneration
             | Target::FrameGenerator
+            | Target::FrameGenerationGuard
             | Target::TextureDetail
             | Target::FirstPerson
             | Target::FirstPersonFov

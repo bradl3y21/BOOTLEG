@@ -502,6 +502,7 @@ export const upscalingTabFields: string[] = [
   'upscaler_sharpening',
   'frame_generation',
   'frame_generator',
+  'frame_generation_guard',
   'useMfgUnlocker',
   'reflex',
 ]
@@ -547,6 +548,7 @@ export const friendlyDescriptions: Record<string, string> = {
   upscaler_sharpener: 'RCAS reduces halos. CAS brings out fine detail.',
   frame_generation: 'Adds extra frames for smoother motion.',
   frame_generator: 'DLSS needs an RTX card. FSR works on most GPUs.',
+  frame_generation_guard: 'Pauses frame generation below 30 FPS and resumes above 40 FPS.',
   reflex: 'Reduces the delay between input and what you see.',
   texture_detail: 'Lower this if you run out of video memory.',
   motion_blur: 'Blurs movement to make it look smoother.',

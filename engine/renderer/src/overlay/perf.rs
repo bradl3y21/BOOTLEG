@@ -332,6 +332,35 @@ pub(super) fn frame_lows(times: impl ExactSizeIterator<Item = f32>) -> Option<[f
     ])
 }
 
+/// Pacing jitter over consecutive frame times (ms): the mean and the 95th percentile
+/// (nearest-rank) of the absolute change between one frame time and the next. `None` below three
+/// frames (two changes). Same measures as PengVIn's benchmark `pacing_jitter_ms` /
+/// `pacing_p95_delta_ms` (GPL-3.0-or-later).
+pub(super) fn frame_pacing(times: impl ExactSizeIterator<Item = f32>) -> Option<[f32; 2]> {
+    let times: Vec<f32> = times.collect();
+    if times.len() < 3 {
+        return None;
+    }
+    let mut deltas: Vec<f32> = times.windows(2).map(|w| (w[1] - w[0]).abs()).collect();
+    let mean = deltas.iter().sum::<f32>() / deltas.len() as f32;
+    deltas.sort_by(f32::total_cmp);
+    let idx = ((deltas.len() * 95).div_ceil(100)).saturating_sub(1);
+    Some([mean, deltas[idx]])
+}
+
+#[cfg(test)]
+#[test]
+fn frame_pacing_mean_and_p95_match_the_sorted_deltas() {
+    assert_eq!(frame_pacing([16.0, 17.0].into_iter()), None);
+    assert_eq!(frame_pacing([16.0, 17.0, 19.0].into_iter()), Some([1.5, 2.0]));
+    // Steady 16.7 ms frames add no jitter; one 33 ms frame does.
+    let steady: Vec<f32> = vec![16.7; 200];
+    assert_eq!(frame_pacing(steady.into_iter()).map(|[j, _]| j < 1e-4), Some(true));
+    let hitch: Vec<f32> = (0..100).map(|i| if i % 10 == 9 { 32.0 } else { 16.0 }).collect();
+    let [jitter, p95] = frame_pacing(hitch.into_iter()).expect("100 frames");
+    assert!(jitter > 0.1 && p95 >= 15.5, "jitter {jitter}, p95 {p95}");
+}
+
 #[cfg(test)]
 #[test]
 fn frame_lows_match_the_sorted_tail_across_cutoffs_and_ties() {
@@ -811,6 +840,14 @@ mod sampler {
                     rows.push(line(label, "-", Tone::Dim));
                 }
             }
+            // Pacing: how much one frame time changes from the last (mean and p95 of the absolute
+            // change), over the recent frame times the graph holds.
+            if let Some([jitter, p95]) = super::frame_pacing(self.times.iter().copied()) {
+                let ms = |ms: f32| if ms >= 9.995 { format!("{ms:.0}") } else { format!("{ms:.2}") };
+                rows.push(line("jitter", format!("{} ms  p95 {}", ms(jitter), ms(p95)), Tone::Value));
+            } else {
+                rows.push(line("jitter", "-", Tone::Dim));
+            }
             if let Some(d) = limiter {
                 limiter_rows(&mut rows, &d);
             }
@@ -912,6 +949,16 @@ mod sampler {
             assert_eq!(rows[0], line("VRAM", "used 8.0 GB", Tone::Value));
         }
 
+        #[test]
+        fn jitter_row_fits_columns() {
+            for (jitter, p95) in [(0.0f32, 0.0f32), (0.42, 1.23), (9.99, 12.5), (123.4, 999.0)] {
+                let ms = |ms: f32| if ms >= 9.995 { format!("{ms:.0}") } else { format!("{ms:.2}") };
+                let row = line("jitter", format!("{} ms  p95 {}", ms(jitter), ms(p95)), Tone::Value);
+                let value = &row.spans[1];
+                assert!(row.spans[0].text.len() < value.column as usize);
+                assert_eq!(value.column as usize + value.text.len(), COLUMNS as usize);
+            }
+        }
         #[test]
         fn vram_rows_fit_columns() {
             for capacity in [96u64, 128, 192] {

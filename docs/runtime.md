@@ -79,11 +79,13 @@ For Series S DLAA, select an output resolution up to 2560×1440, then choose DLS
 
 On either profile, DLSS at 1920×1080 uses 1920×1080 for DLAA, 1280×720 for Quality and 960×544 for Performance. Scaled modes round to whole 16-pixel tiles to keep reflection buffers aligned. The launcher shows the expected input size beside each mode. Press F9 to see the game’s actual render and output sizes. The separate DLSS model preset changes how DLSS processes the image.
 
-Choose **Performance overlay size** in **Graphics** or **F10 -> Picture** to resize the F9 panel from 75% to 200%. The panel shrinks to fit smaller windows. The default is 100%. **Performance overlay corner** (`panel_corner` / `BOOTLEG_PANEL_CORNER`) moves it between `top-left` (default), `top-right`, `bottom-left` and `bottom-right`. An explicit `BOOTLEG_PANEL_SCALE` value such as `125%` overrides the saved size.
+Choose **Performance overlay size** in **Graphics** or **F10 -> Picture** to resize the F9 panel from 75% to 200%. The panel shrinks to fit smaller windows. The default is 100%. **Performance overlay corner** (`panel_corner` / `BOOTLEG_PANEL_CORNER`) moves it between `top-left` (default), `top-right`, `bottom-left` and `bottom-right`. An explicit `BOOTLEG_PANEL_SCALE` value such as `125%` overrides the saved size. The full panel also shows a `jitter` row: the mean and p95 of the absolute change between consecutive frame times over the recent frames the graph holds.
 
 **XeSS frame generation** — Install **Intel XeSS** under **Runtimes**, set **Frame generation** to **2x**, then select **XeSS** as the **Frame generator** on NVIDIA or AMD. Restart the game. You can keep DLSS as your upscaler. This selects Intel’s swap chain and skips MFG Unlocker. It does not load a separate XeSS engine from an external SM86 pack.
 
 FSR is also available for both upscaler and frame generator (`frame_generator = fsr`, `frame_generation = 2x`). The benchmark figures below count native rendered frames with frame generation disabled.
+
+**Frame generation guard** (`frame_generation_guard = on` / `BOOTLEG_FRAME_GENERATION_GUARD=1`, also on the launcher's Upscaling & Frame Gen tab and in F10): while the title's own frame rate stays below 30 FPS for three one-second windows, DLSS/FSR frame generation pauses (the title's frames are presented as they are) and resumes once the base rate stays above 40 FPS for two windows. A gap of 250 ms or more (loading, menus, alt-tab) starts the measurement window over. Off by default; XeSS frame generation's own swap chain is not affected.
 
 **DLSS 5 Neural Rendering runtimes** - Under **Runtimes**, the launcher recommends the matching experimental package when `neural_rendering = on`: `dlss-nr` (NVIDIA-signed 310.9.16 in the `dlss` folder) for RTX 50, or `dlss-nr-compat` (unsigned openNR 310.9.16 in `dlss-nr-compat`) for RTX 20/30/40. The renderer accepts the launcher's pinned openNR build or the pinned community sm_86 PTX rebuild of the same model in `dlss-nr-compat` (import it there in **Runtimes**). Neural Rendering still needs a Windows NVIDIA driver 610.88 or newer, and on 8 GB cards use a lower Neural Rendering resolution scale.
 
@@ -157,6 +159,14 @@ In **Settings → Graphics → Post-Processing & Screen Effects** (also in `sett
 - **Heat Haze** (`heat_haze` / `BOOTLEG_HEAT_HAZE=0`) — *experimental*; takes the built-in zero-heat-haze skip path in `PS_EarlyComposite_HeatHaze_*` and `CS_*ApplyDiffusionInScattering_HeatHaze`, removing heat shimmer distortion while keeping sky and atmospheric scattering intact.
 
 All five shader/hook toggles default to **On** (leaving the title's look and full shader cache untouched until toggled off).
+
+### Visual correctness fixes
+
+Three build-specific fixes ported from PengVIn are installed automatically when the target bytes match the supported build (1.0.2.1); each can be turned off with an environment variable for A/B testing:
+
+- **Underwater glass** (`BOOTLEG_GLASS_SCENE_FIX=0` disables): keeps the quarter-size scene copy bound in the underwater glass pass's set-up instead of binding the black default over it, fixing black glass where its alpha is 1.
+- **Phone exposure** (`BOOTLEG_PHONE_EXPOSURE_FIX=0` disables): puts the auto-exposure reset counter back after the phone's timecycle modifier is set or cleared, so the scene no longer steps brighter or darker as the phone comes up or goes.
+- **Saved HDR calibration** (`BOOTLEG_HDR_CALIBRATION_FIX=0` disables; HDR runs only): holds a pending settings block until the renderer's init stage 2 has registered its settings listeners, so a saved HDR calibration profile is applied at launch instead of staying at the renderer's defaults until changed in the menu.
 
 ### Offline shader prewarming
 

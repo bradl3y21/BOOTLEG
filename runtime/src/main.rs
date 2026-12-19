@@ -9,6 +9,8 @@ mod census;
 mod copyback;
 #[path = "patches/first_person.rs"]
 mod first_person_fov;
+#[path = "patches/hdr_calibration.rs"]
+mod hdr_calibration;
 #[path = "patches/lod.rs"]
 mod lod;
 mod heap_events;
@@ -18,6 +20,8 @@ mod inspect;
 #[path = "patches/streaming.rs"]
 mod mips;
 mod mods;
+#[path = "patches/phone_exposure.rs"]
+mod phone_exposure;
 mod pieces;
 mod run;
 mod shader;

@@ -61,6 +61,10 @@ pub enum Target {
     FrameGeneration,
     /// What generates them (`bootleg_gpu::dlssfg`): 1 DLSS, 2 FSR.
     FrameGenerator,
+    /// Base-FPS guard for frame generation (`bootleg_gpu::dlssfg::ask_guard`): 0 off, 1 on.
+    /// Pauses generation while the title's own frame rate stays below 30 FPS and resumes it
+    /// once it stays above 40 FPS.
+    FrameGenerationGuard,
     /// The levels below the title's choice every streamed texture is asked
     /// for (`bootleg_gpu::cardmem` `ask_texture_drop`): 0 to 2.
     TextureDetail,
@@ -151,6 +155,7 @@ impl Target {
             Target::FrameWarp => Some("off"),
             Target::FrameGeneration => Some("off"),
             Target::FrameGenerator => Some("DLSS where the card has it, else FSR"),
+            Target::FrameGenerationGuard => Some("off"),
             Target::TextureDetail => Some("full"),
             Target::FirstPerson => Some("off"),
             Target::FirstPersonFov => Some("game"),
@@ -186,6 +191,7 @@ impl Target {
             | Target::NeuralRenderingHook
             | Target::FrameGeneration
             | Target::FrameGenerator
+            | Target::FrameGenerationGuard
             | Target::TextureDetail
             | Target::FirstPerson
             | Target::FirstPersonFov
@@ -723,6 +729,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("dlss", 1.0), c("fsr", 2.0), c("xess", 3.0)],
         when: When::Now,
         env: Some("BOOTLEG_FRAME_GENERATOR"),
+    },
+    Setting {
+        key: "frame_generation_guard",
+        page: Page::Picture,
+        label: "FG guard",
+        about: "Pauses frame generation while the title's own frame rate stays below 30 FPS and resumes it once it stays above 40 FPS; avoids stuttering worse at low base frame rates.",
+        target: Target::FrameGenerationGuard,
+        choices: SWITCH,
+        when: When::Now,
+        env: Some("BOOTLEG_FRAME_GENERATION_GUARD"),
     },
     Setting {
         key: "reflex",

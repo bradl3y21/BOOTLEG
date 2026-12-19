@@ -1299,6 +1299,12 @@ pub struct Hooks {
     /// The aim and speed vignette's two blocks (`runtime` `hooks.rs` `aim_vignette`).
     pub aim_vignette: Option<AimVignette>,
     pub population: Option<Population>,
+    /// The underwater glass pass's default-setup test (`runtime` `hooks.rs` `glass_scene`).
+    pub glass_scene: Option<GlassScene>,
+    /// The phone's exposure reset around its timecycle modifier (`runtime` `phone_exposure.rs`).
+    pub phone_exposure: Option<PhoneExposure>,
+    /// The saved HDR calibration's launch timing (`runtime` `hdr_calibration.rs`).
+    pub hdr_calibration: Option<HdrCalibration>,
 }
 
 const HOOKS: &[Hooks] = &[Hooks {
@@ -2227,6 +2233,59 @@ const HOOKS: &[Hooks] = &[Hooks {
             rip_relative: &[4],
         },
     }),
+    // The underwater glass pass's default-setup test: `mov eax, esi; or eax, 0x20; cmp eax, 0x2B`.
+    glass_scene: Some(GlassScene {
+        default_test: 0x20_5046,
+        default_test_code: &[0x89, 0xF0, 0x83, 0xC8, 0x20, 0x83, 0xF8, 0x2B],
+    }),
+    phone_exposure: Some(PhoneExposure {
+        // push rbp? no: sub rsp, 28h; mov edx, ecx... (`sub rsp, 28h; mov ecx, edx` pattern from PengVIn).
+        set: Function {
+            rva: 0x3C2_3680,
+            entry: &[0x48, 0x83, 0xEC, 0x28, 0x89, 0xCA],
+            rip_relative: &[],
+        },
+        // mov rax, 0x3F800000FFFFFFFF (the clear helper's prologue, from PengVIn).
+        clear: Function {
+            rva: 0x3C3_5F40,
+            entry: &[0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x80, 0x3F],
+            rip_relative: &[],
+        },
+        counter: 0x765_9800,
+        script_modifier: 0xAB4_BB04,
+        request: 3,
+        phone: 0x89FC_4A95,
+        regions: [
+            (0x3C2_3680, 0x30, 0x2ED4_31B6_379C_CEA2),
+            (0x3C3_5F40, 0x2C, 0xAC2B_57C5_5CDE_C7C1),
+            (0x5B7_D8F0, 7, 0x6479_7BED_5051_5227),
+            (0x555_30A0, 0x1A5, 0x9E59_3AF1_0098_09AC),
+        ],
+    }),
+    hdr_calibration: Some(HdrCalibration {
+        // push rsi; sub rsp, 20h.
+        update: Function {
+            rva: 0xCA_B420,
+            entry: &[0x56, 0x48, 0x83, 0xEC, 0x20],
+            rip_relative: &[],
+        },
+        // cmp byte ptr [rcx+248Bh], 0 (restart-pending flag first).
+        pending_apply: Function {
+            rva: 0x224_6720,
+            entry: &[0x80, 0xB9, 0x8B, 0x24, 0x00, 0x00, 0x00],
+            rip_relative: &[],
+        },
+        // push r14; push rsi; push rdi; push rbx.
+        render_init: Function {
+            rva: 0x1E7_77E0,
+            entry: &[0x41, 0x56, 0x56, 0x57, 0x53],
+            rip_relative: &[],
+        },
+        listeners_stage: 2,
+        pending_flag_at: 0x2488,
+        pending_block_at: 0xF40,
+        hdr_calibration_at: 0x484,
+    }),
 }];
 
 /// Byte offsets of fields inside the title's view-state object.
@@ -2418,6 +2477,79 @@ pub struct Population {
     pub vehicle_parked_density: Function,
 }
 
+/// The underwater glass pass's default-setup test, patched so the quarter-size scene copy stays
+/// bound (`runtime` `hooks.rs` `glass_scene`).
+///
+/// The title draws glass a second time after its water pass while the camera is under water. The
+/// pass set-up binds the quarter-size scene copy, then tests the pass type and binds its black
+/// default over it, so the glass leaves black where its alpha is 1 (#2158). The pass type's test
+/// is replaced by one that also reads the set-up's flag asking for the quarter-size copy, which
+/// only this pass sets: with it set the copy stays bound. Ported from PengVIn's
+/// `glass_scene.rs` (GPL-3.0-or-later).
+#[derive(Debug, Clone, Copy)]
+pub struct GlassScene {
+    /// RVA of the 8-byte pass-type test in the underwater glass pass's set-up.
+    pub default_test: usize,
+    /// The title's 8 bytes there: `mov eax, esi; or eax, 0x20; cmp eax, 0x2B`.
+    pub default_test_code: &'static [u8; 8],
+}
+
+/// The phone's timecycle modifier set/clear and the auto-exposure reset counter they touch
+/// (`runtime` `phone_exposure.rs`).
+///
+/// The phone's script sets a script timecycle modifier (`0x89FC4A95`) when the phone comes up
+/// and clears it when it goes away; both end in a request of 3 that stores itself in the reset
+/// counter (`title+0x7659800`), making auto exposure drop its averaged history and take its
+/// target at once for 3 frames. With the phone in view the target is about half a stop away, so
+/// the scene steps brighter or darker as the phone comes up or goes. The set and clear are
+/// detoured to put the counter's value back after the call when only the phone's modifier was
+/// touched. Ported from PengVIn's `phone_exposure.rs` (GPL-3.0-or-later).
+#[derive(Debug, Clone, Copy)]
+pub struct PhoneExposure {
+    /// `_SET_TIMECYCLE_MODIFIER_BY_HASH` helper (`set(hash: u32)`), the native's only callee.
+    pub set: Function,
+    /// `CLEAR_TIMECYCLE_MODIFIER` helper (`clear()`).
+    pub clear: Function,
+    /// RVA of the auto-exposure reset counter (u32).
+    pub counter: usize,
+    /// RVA of the script's modifier index (i32, -1 for none).
+    pub script_modifier: usize,
+    /// What the set and clear write in the counter.
+    pub request: u32,
+    /// The phone's timecycle modifier hash.
+    pub phone: u32,
+    /// Region checks `(rva, len, FNV-1a 64)` for the functions involved, verified before hooking.
+    pub regions: [(usize, usize, u64); 4],
+}
+
+/// The saved HDR calibration's launch timing (`runtime` `hdr_calibration.rs`).
+///
+/// The title loads the saved HDR profile on a thread of its own while the renderer's init runs.
+/// The renderer takes the HDR calibration only from its settings listener, as a change, so a
+/// profile applied before that listener is registered (stage 2 of the renderer's init) leaves
+/// the calibration at the renderer's defaults until the player changes it in the menu. Until
+/// stage 2 returns, the manager's pending apply holds its block back (its flag kept up by the
+/// update hook), and the first update after applies it as the title applies any change. Only
+/// needed when HDR is on: a held block holds every setting in it, and without HDR there is no
+/// calibration to lose. Ported from PengVIn's `hdr_calibration.rs` (GPL-3.0-or-later).
+#[derive(Debug, Clone, Copy)]
+pub struct HdrCalibration {
+    /// `frame_settings_mgr_update(manager)` (the same entry as [`SettingsManager::update`]).
+    pub update: Function,
+    /// The pending apply `(manager)`: the update's only call to it.
+    pub pending_apply: Function,
+    /// The renderer's staged init `(stage: u32)`.
+    pub render_init: Function,
+    /// The init stage that registers the renderer's settings listeners.
+    pub listeners_stage: u32,
+    /// Offset in the settings manager of the pending block (a byte at +`pending_block_at`).
+    pub pending_flag_at: usize,
+    /// Offset in the settings manager of the pending block.
+    pub pending_block_at: usize,
+    /// Offset in a settings block of the HDR calibration.
+    pub hdr_calibration_at: usize,
+}
+
 /// The hooks of the build with this BLAKE3 hash, if we have any for it.
 pub fn hooks(blake3_hex: &str) -> Option<&'static Hooks> {
     HOOKS.iter().find(|h| h.blake3.eq_ignore_ascii_case(blake3_hex))
@@ -2562,5 +2694,35 @@ mod tests {
         assert_eq!(r.watermark, r.capacity + 0x12);
         assert_eq!(r.head_a, r.capacity + 0x14);
         assert_eq!(r.head_b, r.capacity + 0x16);
+    }
+
+    #[test]
+    fn visual_fix_hook_tables_are_consistent() {
+        let h = retail();
+        let g = h.glass_scene.expect("glass_scene entry");
+        assert_eq!(g.default_test, 0x20_5046);
+        assert_eq!(g.default_test_code.len(), 8);
+
+        let p = h.phone_exposure.expect("phone_exposure entry");
+        assert_eq!((p.set.rva, p.clear.rva), (0x3C2_3680, 0x3C3_5F40));
+        assert!(p.set.entry.len() >= 5 && p.clear.entry.len() >= 5);
+        assert!(p.set.rip_relative.is_empty() && p.clear.rip_relative.is_empty());
+        assert_eq!(p.request, 3);
+        assert_eq!(p.phone, 0x89FC_4A95);
+        assert_eq!(p.regions[0].0, p.set.rva);
+        assert_eq!(p.regions[1].0, p.clear.rva);
+        assert!(p.regions.iter().all(|&(rva, len, hash)| rva != 0 && len >= 5 && hash != 0));
+        assert_ne!(p.counter, p.script_modifier);
+
+        let c = h.hdr_calibration.expect("hdr_calibration entry");
+        let s = h.settings.as_ref().expect("settings entry");
+        assert_eq!(c.update.rva, s.update.rva);
+        assert_eq!(c.update.entry, s.update.entry);
+        assert!(c.pending_apply.entry.len() >= 5 && c.render_init.entry.len() >= 5);
+        assert!(c.pending_apply.rip_relative.is_empty() && c.render_init.rip_relative.is_empty());
+        assert_eq!(c.listeners_stage, 2);
+        assert_eq!(c.pending_flag_at, s.pending_flag_at);
+        assert_eq!(c.pending_block_at, 0xF40);
+        assert_eq!(c.hdr_calibration_at, 0x484);
     }
 }

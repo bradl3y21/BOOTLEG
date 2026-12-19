@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2
+
+- Visual correctness fixes ported from PengVIn (`Panzanella/PengVIn`, GPL-3.0-or-later, game build 1.0.2.1 offsets; each is verified against the title's bytes before anything is written):
+  - **Underwater glass** (`glass_scene`, `runtime/src/hooks.rs`): the underwater glass pass's set-up keeps the quarter-size scene copy bound instead of binding its black default over it, so glass no longer masks the scene in black underwater. `BOOTLEG_GLASS_SCENE_FIX=0` turns it off.
+  - **Phone exposure** (`phone_exposure`, `runtime/src/patches/phone_exposure.rs`): raising or lowering the phone restores the auto-exposure reset counter, so the scene no longer steps brighter or darker for three frames as the phone modifier is set or cleared. `BOOTLEG_PHONE_EXPOSURE_FIX=0` turns it off.
+  - **Saved HDR calibration at launch** (`hdr_calibration`, `runtime/src/patches/hdr_calibration.rs`): with HDR on, a pending settings block waits for the renderer's init stage 2 to register its settings listeners, so the saved HDR calibration is applied at launch instead of staying at the renderer's defaults. `BOOTLEG_HDR_CALIBRATION_FIX=0` turns it off.
+- **Frame generation base-rate guard** (`frame_generation_guard`, `BOOTLEG_FRAME_GENERATION_GUARD`, Upscaling & Frame Gen tab and F10): pauses DLSS/FSR frame generation while the title's own frame rate stays below 30 FPS over 1-second windows (three windows) and resumes it once it stays above 40 FPS (two windows). Gaps of 250 ms or more (loading, menus, alt-tab) start the measurement window over. Status appears in the menu while paused.
+- **Pacing jitter in the F9 full performance panel**: a new `jitter` row shows the mean and p95 of the absolute change between consecutive frame times (the same pacing jitter and p95 delta measures as PengVIn's benchmark statistics).
+
 ## 0.9.1
 
 - Mods → **Advanced mod conveniences** is an opt-in master toggle (off by default). With it off, BOOTLEG keeps the existing basic native/VISE toggles and Safe Mode; nothing is downloaded, installed, or managed automatically.
