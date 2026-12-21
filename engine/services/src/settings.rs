@@ -479,6 +479,55 @@ fn save_choice(
     Ok(())
 }
 
+/// Dedicated video memory of the first hardware adapter, in GiB, from
+/// DXGI. `None` when the query fails or there is no hardware adapter:
+/// first-run defaults then stay at `texture_detail = full`.
+#[cfg(windows)]
+fn dedicated_vram_gb() -> Option<f64> {
+    use windows::Win32::Graphics::Dxgi::{
+        CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIAdapter1, IDXGIFactory1,
+        IDXGIFactory6, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+    };
+    use windows::core::Interface;
+    // SAFETY: plain DXGI queries; descriptors are filled by DXGI.
+    unsafe {
+        let factory = CreateDXGIFactory1::<IDXGIFactory1>().ok()?;
+        let mut adapters: Vec<IDXGIAdapter1> = Vec::new();
+        if let Ok(f6) = factory.cast::<IDXGIFactory6>() {
+            let mut i = 0;
+            while let Ok(a) = f6.EnumAdapterByGpuPreference::<IDXGIAdapter1>(
+                i,
+                DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+            ) {
+                adapters.push(a);
+                i += 1;
+            }
+        } else {
+            let mut i = 0;
+            while let Ok(a) = factory.EnumAdapters1(i) {
+                adapters.push(a);
+                i += 1;
+            }
+        }
+        for a in adapters {
+            if let Ok(d) = a.GetDesc1() {
+                if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0
+                    || d.DedicatedVideoMemory == 0
+                {
+                    continue;
+                }
+                return Some(d.DedicatedVideoMemory as f64 / (1u64 << 30) as f64);
+            }
+        }
+        None
+    }
+}
+
+#[cfg(not(windows))]
+fn dedicated_vram_gb() -> Option<f64> {
+    None
+}
+
 /// Reads the settings file at `path`, writing it with its defaults first
 /// if there is none, and says in the log what it changes. Call before the
 /// title runs.
@@ -486,7 +535,15 @@ pub fn load(path: PathBuf) {
     let text = match read_settings(&path) {
         Ok(Some(text)) => text,
         Ok(None) => {
-            let text = file::default_text();
+            let vram_gb = dedicated_vram_gb();
+            let text = file::default_text(vram_gb);
+            if let Some(gb) = vram_gb {
+                if gb <= 8.5 {
+                    println!(
+                        "settings       card has {gb} GB of dedicated video memory: texture_detail starts one level down"
+                    );
+                }
+            }
             match save(&path, None, &text) {
                 Ok(()) => println!(
                     "settings       {} written with its defaults",
@@ -1415,7 +1472,7 @@ mod tests {
         let def = SETTINGS.iter().find(|d| d.target == Target::PanelScale).unwrap();
         assert_eq!(parse(def, "50%"), None);
         assert_eq!(parse(def, "default"), Some(None));
-        assert!(file::default_text().contains("panel_scale = default\n"));
+        assert!(file::default_text(None).contains("panel_scale = default\n"));
         for (text, factor) in [
             ("120", 1.2), ("120%", 1.2), ("1.2", 1.2), (" 75 % ", 0.75),
             ("0.75", 0.75), ("200", 2.0), ("2", 2.0), ("200%", 2.0),
@@ -1501,7 +1558,7 @@ mod tests {
         assert!(!def.target.in_block());
         assert_eq!(def.when, When::Now);
         assert_eq!(parse(def, "default"), Some(None));
-        assert!(file::default_text().contains("first_person_fov = default\n"));
+        assert!(file::default_text(None).contains("first_person_fov = default\n"));
         assert_eq!(file::values(def), "default, 70 to 120");
         for (i, value) in (70..=120).enumerate() {
             assert_eq!(parse(def, &value.to_string()), Some(Some(i)));
@@ -1743,8 +1800,19 @@ mod tests {
     }
 
     #[test]
+    fn low_vram_defaults_start_texture_detail_one_level_down() {
+        let text = file::default_text(Some(8.0));
+        assert!(text.contains("texture_detail = 1 level down\n"), "{text}");
+        assert!(!text.contains("texture_detail = default\n"));
+        // 12 GB cards keep full detail.
+        assert!(file::default_text(Some(12.0)).contains("texture_detail = default\n"));
+        // Unknown card: full detail (the historical default).
+        assert!(file::default_text(None).contains("texture_detail = default\n"));
+    }
+
+    #[test]
     fn public_defaults_keep_title_graphics_and_optional_effects_off() {
-        let text = file::default_text();
+        let text = file::default_text(None);
         for key in [
             "upscaler",
             "upscaler_mode",

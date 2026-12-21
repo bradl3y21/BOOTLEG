@@ -149,8 +149,13 @@ pub(super) fn when(when: When) -> String {
 }
 
 /// The file as it is written when there is none: every option at its
-/// default, which leaves the title's own values.
-pub(super) fn default_text() -> String {
+/// default, which leaves the title's own values. On a card of 8 GB or
+/// less, `texture_detail` starts one level down instead of `full`:
+/// full detail fills an 8 GB card (the process budget is ~7.1 GB) and
+/// the pressure machinery then thrashes. Existing files are untouched;
+/// this only shapes a first-run file.
+pub(super) fn default_text(vram_gb: Option<f64>) -> String {
+    let low_vram = vram_gb.is_some_and(|gb| gb <= 8.5);
     let mut out = String::from(
         "; The compatibility layer's settings for this title: the title's graphics settings, which the
 ; console build has no menu for, and the layer's own options.
@@ -180,7 +185,11 @@ pub(super) fn default_text() -> String {
                 tail.push_str(&format!(" {var} wins over it."));
             }
             out.push_str(&format!("; {tail}\n"));
-            out.push_str(&format!("{} = default\n", s.key));
+            if low_vram && s.key == "texture_detail" {
+                out.push_str("texture_detail = 1 level down\n");
+            } else {
+                out.push_str(&format!("{} = default\n", s.key));
+            }
         }
     }
     out
