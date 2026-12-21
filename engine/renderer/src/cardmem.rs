@@ -135,11 +135,16 @@ impl Figures {
     /// Adapted from Testgithub-cpu's VODKA #1377. Keep the nearest band
     /// whole within the margin. Past the budget, BOOTLEG caps card-only
     /// pressure at [`CARD_OVER_MOST`] so faces, clothes and text keep their
-    /// detail; pool refusals still escalate to [`MOST_PRESSURE`]. Set
-    /// `BOOTLEG_NEAR_THIN_OVER_BUDGET=1` for the old level-4 behaviour.
+    /// detail; pool refusals still escalate to [`MOST_PRESSURE`]. On a
+    /// small card (budget 8 GiB or less, e.g. an 8 GB GPU) the cap is
+    /// lifted: the nearest band thins too, as in the old level-4
+    /// behaviour, because a capped card lets use sit over budget and page
+    /// to PC memory. Set `BOOTLEG_NEAR_THIN_OVER_BUDGET=1` for the
+    /// level-4 behaviour on any card, or `=0`/`off` to keep the level-2
+    /// cap even on small cards.
     fn pressure_floor(&self) -> u32 {
         if self.over_budget() {
-            over_budget_floor()
+            over_budget_floor(self.budget)
         } else if self.budget != 0 && self.used > self.target() {
             CARD_OVER_MOST
         } else {
@@ -342,28 +347,32 @@ pub(crate) const MOST_PRESSURE: u32 = 4;
 /// bands thinned, the nearest whole).
 const CARD_OVER_MOST: u32 = 2;
 
-/// BOOTLEG tight-VRAM guard: a card past its budget without pool refusals is
-/// held at level 2 so the nearest texture band keeps full detail. Pool
-/// refusals still raise the pressure floor to level 4.
-fn over_budget_floor() -> u32 {
-    static FLOOR: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
-        let floor = over_budget_floor_for(std::env::var("BOOTLEG_NEAR_THIN_OVER_BUDGET").ok().as_deref());
-        if floor == CARD_OVER_MOST {
-            tracing::info!(
-                level = floor,
-                "streaming pressure: card over budget alone thins no nearer than level {floor}; \
-                 pool refusals still reach {MOST_PRESSURE} (BOOTLEG_NEAR_THIN_OVER_BUDGET=1 restores level 4)"
-            );
-        }
-        floor
-    });
-    *FLOOR
+/// BOOTLEG tight-VRAM guard: a card past its budget without pool refusals
+/// is held at level 2 so the nearest texture band keeps full detail. On
+/// a small card (budget 8 GiB or less) the cap is lifted and the nearest
+/// band thins too, as in the old level-4 behaviour. Pool refusals still
+/// raise the pressure floor to level 4 on any card.
+fn over_budget_floor(budget: u64) -> u32 {
+    over_budget_floor_for(
+        std::env::var("BOOTLEG_NEAR_THIN_OVER_BUDGET").ok().as_deref(),
+        budget,
+    )
 }
 
-fn over_budget_floor_for(value: Option<&str>) -> u32 {
+/// `budget` is the system's budget for the process. The env value
+/// `1`/`on`/`true`/`yes` forces level 4 on any card; an explicit
+/// `0`/`off`/`false`/`no` keeps the level-2 cap even on a small card.
+fn over_budget_floor_for(value: Option<&str>, budget: u64) -> u32 {
     match value.map(str::trim) {
         Some("1" | "on" | "true" | "yes") => MOST_PRESSURE,
-        _ => CARD_OVER_MOST,
+        Some("0" | "off" | "false" | "no") => CARD_OVER_MOST,
+        _ => {
+            if budget != 0 && budget <= 8 * (1u64 << 30) {
+                MOST_PRESSURE
+            } else {
+                CARD_OVER_MOST
+            }
+        }
     }
 }
 
@@ -1050,25 +1059,40 @@ mod tests {
 
     #[test]
     fn capped_card_overrun_holds_the_nearest_band() {
-        assert_eq!(over_budget_floor_for(None), CARD_OVER_MOST);
+        // Large cards keep the level-2 cap by default.
+        assert_eq!(over_budget_floor_for(None, 16 * GIB), CARD_OVER_MOST);
+        // Small cards (8 GiB budget or less) lift the cap by default.
+        assert_eq!(over_budget_floor_for(None, EIGHT_GB_BUDGET), MOST_PRESSURE);
+        assert_eq!(over_budget_floor_for(None, 8 * GIB), MOST_PRESSURE);
+        assert_eq!(over_budget_floor_for(None, 9 * GIB), CARD_OVER_MOST);
+        // Explicit env values win over the budget rule.
         for off in ["0", " 0 ", "off", "false", "no"] {
-            assert_eq!(over_budget_floor_for(Some(off)), CARD_OVER_MOST, "{off:?}");
+            assert_eq!(over_budget_floor_for(Some(off), EIGHT_GB_BUDGET), CARD_OVER_MOST, "{off:?}");
+            assert_eq!(over_budget_floor_for(Some(off), 16 * GIB), CARD_OVER_MOST, "{off:?}");
         }
         for on in ["1", " 1 ", "on", "true", "yes"] {
-            assert_eq!(over_budget_floor_for(Some(on)), MOST_PRESSURE, "{on:?}");
+            assert_eq!(over_budget_floor_for(Some(on), EIGHT_GB_BUDGET), MOST_PRESSURE, "{on:?}");
+            assert_eq!(over_budget_floor_for(Some(on), 16 * GIB), MOST_PRESSURE, "{on:?}");
         }
-        let f = Figures { budget: EIGHT_GB_BUDGET, system: EIGHT_GB_BUDGET, used: EIGHT_GB_BUDGET + (64 << 20) };
-        assert!(f.over_budget());
-        assert_eq!(f.pressure_floor(), CARD_OVER_MOST);
-        let over = Sample { card_floor: f.pressure_floor(), ..CALM };
+        // A large card over budget still caps at level 2.
+        let big = Figures { budget: 16 * GIB, system: 16 * GIB, used: 16 * GIB + (64 << 20) };
+        assert!(big.over_budget());
+        assert_eq!(big.pressure_floor(), CARD_OVER_MOST);
+        let over = Sample { card_floor: big.pressure_floor(), ..CALM };
         let mut p = Pressure::default();
         assert_eq!(run(&mut p, over, 100_000), [1, 2]);
         // Pool refusals are not capped and still thin the nearest band.
         assert_eq!(run(&mut p, Sample { refused: 1, ..over }, RAISE_FRAMES * 2), [3, 4]);
         assert_eq!(run(&mut p, over, LOWER_FRAMES * 4), [3, 2]);
         // Near the target but under budget also stays at level 2.
-        let near = Figures { budget: EIGHT_GB_BUDGET, system: EIGHT_GB_BUDGET, used: f.target() + (16 << 20) };
+        let near = Figures { budget: 16 * GIB, system: 16 * GIB, used: big.target() + (16 << 20) };
         assert_eq!(near.pressure_floor(), CARD_OVER_MOST);
+        // An 8 GB card over budget reaches level 4 without pool refusals.
+        let f = Figures { budget: EIGHT_GB_BUDGET, system: EIGHT_GB_BUDGET, used: EIGHT_GB_BUDGET + (64 << 20) };
+        assert!(f.over_budget());
+        assert_eq!(f.pressure_floor(), MOST_PRESSURE);
+        let mut p = Pressure::default();
+        assert_eq!(run(&mut p, Sample { card_floor: f.pressure_floor(), ..CALM }, 100_000), [1, 2, 3, 4]);
     }
 
     #[test]
@@ -1189,7 +1213,8 @@ mod tests {
 
     #[test]
     fn only_usage_past_a_valid_budget_can_thin_near_bands_without_refusals() {
-        for budget in [EIGHT_GB_BUDGET, 16 * GIB] {
+        // Large cards: past the budget alone still caps at level 2.
+        for budget in [16 * GIB] {
             let f = Figures { budget, system: budget, used: 0 };
             let margin = f.budget - f.target();
             for (used, floor) in [
@@ -1203,9 +1228,17 @@ mod tests {
                 assert_eq!(Figures { used, ..f }.pressure_floor(), floor);
             }
         }
+        // Small cards: past the budget alone thins the near band too.
+        let f = Figures { budget: EIGHT_GB_BUDGET, system: EIGHT_GB_BUDGET, used: 0 };
+        assert_eq!(Figures { used: f.target() + 1, ..f }.pressure_floor(), CARD_OVER_MOST);
+        assert_eq!(Figures { used: EIGHT_GB_BUDGET, ..f }.pressure_floor(), CARD_OVER_MOST);
+        assert_eq!(
+            Figures { used: EIGHT_GB_BUDGET + 1, ..f }.pressure_floor(),
+            MOST_PRESSURE
+        );
         assert_eq!(Figures { budget: 0, system: 0, used: GIB }.pressure_floor(), 0);
         // The opt-out restores the old level-4 floor past the hard budget.
-        assert_eq!(over_budget_floor_for(Some("1")), MOST_PRESSURE);
+        assert_eq!(over_budget_floor_for(Some("1"), 16 * GIB), MOST_PRESSURE);
     }
 
     #[test]
@@ -1213,11 +1246,12 @@ mod tests {
         // #1905: both the moving DXGI budget and a lower launch cap.
         for (budget, used) in [(6629_u64, 6813_u64), (5800, 6377)] {
             let f = Figures { budget: budget << 20, system: 6629 << 20, used: used << 20 };
-            // Default BOOTLEG guard: card overruns alone hold at level 2.
+            // Small cards: card overruns alone raise to level 4 by default.
             let capped = Sample { card_floor: f.pressure_floor(), ..CALM };
-            assert_eq!(f.pressure_floor(), CARD_OVER_MOST);
+            assert_eq!(f.pressure_floor(), MOST_PRESSURE);
             let mut p = Pressure::default();
             assert_eq!(run(&mut p, capped, RAISE_FRAMES * 2), [1, 2]);
+            assert_eq!(run(&mut p, capped, RAISE_FRAMES * 2), [3, 4]);
             assert!(run(&mut p, capped, 10_000).is_empty());
 
             // Opt-in old behavior: explicit level 4 floor raises and recovers.

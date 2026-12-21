@@ -89,7 +89,7 @@ FSR is also available for both upscaler and frame generator (`frame_generator = 
 
 **DLSS 5 Neural Rendering runtimes** - Under **Runtimes**, the launcher recommends the matching experimental package when `neural_rendering = on`: `dlss-nr` (NVIDIA-signed 310.9.16 in the `dlss` folder) for RTX 50, or `dlss-nr-compat` (unsigned openNR 310.9.16 in `dlss-nr-compat`) for RTX 20/30/40. The renderer accepts the launcher's pinned openNR build or the pinned community sm_86 PTX rebuild of the same model in `dlss-nr-compat` (import it there in **Runtimes**). Neural Rendering still needs a Windows NVIDIA driver 610.88 or newer, and on 8 GB cards use a lower Neural Rendering resolution scale.
 
-**Tight VRAM on 8 GB cards** - When the card runs past its target or budget without pool refusals, BOOTLEG caps texture pressure at level 2 so distant and middle bands thin while faces, clothes and text keep their detail. Pool refusals still raise pressure to level 4, and `BOOTLEG_NEAR_THIN_OVER_BUDGET=1` restores the old behaviour of thinning the nearest band as soon as the card is over budget.
+**Tight VRAM on 8 GB cards** - On cards of 8 GiB budget or less, when the card runs past its budget without pool refusals, texture pressure rises to level 4, so the nearest band thins too (the old behaviour): a capped card would otherwise let use sit over budget and page to PC memory. Larger cards cap card-only pressure at level 2 so distant and middle bands thin while faces, clothes and text keep their detail; pool refusals still raise pressure to level 4 on any card. `BOOTLEG_NEAR_THIN_OVER_BUDGET=1` forces level 4 on any card; `=0`/`off` keeps the level-2 cap even on small cards.
 
 ### PC Setup
 
