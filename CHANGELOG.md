@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+
+- **VRAM-aware first-run defaults**: when no `settings.ini` exists, BOOTLEG queries the card's dedicated VRAM via DXGI; on cards with ≤8.5 GB the generated file starts with `texture_detail = 1 level down` (~¾ off the nearest textures' memory). Existing `settings.ini` files are never touched.
+- **Small-card pressure cap lifted**: on cards with a budget of 8 GiB or less, card-over-budget streaming pressure now rises to level 4 by default (the nearest band thins too), instead of being capped at level 2 — a capped card let use sit over budget and page to PC memory. Larger cards keep the level-2 cap; `BOOTLEG_NEAR_THIN_OVER_BUDGET=1` forces level 4 on any card, `=0`/`off` keeps the cap even on small cards.
+
 ## 0.9.2
 
 - Visual correctness fixes ported from PengVIn (`Panzanella/PengVIn`, GPL-3.0-or-later, game build 1.0.2.1 offsets; each is verified against the title's bytes before anything is written):
